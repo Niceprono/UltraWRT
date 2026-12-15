@@ -1,8 +1,20 @@
 from pathlib import Path
-import subprocess as sp
-root=Path('port/backport/drivers/misc/mediatek')
+import subprocess as sp, sys, tempfile
+
+base = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path('.').resolve()
+for candidate in (
+    base / 'kernel-port/backport/drivers/misc/mediatek',
+    base / 'port/backport/drivers/misc/mediatek',
+    base / 'backport/drivers/misc/mediatek',
+):
+    if (candidate / 'ccci_util/ccci_private_log.c').is_file():
+        root = candidate
+        break
+else:
+    raise SystemExit(f'Sources CCCI introuvables sous {base} (appliquer UltraWRT-6.12.122.patch d’abord)')
+
 def section(file, start, end):
- s=(root/file).read_text()
+ s=(root/file).read_text(encoding='utf-8')
  i=s.rindex(start)
  return s[i:s.index(end,i)]
 copy=section('ccci_util/ccci_private_log.c','int ccci_event_log_cpy(', 'void ccci_log_init(')
@@ -100,6 +112,9 @@ int main(void){
  printf("Journal circulaire, %d cas conformes\nMessage horloge de 20 octets, %d cas conformes\n",total,clocks);
 }
 '''
-Path('test-radio.c').write_text(test)
-sp.run(['clang','-std=gnu2x','-Wall','-Werror','-O1','-g','-fsanitize=address,undefined','-fno-sanitize-recover=all','test-radio.c','-o','test-radio'],check=True)
-sp.run(['./test-radio'],check=True)
+with tempfile.TemporaryDirectory() as tmp:
+ src = Path(tmp) / 'test-radio.c'
+ exe = Path(tmp) / 'test-radio'
+ src.write_text(test, encoding='utf-8')
+ sp.run(['clang','-std=gnu2x','-Wall','-Werror','-O1','-g','-fsanitize=address,undefined','-fno-sanitize-recover=all',str(src),'-o',str(exe)],check=True)
+ sp.run([str(exe)],check=True)

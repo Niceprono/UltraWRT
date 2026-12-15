@@ -51,9 +51,9 @@ Ces trois contrôles datent de l’installation initiale sous Linux 6.12.118. **
 | Liste des processus | Vérifier que **État → Processus** affiche et actualise la liste dans LuCI. |
 | Verrouillage de cellule (*Cell Lock*) | Cette fonction reste à développer. La [vue mobile](integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json) consulte l’état du modem en lecture seule. La sélection d’une bande ne verrouille pas une cellule. |
 
-## Essayer sur Mac sans modem
+## Essayer hors ligne sans modem
 
-Dans le menu **Code** de GitHub, choisir **Download ZIP** puis décompresser l’archive. Ouvrir les deux pages par double-clic ou depuis le Terminal dans le dossier obtenu.
+Dans le menu **Code** de GitHub, choisir **Download ZIP** puis décompresser l’archive. Ouvrir les deux pages dans un navigateur (double-clic ou depuis un terminal : `open` sous macOS, `xdg-open` sous Linux) :
 
 ```sh
 open Atelier.html
@@ -61,16 +61,16 @@ open console/Apercu.html
 ```
 
 - **Atelier** permet de rechercher parmi 864 paquets, d’examiner les options et d’exporter un profil d’étude. Les scénarios LTE et 5G sont simulés. Choisir une option n’active aucun service.
-- **Console** affiche un relevé enregistré sous QEMU. L’aperçu fonctionne hors ligne, sans SSH ni mot de passe.
+- **Console** affiche un relevé enregistré sous QEMU dans `console/Apercu.html` (hors ligne, sans SSH ni mot de passe). Les autres fichiers de `console/` (`Console.swift`, `report`, `dropbear`, `liaison.py`, `lecture.py`) archivent la console macOS de l’essai initial en mémoire sous noyau vendeur `4.19.190` ; ils ne servent pas au déploiement Linux 6.12.
 - **LuCI** propose une vue cellulaire en français et en anglais. Les [droits de la vue](integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json) se limitent à la lecture de l’état.
 
 ## Documentation technique
 
-Consulter le [guide de déploiement Linux 6.12](docs/Deploiement-612.md), l’[outil d’essai IPv6 sur l’emplacement A](integration/slotA-ipv6-trial.sh), le [bilan des essais](docs/Essais.md), la [comparaison des emplacements A et B](docs/UltraWRT-comparaison-AB.md), le [constat Telnet](docs/Constat-Telnet.md) et l’[étude des composants 5G](docs/UltraWRT-etude-5G.md). Ces documents concernent un exemplaire. L’origine de chaque modification du micrologiciel vendeur reste incertaine.
+Consulter le [guide de déploiement Linux 6.12](docs/Deploiement-612.md), le [script de durcissement de `rootfs_a`](integration/durcir-rootfs.sh), l’[outil d’essai IPv6 sur l’emplacement A](integration/slotA-ipv6-trial.sh), le [bilan des essais](docs/Essais.md), la [comparaison des emplacements A et B](docs/UltraWRT-comparaison-AB.md), le [constat Telnet](docs/Constat-Telnet.md) et l’[étude des composants 5G](docs/UltraWRT-etude-5G.md). Ces documents concernent un exemplaire. L’origine de chaque modification du micrologiciel vendeur reste incertaine.
 
 ## Vérifier une copie locale
 
-Depuis la racine du dépôt, avec Python 3 et Node.js. Le manifeste couvre tous les fichiers versionnés sauf lui-même. Il permet de repérer une différence avec la copie publiée.
+Depuis la racine du dépôt, avec Python 3 et Node.js (sous Linux, `sha256sum -c SHA256SUMS` remplace `shasum -a 256 -c SHA256SUMS`). Le manifeste couvre tous les fichiers versionnés sauf lui-même. Il permet de repérer une différence avec la copie publiée.
 
 ```sh
 shasum -a 256 -c SHA256SUMS

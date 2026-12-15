@@ -20,6 +20,7 @@
 #   BOOT_IMG        Image boot_a signée de 32 Mio (+ fichier .sha256 associé)
 #   ROOT_IMG        Image rootfs_a de 256 Mio (+ fichier .sha256 associé)
 #   VERIFIER        Script optionnel de contrôle hors ligne de BOOT_IMG avant écriture
+#   EXPECTED_MMC_SECTORS Nombre de secteurs attendu sur mmcblk0 (défaut : 30547968)
 #   TRIES           Nombre d’essais pour trial : 1, 2 ou 3 (défaut : 1)
 #   DRYRUN          Si non vide, exécute tous les contrôles sans rien écrire sur l’eMMC
 #   LOG_ROOT        Dossier où écrire les journaux locaux (défaut : répertoire courant)
@@ -35,6 +36,7 @@ DRYRUN=${DRYRUN:-}
 IFACE=${IFACE:-en0}
 LOG_ROOT=${LOG_ROOT:-$PWD}
 EXPECTED_KERNEL=${EXPECTED_KERNEL:-6.12.}
+EXPECTED_MMC_SECTORS=${EXPECTED_MMC_SECTORS:-30547968}
 ALLOW_OLD_BOOT_SHA=${ALLOW_OLD_BOOT_SHA:-}
 
 case "$TRIES" in
@@ -93,7 +95,20 @@ MISC_COMMIT="0041423000000000${SLOTS_COMMIT}"
 [ "${SLOTS_TRY:0:2}" = "0f" ] && [ "${SLOTS_TRY:4:2}" = "00" ] && [ "${SLOTS_TRY:8:8}" = "0e020101" ] \
   || stop "incohérence interne des octets misc : $SLOTS_TRY"
 
-ifconfig "$IFACE" 2>/dev/null | grep -q "status: active" || stop "interface $IFACE inactive"
+iface_is_active() {
+  if [ -r "/sys/class/net/$IFACE/operstate" ]; then
+    [ "$(cat "/sys/class/net/$IFACE/operstate")" = "up" ] && return 0
+  fi
+  if [ -r "/sys/class/net/$IFACE/carrier" ]; then
+    [ "$(cat "/sys/class/net/$IFACE/carrier" 2>/dev/null || echo 0)" = "1" ] && return 0
+  fi
+  if command -v ifconfig >/dev/null 2>&1; then
+    ifconfig "$IFACE" 2>/dev/null | grep -q "status: active" && return 0
+  fi
+  return 1
+}
+
+iface_is_active || stop "interface $IFACE inactive"
 
 open_slot_b_session() {
   require_var ROUTER_B_LL
@@ -138,9 +153,15 @@ discover_slot_a_ll() {
     echo "${ROUTER_A_LL}%${IFACE}"
     return 0
   fi
-  ping6 -c 2 -i 0.2 "ff02::1%${IFACE}" >/dev/null 2>&1 || true
-  local found
-  found=$(ndp -an | awk -v i="$IFACE" '$3==i && $1 ~ /^fe80::/ && $4!="permanent" && $2!="(incomplete)" {print $1; exit}')
+  local found=""
+  if command -v ndp >/dev/null 2>&1; then
+    ping6 -c 2 -i 0.2 "ff02::1%${IFACE}" >/dev/null 2>&1 || true
+    found=$(ndp -an | awk -v i="$IFACE" '$3==i && $1 ~ /^fe80::/ && $4!="permanent" && $2!="(incomplete)" {print $1; exit}')
+  elif command -v ip >/dev/null 2>&1; then
+    ping -6 -c 2 -I "$IFACE" ff02::1 >/dev/null 2>&1 || true
+    found=$(ip -6 neigh show dev "$IFACE" | awk '$1 ~ /^fe80::/ && $NF!="FAILED" && $NF!="INCOMPLETE" {print $1; exit}')
+    [ -n "$found" ] && found="${found}%${IFACE}"
+  fi
   if [ -n "$found" ]; then
     echo "$found"
   elif [ -n "${ROUTER_B_LL:-}" ]; then
@@ -205,7 +226,9 @@ verify_local_boot() {
   got="$(sha256_file "$BOOT_IMG")"
   [ "$got" = "$BOOT_SHA" ] || stop "SHA-256 de boot_a différent ($got != $BOOT_SHA)"
   if [ -n "${VERIFIER:-}" ]; then
-    /usr/bin/python3 -I "$VERIFIER" "$BOOT_IMG" >/dev/null || stop "contrôleur hors ligne refusé pour $BOOT_IMG"
+    local py
+    py="$(command -v python3 || echo /usr/bin/python3)"
+    "$py" -I "$VERIFIER" "$BOOT_IMG" >/dev/null || stop "contrôleur hors ligne refusé pour $BOOT_IMG"
   fi
   say "Image boot_a vérifiée localement (32 Mio, SHA-256 $BOOT_SHA)"
 }
@@ -234,7 +257,7 @@ remote_misc_b() {
 check_slot_b_preconditions() {
   local hw st pre m
   hw=$(SB 'echo "$(uname -m) $(cat /sys/class/block/mmcblk0/size) $(tr "\0" "\n" < /proc/device-tree/compatible | grep -x telstra,meteor2)"' </dev/null)
-  [ "$hw" = "aarch64 30547968 telstra,meteor2" ] || stop "matériel inattendu : $hw"
+  [ "$hw" = "aarch64 ${EXPECTED_MMC_SECTORS} telstra,meteor2" ] || stop "matériel inattendu : $hw"
   st=$(remote_state_b)
   say "État courant du routeur : $st"
   echo "$st" | grep -q "bootslot=b root=/dev/mmcblk0p41" || stop "le routeur ne tourne pas sur B : $st"

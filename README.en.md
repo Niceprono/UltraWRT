@@ -14,7 +14,7 @@ That’s how UltraWRT started. I wanted to check 5G status locally in French, ch
 
 ## Try it offline
 
-Download the source ZIP from GitHub and extract it. Open **Atelier.html** in a browser to explore the package catalogue and simulated LTE and 5G scenarios. **console/Apercu.html** displays a recorded QEMU session. Neither page needs a modem or credentials.
+Download the source ZIP from GitHub and extract it. Open **Atelier.html** in a browser to explore the package catalogue and simulated LTE and 5G scenarios. **console/Apercu.html** displays a recorded QEMU session. Neither page needs a modem or credentials. *(The remaining files under `console/` archive the macOS in-memory console from the initial Linux 4.19 test and are not required for the Linux 6.12 deployment.)*
 
 ## Switch languages
 

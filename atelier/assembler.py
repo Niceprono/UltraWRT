@@ -17,4 +17,4 @@ def rendre():
     return page.replace('HASHCODE', b64encode(sha256(script.encode()).digest()).decode())
 
 if __name__ == '__main__':
-    (racine/'Atelier.html').write_text(rendre(), encoding='utf-8')
+    (racine/'Atelier.html').write_text(rendre(), encoding='utf-8', newline='\n')

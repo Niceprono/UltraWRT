@@ -8,7 +8,7 @@ from pathlib import Path
 racine = Path(__file__).resolve().parent.parent
 os.chdir(racine / 'console')
 li = runpy.run_path('liaison.py')
-capture = json.loads(Path('capture.json').read_text())
+capture = json.loads(Path('capture.json').read_text(encoding='utf-8'))
 session = 'a' * 64
 rapport = f'''ULTRAWRT_RAM_1
 SESSION {session}
@@ -33,12 +33,12 @@ FIN
 class Controle(unittest.TestCase):
     def test_atelier(self):
         page = runpy.run_path(str(racine / 'atelier/assembler.py'))['rendre']()
-        self.assertEqual(page, (racine/'Atelier.html').read_text())
+        self.assertEqual(page, (racine/'Atelier.html').read_text(encoding='utf-8'))
 
     def test_console(self):
         rendre = runpy.run_path('page.py')['rendre']
-        self.assertEqual(rendre(None), Path('interface.html').read_text())
-        self.assertEqual(rendre(capture), Path('Apercu.html').read_text())
+        self.assertEqual(rendre(None), Path('interface.html').read_text(encoding='utf-8'))
+        self.assertEqual(rendre(capture), Path('Apercu.html').read_text(encoding='utf-8'))
         self.assertRaises(ValueError, li['page'], b'page modifiee')
 
     def test_mesure(self):
@@ -56,10 +56,10 @@ class Controle(unittest.TestCase):
                 li['lire'](changement.encode(),session)
 
     def test_profil(self):
-        profil=json.loads((racine/'Profil-initial.json').read_text())
+        profil=json.loads((racine/'Profil-initial.json').read_text(encoding='utf-8'))
         self.assertEqual(profil['activation'],[])
         self.assertEqual(profil['mode'],'etude')
-        self.assertEqual(len(json.loads((racine/'inventaire.json').read_text())),864)
+        self.assertEqual(len(json.loads((racine/'inventaire.json').read_text(encoding='utf-8'))),864)
 
 if __name__=='__main__':
     unittest.main()
