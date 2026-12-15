@@ -89,7 +89,14 @@ Merci à [dpusta](https://github.com/dpusta/telstra-5g-modem-2) pour le portage 
 
 Les fichiers LuCI adaptés s’appuient sur le [portage de dpusta à la révision étudiée](https://github.com/dpusta/telstra-5g-modem-2/tree/0138e998ad8baaece079ea65aef85bb8138628c6). Voir la [licence GPL-2.0 du projet amont](docs/LICENCE-AMONT.txt) et les [versions et empreintes retenues](integration/references.json).
 
-Avec une copie de cette révision dans le dossier voisin `telstra-5g-modem-2`, ces commandes vérifient six sources et préparent un correctif dans un répertoire temporaire. La dernière commande contrôle son application sans modifier la copie amont.
+Récupérer d’abord cette révision dans le dossier voisin `telstra-5g-modem-2` :
+
+```sh
+git clone -c core.autocrlf=false https://github.com/dpusta/telstra-5g-modem-2 ../telstra-5g-modem-2
+git -C ../telstra-5g-modem-2 checkout 0138e998ad8baaece079ea65aef85bb8138628c6
+```
+
+Les commandes suivantes vérifient six sources et préparent un correctif dans un répertoire temporaire. La dernière commande contrôle son application sans modifier la copie amont.
 
 ```sh
 projet="$PWD"
@@ -103,6 +110,8 @@ essai="$(mktemp -d)" && (
 ```
 
 Les options figurent dans `selection.json` pour évaluation. Le correctif concerne la page, le menu, les droits et les traductions. Aucun déploiement automatique.
+
+Le [guide de déploiement](docs/Deploiement-612.md) distingue les essais sur un appareil des étapes à confirmer. Le durcissement corrigé reste à tester sur une image réelle et la procédure complète sur un deuxième appareil.
 
 ## Confidentialité
 

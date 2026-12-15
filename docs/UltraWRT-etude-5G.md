@@ -2,6 +2,8 @@
 
 **Étude au 14 décembre 2026** · Arcadyan AW1000 Ultra · Copies A et B · Aucune installation
 
+> **Document historique.** Cette étude précède l’installation du 15 décembre 2026. Sa recommandation de ne pas flasher décrit l’état des connaissances à cette date. Pour la suite, voir le [bilan des essais](Essais.md) et le [guide de déploiement](Deploiement-612.md).
+
 ## Décision proposée
 
 Étudier le portage **OpenWrt 25.12.6 pour Telstra Meteor2** et développer une page LuCI française limitée à la consultation. Garder l’AW1000 isolé. Aucun des deux emplacements sauvegardés ne constitue un retour constructeur vérifié. **Ne pas flasher à ce stade.**

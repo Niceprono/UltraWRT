@@ -36,7 +36,7 @@ BUILD_CONTAINER="${BUILD_CONTAINER:-telstra-build}"
 stop() { echo "ARRÊT : $*" >&2; exit 1; }
 
 file_size() {
-  stat -f %z "$1" 2>/dev/null || stat -c %s "$1"
+  stat -c %s "$1" 2>/dev/null || stat -f %z "$1"
 }
 
 sha256_file() {
@@ -78,7 +78,7 @@ if [ -n "${SLOTA_HOST_KEY:-}" ] && [ -f "$SLOTA_HOST_KEY" ]; then
   REUSE_KEY=1
 fi
 
-docker exec -e WORK="$WORK" -e REUSE_KEY="$REUSE_KEY" "$BUILD_CONTAINER" bash -s <<'IN_CONTAINER'
+docker exec -i -e WORK="$WORK" -e REUSE_KEY="$REUSE_KEY" "$BUILD_CONTAINER" bash -s <<'IN_CONTAINER'
 set -euo pipefail
 umask 077
 R="$WORK/root"

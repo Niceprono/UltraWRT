@@ -64,7 +64,7 @@ cleanup() {
 trap cleanup EXIT
 
 say() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$LOG_DIR/summary.txt"; }
-stop() { say "ARRÊT : $*"; exit 1; }
+stop() { say "ARRÊT : $*" >&2; exit 1; }
 
 require_var() {
   local name="$1"
@@ -72,7 +72,7 @@ require_var() {
 }
 
 file_size() {
-  stat -f %z "$1" 2>/dev/null || stat -c %s "$1"
+  stat -c %s "$1" 2>/dev/null || stat -f %z "$1"
 }
 
 sha256_file() {

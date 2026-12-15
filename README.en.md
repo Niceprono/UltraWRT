@@ -52,6 +52,10 @@ These three checks were recorded during the initial Linux 6.12.118 installation.
 | Process list | Verify that LuCI’s **Status → Processes** page displays and refreshes the list. |
 | Cell Lock | This feature is still unimplemented. The [mobile view](integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json) has read-only access to modem status. Selecting a band does not lock the modem to a specific cell. |
 
+## Reproducing the build
+
+The [deployment guide (French)](docs/Deploiement-612.md) targets [this upstream revision](https://github.com/dpusta/telstra-5g-modem-2/tree/0138e998ad8baaece079ea65aef85bb8138628c6). The revised hardening script still needs testing with a real image. The complete procedure has yet to be verified on a second device. Keep backups, private keys and logs outside the repository. Stop if any backup check fails.
+
 ## License and acknowledgements
 
 Original UltraWRT contributions are licensed under the [GNU General Public License, version 2 only](LICENSE) (`GPL-2.0-only`). Third-party components retain their own notices and licenses.

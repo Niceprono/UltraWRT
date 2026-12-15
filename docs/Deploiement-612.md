@@ -1,6 +1,8 @@
 # UltraWRT · Guide de déploiement Linux 6.12 + OpenWrt 25.12.6 (emplacement A)
 
-Ce guide résume la procédure reproductible validée sur **Arcadyan AW1000 Ultra (MediaTek MT6890 / `telstra,meteor2`)** pour démarrer **OpenWrt 25.12.6** sur **Linux 6.12** (`6.12.118 owrt15` ou `6.12.122` compilé avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch)) sur l’emplacement **A** (`boot_a` / `p26` + `rootfs_a` / `p28`), tout en conservant l’emplacement **B** (`boot_b`, `rootfs_sig_b`, `rootfs_b`) intact comme secours automatique.
+Les essais sur un appareil sont décrits dans le [bilan](Essais.md). Le script de durcissement corrigé reste à vérifier sur une image réelle et la procédure complète sur un second appareil.
+
+Ce guide décrit les étapes prévues sur **Arcadyan AW1000 Ultra (MediaTek MT6890 / `telstra,meteor2`)** pour démarrer **OpenWrt 25.12.6** sur **Linux 6.12** (`6.12.118 owrt15` ou `6.12.122` compilé avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch)) sur l’emplacement **A** (`boot_a` / `p26` + `rootfs_a` / `p28`), tout en conservant l’emplacement **B** (`boot_b`, `rootfs_sig_b`, `rootfs_b`) intact comme secours automatique.
 
 > **Sécurité matérielle.** Aucune méthode de récupération USB/BROM en écriture n’est démontrée sur ce modèle. Ne jamais modifier `proinfo`, `nvdata`, `nvram`, `para`, `fibo_para`, `board_data`, `rootfs_sig_*`, le preloader, LK, ATF ou les images modem. Ne jamais utiliser la mise à jour LuCI ou `sysupgrade` du micrologiciel vendeur 19.07.7.
 
@@ -8,13 +10,30 @@ Ce guide résume la procédure reproductible validée sur **Arcadyan AW1000 Ultr
 
 ## 1. Prérequis (conservés hors du dépôt)
 
-1. **Sauvegarde matérielle complète vérifiée en SHA-256** (les 51 partitions GPT, les zones `boot0`/`boot1` eMMC, les secteurs GPT et l’archive de configuration LuCI), stockée hors de Git. En particulier, conserver des copies brutes de `rootfs_b` (`p41`) et `boot_b` (`p39`) extraites depuis votre propre routeur.
-2. **Liaison Ethernet isolée en IPv6 link-local uniquement** (par exemple `en0` sous macOS ou `eth0` sous Linux, sans adresse IPv4 ; Wi-Fi conservé pour Internet) afin d’éviter toute collision avec une box principale sur `192.168.1.1`.
-3. **Clés SSH épinglées** (dans un dossier privé hors Git, par exemple `PRIV=/chemin/prive`) :
+Prévoir Bash, Git, Python 3, Docker, OpenSSH et `shasum`. Utiliser un nouveau dossier privé pour chaque sauvegarde. Garder le même terminal pour tout le guide. Sous macOS, y lancer d’abord `bash` : le shell par défaut, `zsh`, refuse les commentaires `#` collés avec une commande. Définir ensuite les chemins :
+
+```sh
+export PRIV=/chemin/prive                        # dossier privé hors Git, chemin court et sans espace
+export ULTRAWRT_DIR=/chemin/UltraWRT             # ce dépôt
+export DPUSTA_DIR=/chemin/telstra-5g-modem-2     # copie du dépôt amont (§2.1)
+export IFACE=en0                                 # ou eth0 / enp... sous Linux
+mkdir -p "$PRIV" && chmod 700 "$PRIV"
+```
+
+1. **Liaison Ethernet isolée en IPv6 link-local uniquement** (par exemple `en0` sous macOS ou `eth0` sous Linux, sans adresse IPv4 ; Wi-Fi conservé pour Internet) afin d’éviter toute collision avec une box principale sur `192.168.1.1`. Avec le routeur seul sur ce câble, relever son adresse `fe80::…` :
+   ```sh
+   # macOS (ignorer la ligne « permanent », qui est celle de l’ordinateur)
+   ping6 -c 2 "ff02::1%${IFACE}"; ndp -an | grep "%${IFACE}"
+   # Linux
+   ping -6 -c 2 -I "$IFACE" ff02::1; ip -6 neigh show dev "$IFACE"
+
+   export ROUTER_B_LL='fe80::xxxx:xxxx:xxxx:xxxx'   # adresse relevée, sans %interface
+   ```
+2. **Clés SSH épinglées** (dans le dossier privé `PRIV`) :
    - **Clé hôte de B (`SLOTB_HOST_PUB`)** : récupérer et vérifier la clé ECDSA du routeur sur B, puis enregistrer une ligne `known_hosts` sous l’alias exact `ultrawrt-en0` :
      ```sh
      ssh-keyscan -6 -t ecdsa "${ROUTER_B_LL}%${IFACE}" \
-       | awk '{print "ultrawrt-en0", $2, $3}' > "$PRIV/modem-b.known_hosts"
+       | awk '$2 ~ /^ecdsa-sha2-/ {print "ultrawrt-en0", $2, $3}' > "$PRIV/modem-b.known_hosts"
      chmod 600 "$PRIV/modem-b.known_hosts"
      ```
      *(Comparer l’empreinte affichée par `ssh-keygen -lf "$PRIV/modem-b.known_hosts"` avec la clé observée sur le routeur avant toute utilisation.)*
@@ -23,10 +42,72 @@ Ce guide résume la procédure reproductible validée sur **Arcadyan AW1000 Ultr
      ssh-keygen -t ed25519 -f "$PRIV/admin_ed25519" -C "ultrawrt-admin"
      ```
    - **Clé hôte de A (`SLOTA_HOST_PUB`)** : générée et épinglée automatiquement sous l’alias `ultrawrt-a` lors du durcissement de `rootfs_a` avec [durcir-rootfs.sh](../integration/durcir-rootfs.sh) (§2.1).
+3. **Accès `root` à B et sauvegarde des partitions avec comparaison SHA-256 et copies complémentaires** (les 51 partitions GPT, les zones `boot0`/`boot1` eMMC, les secteurs GPT et l’archive de configuration LuCI), stockée hors de Git.
+
+   Le script d’essai se connecte à B en SSH avec le compte `root` et son mot de passe. Sur l’exemplaire testé, SSH était déjà actif sur le système livré et le mot de passe figurait sous l’appareil. Ne pas publier de photo de cette étiquette. **Si ce mot de passe est absent ou refusé, la procédure s’arrête ici.** La fonction suivante reprend les mêmes réglages SSH que le script :
+   ```sh
+   ssh_b() {
+     ssh -F /dev/null -6 \
+       -o HostKeyAlias=ultrawrt-en0 -o HostKeyAlgorithms=ecdsa-sha2-nistp256 \
+       -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$PRIV/modem-b.known_hosts" \
+       -o GlobalKnownHostsFile=/dev/null \
+       -o PubkeyAuthentication=no -o PreferredAuthentications=password \
+       -o ControlMaster=auto -o ControlPath="$PRIV/ssh-b" -o ControlPersist=600 \
+       "root@${ROUTER_B_LL}%${IFACE}" "$@"
+   }
+   ssh_b true   # demande le mot de passe une fois, puis garde la session ouverte
+   ```
+   Les commandes de copie ne font que lire l’eMMC. Prévoir environ 16 Go libres :
+   ```sh
+   (
+   set -euo pipefail
+   set -C
+   umask 077
+   : "${PRIV:?Dossier privé requis}"
+   trap 'echo "Sauvegarde incomplète. Ne pas poursuivre." >&2' ERR
+   for n in $(seq 1 51); do
+     nom="$(ssh_b "sed -n s/^PARTNAME=//p /sys/class/block/mmcblk0p$n/uevent" </dev/null)"
+     case "$nom" in ''|*[!A-Za-z0-9_.-]*) echo "Nom invalide pour p$n" >&2; exit 1;; esac
+     copie="$PRIV/p${n}_${nom}.img"
+     ssh_b "cat /dev/mmcblk0p$n" </dev/null > "$copie"
+     test -s "$copie"
+     ici="$(shasum -a 256 "$copie" | cut -c1-64)"
+     routeur="$(ssh_b "sha256sum /dev/mmcblk0p$n" </dev/null | cut -c1-64)"
+     if [ "${#ici}" != 64 ] || [ "$ici" != "$routeur" ]; then
+       echo "Arrêt — p$n $nom : empreinte différente ou absente" >&2
+       exit 1
+     fi
+     echo "p$n $nom : identique"
+   done
+   for z in boot0 boot1; do
+     ssh_b "cat /dev/mmcblk0$z" </dev/null > "$PRIV/mmcblk0$z.img"
+     test -s "$PRIV/mmcblk0$z.img"
+     ici="$(shasum -a 256 "$PRIV/mmcblk0$z.img" | cut -c1-64)"
+     routeur="$(ssh_b "sha256sum /dev/mmcblk0$z" </dev/null | cut -c1-64)"
+     test "${#ici}" = 64
+     test "$ici" = "$routeur"
+   done
+   ssh_b 'dd if=/dev/mmcblk0 bs=512 count=34 2>/dev/null' </dev/null > "$PRIV/gpt-debut.img"
+   ssh_b 'dd if=/dev/mmcblk0 bs=512 skip=$(( $(cat /sys/class/block/mmcblk0/size) - 33 )) count=33 2>/dev/null' \
+     </dev/null > "$PRIV/gpt-fin.img"
+   test "$(wc -c < "$PRIV/gpt-debut.img")" -eq 17408
+   test "$(wc -c < "$PRIV/gpt-fin.img")" -eq 16896
+   echo "51 partitions et boot0/boot1 comparés, tailles GPT vérifiées"
+   )
+   ```
+   Ne poursuivre que si le message final apparaît. Les secteurs GPT sont contrôlés par taille uniquement. Une partition active peut changer entre les lectures. En cas d’écart, conserver la copie séparément et recommencer dans un dossier neuf lorsque les données sont stables. Le contrôle du SquashFS ci-dessous ne valide que la partie immuable de `p41`.
+
+   La suite du guide utilise `$PRIV/p39_boot_b.img` et `$PRIV/p41_rootfs_b.img`. Pour `p41`, contrôler le SquashFS seul, sans les réglages modifiables de B :
+   ```sh
+   head -c 107885248 "$PRIV/p41_rootfs_b.img" | shasum -a 256
+   ```
+   Sur l’exemplaire testé, son empreinte est `9217b24db94b9404496f3ec4a2a18ee7263082835932e54a35d64860e0a41d28` ([comparaison A/B](UltraWRT-comparaison-AB.md)). Une autre valeur signale un système livré différent, que ce guide ne couvre pas.
+
+   Exporter enfin l’archive de configuration depuis LuCI. La conserver dans le dossier privé et vérifier que son contenu est lisible.
 4. **Dépôt amont `dpusta/telstra-5g-modem-2` à la révision [`0138e998`](https://github.com/dpusta/telstra-5g-modem-2/tree/0138e998ad8baaece079ea65aef85bb8138628c6)** (avec Docker / Lima `linux/arm64` recommandé), plus au choix :
    - les composants noyau précompilés GPL-2.0 `6.12.118-owrt15` de la [publication de dpusta](https://github.com/dpusta/telstra-5g-modem-2/releases/tag/v25.12.6-6.12-owrt15) (`Image.gz`, `mt6890-meteor2.dtb`, modules `mt76`/`mt7915e` signés, `.config`) ;
    - ou une compilation locale **Linux 6.12.122** avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch) (§5).
-5. **Clés de test du SDK MediaTek (`hsm_test_keys`)** : fichiers `root_pubk.pem`, `img_pubk.pem`, `img_prvk.pem` correspondant aux modules publics vérifiés dans `p26`/`p39` (jamais publiés dans ce dépôt ; voir les [notes amont](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/docs/FINDINGS.md) sur la chaîne de signature).
+5. **Clés de test du SDK MediaTek (`hsm_test_keys`)** : fichiers `root_pubk.pem`, `img_pubk.pem`, `img_prvk.pem` correspondant aux modules publics vérifiés dans `p26`/`p39` (jamais publiés dans ce dépôt). Les [notes amont](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/docs/FINDINGS.md) expliquent leur rôle (§3) et citent un projet public qui contient les outils et clés de test du SDK (§13). Dans le SDK, le dossier s’appelle `mtk/tools/common/security/tool/hsm_test_keys`. Le copier dans `$PRIV/hsm_test_keys`. Au §2.2, `make-boot.py` s’arrête si les clés publiques ne vérifient pas votre propre `boot_b`, ou si la clé privée ne leur correspond pas.
 
 ---
 
@@ -34,7 +115,14 @@ Ce guide résume la procédure reproductible validée sur **Arcadyan AW1000 Ultr
 
 ### 2.1 Racine OpenWrt 25.12.6 française et durcie (`rootfs_a`, 256 Mio)
 
-Dans une copie propre de `dpusta/telstra-5g-modem-2` à la révision `0138e998` (en fins de ligne LF : `git clone -c core.autocrlf=false ...`) :
+Récupérer une copie propre de `dpusta/telstra-5g-modem-2` à la révision `0138e998`, en fins de ligne LF :
+
+```sh
+git clone -c core.autocrlf=false https://github.com/dpusta/telstra-5g-modem-2 "$DPUSTA_DIR"
+git -C "$DPUSTA_DIR" checkout 0138e998ad8baaece079ea65aef85bb8138628c6
+```
+
+Puis, dans cette copie :
 
 1. **Préparer et appliquer le correctif français UltraWRT** :
    ```sh
@@ -48,9 +136,21 @@ Dans une copie propre de `dpusta/telstra-5g-modem-2` à la révision `0138e998` 
    # Préparation initiale (une seule fois) : construit le conteneur Docker telstra-build et image 8
    ./build.sh setup "$PRIV/p41_rootfs_b.img"
    VERSION=8 ./build.sh image
-
-   # Placer les composants noyau (owrt15 décompressés ou compilation 6.12.122 du §5) dans kernel-port/out/openwrt/
-   # (Image, mt6890-meteor2.dtb, config, modules/*.ko) puis construire la racine 6.12 :
+   ```
+   Placer ensuite les composants du noyau dans `kernel-port/out/openwrt/`. La compilation 6.12.122 du §5 les y dépose elle-même. Pour les fichiers `owrt15` de la publication amont, téléchargés dans `$PRIV/owrt15` et contrôlés avec leur `SHA256SUMS` :
+   ```sh
+   K="$DPUSTA_DIR/kernel-port/out/openwrt"
+   F="$PRIV/owrt15/telstra-meteor2-6.12.118-owrt15"
+   mkdir -p "$K/modules"
+   gunzip -c "${F}-Image.gz" > "$K/Image"
+   cp "${F}-mt6890-meteor2.dtb" "$K/mt6890-meteor2.dtb"
+   cp "${F}-config" "$K/config"
+   tar -xzf "${F}-modules.tar.gz" -C "$K/modules"
+   ls "$K"/modules/*.ko   # 3 fichiers attendus ici ; les remonter si l’archive a créé un sous-dossier
+   ```
+   Construire enfin la racine 6.12 :
+   ```sh
+   cd "$DPUSTA_DIR"
    bash openwrt612/build-mac.sh out/telstra-image8-PRIVATE.img 20
    ```
 3. **Durcir l’image produite avec [integration/durcir-rootfs.sh](../integration/durcir-rootfs.sh)** :
@@ -69,6 +169,8 @@ Dans une copie propre de `dpusta/telstra-5g-modem-2` à la révision `0138e998` 
    - `uhttpd` limité à `127.0.0.1:80` (accès LuCI uniquement par tunnel SSH local) ;
    - langue LuCI `'fr'` et vue cellulaire en lecture seule (`ubus` `telstra-cell:status`) ;
    - absence de `/etc/config/wireless` (radios Wi-Fi créées désactivées au premier démarrage, `disabled='1'`), absence de `telnetd`/`fibo*` et présence des 3 modules Wi-Fi signés.
+
+   *(La version actuelle du script a été contrôlée sous Linux x86-64 avec une image factice. Elle reste à confirmer sur une image construite depuis un vrai `rootfs_b`.)*
 
 ### 2.2 Image de démarrage signée (`boot_a`, 32 Mio)
 
@@ -101,11 +203,11 @@ shasum -a 256 "$PRIV/boot-A.img" | cut -c1-64 > "$PRIV/boot-A.img.sha256"
 
 Le script [slotA-ipv6-trial.sh](../integration/slotA-ipv6-trial.sh) fonctionne sous **macOS** et **Linux** et évite les limites du script amont (pas d’IPv4 `192.168.1.1`, `StrictHostKeyChecking=yes`, `TRIES=1` par défaut, `DRYRUN=1` respecté partout, relecture non mise en cache compatible BusyBox).
 
-Exporter vos chemins locaux (hors dépôt) :
+Compléter les variables du §1 (`IFACE` et `ROUTER_B_LL` comprises), puis se placer dans ce dépôt :
 
 ```sh
-export IFACE=en0   # ou eth0 / enp... sous Linux
-export ROUTER_B_LL='fe80::xxxx:xxxx:xxxx:xxxx'
+cd "$ULTRAWRT_DIR"
+export LOG_ROOT="$PRIV"   # les journaux contiennent l’adresse du routeur : les garder hors du dépôt
 export SLOTB_HOST_PUB="$PRIV/modem-b.known_hosts"
 export SLOTA_HOST_PUB="$PRIV/hote-a.known_hosts"
 export ADMIN_KEY="$PRIV/admin_ed25519"
@@ -123,6 +225,14 @@ DRYRUN=1 ./integration/slotA-ipv6-trial.sh prepare
 ```
 
 Vérifier que le routeur tourne sur `bootslot=b root=/dev/mmcblk0p41`, que `misc` vaut `00414230000000000e0201010f020101` (ou un repli propre `...000000000f020101`) et que les deux transferts RAM passent leur SHA-256.
+
+Si le script s’arrête, ne pas contourner le contrôle sans en comprendre la cause :
+
+| Message | Signification et suite |
+| --- | --- |
+| `le routeur ne tourne pas sur B` | L’appareil a démarré sur A. Ce guide ne couvre pas ce cas. Ne pas modifier `misc` à la main. |
+| `état misc inattendu` ou `table de partitions inattendue` | L’appareil diffère de l’exemplaire testé. S’arrêter là. |
+| `contenu inattendu dans boot_a` | `boot_a` diffère de `boot_b`, alors qu’ils étaient identiques sur l’exemplaire testé. Arrêter la procédure et identifier la version présente sur A avant toute écriture. Ce cas n’a pas été essayé sur matériel. `kernel-restore` recopie `boot_b` et ne remet pas l’ancien `boot_a`. |
 
 ### Étape 2 — Écriture de A uniquement (`p26` et `p28`), B et `misc` intacts
 
