@@ -17,3 +17,11 @@ src/resources/integration/UltraWRT-6.12.122.patch integration/UltraWRT-6.12.122.
 src/resources/integration/racine/www/luci-static/resources/view/telstra/cellular.js integration/racine/www/luci-static/resources/view/telstra/cellular.js
 src/resources/integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json
 src/resources/integration/racine/usr/share/luci/menu.d/luci-app-telstra-cell.json integration/racine/usr/share/luci/menu.d/luci-app-telstra-cell.json
+src/resources/integration/racine/usr/libexec/rpcd/telstra-cell integration/racine/usr/libexec/rpcd/telstra-cell
+src/resources/integration/mobile/passive-monitor.patch integration/mobile/passive-monitor.patch
+src/resources/integration/mobile/ultra-mobile integration/mobile/ultra-mobile
+src/resources/integration/extensions/ultra-extensions integration/extensions/ultra-extensions
+src/resources/tools/release/bundle.py tools/release/bundle.py
+src/resources/integration/mobile/ultra-radio integration/mobile/ultra-radio
+src/resources/integration/mobile/ultra-radio.json integration/mobile/ultra-radio.json
+src/resources/integration/mobile/ultra-cell.c integration/mobile/ultra-cell.c

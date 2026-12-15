@@ -1,0 +1,103 @@
+--- a/openwrt612/files/lib/netifd/proto/telstra.sh
++++ b/openwrt612/files/lib/netifd/proto/telstra.sh
+@@ -5,6 +5,7 @@
+ 	no_device=1
+ 	available=1
+ 	proto_config_add_string apn
++	proto_config_add_string probe_ipv4
+ 	proto_config_add_boolean roaming
+ 	proto_config_add_string band_mask
+ 	proto_config_add_int rat_mode
+@@ -18,11 +19,26 @@
+ }
+ tprotected() { /usr/sbin/telstra-sigs | cmp -s - /tmp/telstra/sigs; }
+ proto_telstra_setup() {
+-	local interface="$1" apn roaming band_mask rat_mode t s r ifn a mtu d
+-	json_get_vars apn roaming band_mask rat_mode $PROTO_DEFAULT_OPTIONS
++	local interface="$1" apn roaming probe_ipv4 band_mask rat_mode t s r ifn a mtu d
++	json_get_vars apn roaming probe_ipv4 band_mask rat_mode $PROTO_DEFAULT_OPTIONS
+ 	apn=${apn:-internet}
+ 	rat_mode=${rat_mode:-21}
+-	echo "$apn" | grep -qE '^[A-Za-z0-9._-]{1,63}$' || { tfail "$interface" BAD_APN block; return 1; }
++	# UltraWRT: validate complete values before talking to the modem.
++	case "$apn" in *[!A-Za-z0-9._-]*|-*) tfail "$interface" BAD_APN block; return 1;; esac
++	[ "${#apn}" -le 63 ] || { tfail "$interface" BAD_APN block; return 1; }
++	case "$rat_mode" in 3|15|19|21) ;; *) tfail "$interface" BAD_MODE block; return 1;; esac
++	if [ -n "$band_mask" ]; then
++		case "$band_mask" in *[!0-9A-Fa-f\ ]*) tfail "$interface" BAD_MASK block; return 1;; esac
++		printf '%s\n' "$band_mask" | grep -Eq '^[0-9a-fA-F]{8} [0-9a-fA-F]{8} [0-9a-fA-F]{16} [0-9a-fA-F]{24}$' ||
++			{ tfail "$interface" BAD_MASK block; return 1; }
++	fi
++	# Active monitoring is opt-in. Never resolve a host name or select a third party.
++	ip4() {
++		case "$1" in ''|*[!0-9.]*) return 1;; esac
++		printf '%s\n' "$1" | awk -F '[.]' 'NF!=4 || $1==0 || $1==127 || $1>=224 {exit 1}
++			{for(i=1;i<=4;i++) if($i=="" || $i~/^0[0-9]/ || $i>255) exit 1}'
++	}
++	[ -z "$probe_ipv4" ] || ip4 "$probe_ipv4" || { tfail "$interface" BAD_PROBE block; return 1; }
+ 	[ -e /tmp/telstra/OK ] || { tfail "$interface" MODEM_DATA_NOT_READY block; return 1; }
+ 	t=$(tnow); while [ "$(/usr/sbin/telstra-state)" != 4 ]; do [ $(( $(tnow) - t )) -ge 90 ] && { tfail "$interface" MODEM_NOT_READY; return 1; }; sleep 1; done
+ 	# the modem must not transmit if its protected data changed
+@@ -62,8 +78,9 @@
+ 	[ "$(j result)" = 0 ] || { tfail "$interface" CONNECTION_REFUSED; return 1; }
+ 	ifn=$(j ifname); a=$(j v4_addr); mtu=$(j v4_mtu)
+ 	j cid | tr -cd '0-9' > "/tmp/telstra/cid.$interface"
+-	echo "$ifn" | grep -qE '^ccmni[0-9]+$' && [ -e "/sys/class/net/$ifn" ] || { tfail "$interface" BAD_INTERFACE; return 1; }
+-	echo "$a" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || { tfail "$interface" NO_IPV4; return 1; }
++	case "$ifn" in ccmni[0-9]*) case "${ifn#ccmni}" in *[!0-9]*) ifn=;; esac;; *) ifn=;; esac
++	[ -n "$ifn" ] && [ "${#ifn}" -le 15 ] && [ -e "/sys/class/net/$ifn" ] || { tfail "$interface" BAD_INTERFACE; return 1; }
++	ip4 "$a" || { tfail "$interface" NO_IPV4; return 1; }
+ 	# IPv6 (6.12 build): the call (ip_type 3) may return only a link-local address; the global /64 comes in the
+ 	# network's router advertisement. ccmni is ARPHRD_RAWIP (no hardware address): random interface IDs. A DHCPv6
+ 	# child interface (odhcp6c) takes the RA and, with extendprefix, gives the /64 to the LAN (as OpenWrt's qmi does).
+@@ -79,7 +96,7 @@
+ 	# IPv6 default route over the point-to-point link: the carrier's router advertisement gives the /64 but no default
+ 	# router (6.12 build, 2026-12-04: without this the router and the LAN had addresses but no IPv6 internet)
+ 	proto_add_ipv6_route :: 0
+-	for d in "$(j v4_dns1)" "$(j v4_dns2)"; do echo "$d" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}$' && proto_add_dns_server "$d"; done
++	for d in "$(j v4_dns1)" "$(j v4_dns2)"; do ip4 "$d" && proto_add_dns_server "$d"; done
+ 	proto_send_update "$interface"
+ 	json_init
+ 	json_add_string name "${interface}_6"
+@@ -90,7 +107,7 @@
+ 	json_add_string zone "$(fw4 -q network "$interface" 2>/dev/null || fw3 -q network "$interface" 2>/dev/null)"
+ 	json_close_object
+ 	ubus call network add_dynamic "$(json_dump)"
+-	proto_run_command "$interface" /usr/sbin/telstra-monitor "$ifn"
++	proto_run_command "$interface" /usr/sbin/telstra-monitor "$ifn" "${roaming:-0}" "$probe_ipv4"
+ }
+ proto_telstra_teardown() {
+ 	local interface="$1" c
+--- a/openwrt612/files/usr/sbin/telstra-monitor
++++ b/openwrt612/files/usr/sbin/telstra-monitor
+@@ -1,20 +1,25 @@
+ #!/bin/sh
+ # Ends (so that the connection is set up again) if the modem stops, the interface goes away, the network is lost for a
+-# while, or nothing comes back through the connection for 2 minutes.
++# while, or, with an explicit numeric probe only, two checks fail on a quiet link.
+ # Also turns the modem off if its protected data ever changes.
+-I=$1; lost=0; n=0
++I=$1; roaming=$2; probe=$3; lost=0; n=0
+ while sleep 10; do
+ 	[ "$(/usr/sbin/telstra-state)" = 4 ] && [ -e "/sys/class/net/$I" ] || { echo "modem or interface stopped"; exit 1; }
+ 	n=$((n + 1))
+ 	[ $((n % 6)) = 0 ] || continue
+ 	/usr/sbin/telstra-sigs | cmp -s - /tmp/telstra/sigs || { echo "protected data changed: modem turned off"; /etc/init.d/telstra-modem stop; exit 1; }
+-	case "$(telstra-cli --check_nw_status)" in *_HOME*|*_ROAMING*) lost=0;; *) lost=$((lost + 1));; esac
++	case "$(telstra-cli --check_nw_status)" in
++		*_HOME*) lost=0;;
++		*_ROAMING*) [ "$roaming" = 1 ] || { echo "roaming blocked"; exit 1; }; lost=0;;
++		*) lost=$((lost + 1));;
++	esac
+ 	[ $lost -ge 3 ] && { echo "no network for 3 minutes"; exit 1; }
++	[ -n "$probe" ] || continue
+ 	# the data path: a call can end on the network side while the registration stays "home" (6.12 test system)
+ 	rx=$(cat "/sys/class/net/$I/statistics/rx_packets" 2>/dev/null || echo 0)
+ 	if [ "$rx" != "${rx0:-}" ]; then dead=0
+-	elif ping -c 1 -W 5 -I "$I" 1.1.1.1 > /dev/null 2>&1 || ping -c 1 -W 5 -I "$I" 8.8.8.8 > /dev/null 2>&1; then dead=0
++	elif ping -c 1 -W 5 -I "$I" "$probe" > /dev/null 2>&1; then dead=0
+ 	else dead=$((${dead:-0} + 1)); fi
+ 	rx0=$(cat "/sys/class/net/$I/statistics/rx_packets" 2>/dev/null || echo 0)
+-	[ "${dead:-0}" -ge 2 ] && { echo "no internet for 2 minutes"; exit 1; }
++	[ "${dead:-0}" -ge 2 ] && { echo "configured probe failed twice"; exit 1; }
+ done

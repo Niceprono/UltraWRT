@@ -57,10 +57,18 @@ def discover(idx):
     return sorted(neighbors)
 def fingerprint(key):
     return 'SHA256:'+base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip('=')
+def regular(p):
+    check(p.is_file() and not p.is_symlink(),'Fichier ordinaire requis|Regular file required')
+    return p
 def digest(p):
+    regular(p)
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
-def meta(p):
-    return json.loads(p.read_text(encoding='utf8'))
+def meta(p, expected=None):
+    raw=regular(p).read_bytes()
+    if expected is not None:
+        check(hashlib.sha256(raw).hexdigest()==expected,
+              'Manifeste modifié, relancer la simulation|Manifest changed, repeat simulation')
+    return json.loads(raw.decode('utf8'))
 def save(p,obj):
     with p.open('x',encoding='utf8') as f:json.dump(obj,f,indent=2)
 def ssh(ip,idx,a=False):
@@ -100,24 +108,70 @@ class Device:
     def misc(self):
         return self.run("""dd if=/dev/mmcblk0p1 bs=1 skip=2048 count=16 2>/dev/null | hexdump -v -e '1/1 "%02x"'""")
     def guard(self,a=False):
-        hw=self.run(r"""uname -m; cat /sys/class/block/mmcblk0/size; tr '\000' '\n' </proc/device-tree/compatible | grep -x telstra,meteor2""")
-        check(hw.split()==['aarch64','30547968','telstra,meteor2'],'Modèle incompatible|Unsupported model')
+        hw=self.run(r"""uname -m; cat /sys/class/block/mmcblk0/size; tr '\000' '\n' </proc/device-tree/compatible""").split()
+        check(hw[:2]==['aarch64','30547968'] and {'telstra,meteor2','mediatek,mt6890'} <= set(hw[2:]),
+              'Modèle incompatible|Unsupported model')
         cmd=self.run('cat /proc/cmdline').split()
-        check(('bootslot=a' if a else 'bootslot=b') in cmd and ('root=/dev/mmcblk0p28' if a else 'root=/dev/mmcblk0p41') in cmd,'Mauvais emplacement de démarrage|Unexpected boot slot')
-        lines=self.run('for p in 1 26 28 39 40 41; do d=/sys/class/block/mmcblk0p$p; sed -n s/^PARTNAME=//p $d/uevent; cat $d/size; done').split()
-        check(lines=='misc 1024 boot_a 65536 rootfs_a 524288 boot_b 65536 rootfs_sig_b 1024 rootfs_b 524288'.split(),'Partitions incompatibles|Unexpected partition map')
+        slot='bootslot=a' if a else 'bootslot=b'
+        root='root=/dev/mmcblk0p28' if a else 'root=/dev/mmcblk0p41'
+        check(sorted(x for x in cmd if x.startswith(('root=', 'bootslot=')))==[slot,root],
+              'Emplacement de démarrage ambigu ou incorrect|Ambiguous or unexpected boot slot')
+        # Check partition labels, sector counts, ROM mount and device node identities.
+        # Do not trust a /dev alias pointing at the recovery slot.
+        lines=self.run(r"""set -e
+for p in 1 26 27 28 39 40 41; do
+    d=/sys/class/block/mmcblk0p$p
+    dev=/dev/mmcblk0p$p
+    test -b "$dev"
+    if command -v stat >/dev/null 2>&1 && numbers=$(stat -Lc '%t %T' "$dev" 2>/dev/null); then
+      set -- $numbers
+      test "$#" = 2
+      num=$(printf '%d:%d' "0x$1" "0x$2")
+    else
+      num=$(LC_ALL=C ls -lnL "$dev" | awk '
+        NR==1 && $1~/^b/ && $2~/^[0-9]+$/ && $3~/^[0-9]+$/ && $4~/^[0-9]+$/ {
+          id=$5
+          if (id~/^[0-9]+,$/ && $6~/^[0-9]+$/) id=id $6
+          if (id~/^[0-9]+,[0-9]+$/) { sub(/,/,":",id); print id; ok=1 }
+        }
+        END {exit !(ok && NR==1)}')
+    fi
+    test -n "$num" && test "$num" = "$(cat "$d/dev")" || exit 1
+    sed -n s/^PARTNAME=//p "$d/uevent"
+    cat "$d/size"
+done
+awk -v id="$(cat /sys/class/block/ROOT_NODE/dev)" '
+    $5=="/rom" {n++; if($3==id && $6~/^ro(,|$)/ && / - squashfs /) ok++}
+    END {if (n==1 && ok==1) print "rom"}
+' /proc/self/mountinfo""".replace('ROOT_NODE',root.split('/')[-1])).split()
+        expected='misc 1024 boot_a 65536 rootfs_sig_a 1024 rootfs_a 524288 boot_b 65536 rootfs_sig_b 1024 rootfs_b 524288 rom'
+        check(lines==expected.split(),'Partitions ou montage incompatibles|Unexpected partitions or mount')
         state=self.misc()
         check(state in ((TRIAL,USED,ACTIVE) if a else (ORIG,FALL)),'État A/B inattendu|Unexpected A/B state')
         return state
     def sha(self,n):
+        check(re.fullmatch(r'p([1-9]|[1-4][0-9]|5[01])|boot[01]', n),'Partition incorrecte|Invalid partition')
         return self.run('sha256sum /dev/mmcblk0'+n).split()[0]
     def health(self):
         state=self.guard(True)
         self.run('test -f /tmp/bootguard.ok && test -f /tmp/telstra/OK && test "$(cat /proc/sys/kernel/tainted)" = 0 && test "$(cat /sys/class/block/mmcblk0p39/ro /sys/class/block/mmcblk0p40/ro /sys/class/block/mmcblk0p41/ro | tr -d \'\\n\')" = 111 && test "$(iw list | grep -c "^Wiphy")" -ge 2 && test "$(ls -d /sys/class/thermal/thermal_zone* | wc -l)" -ge 17 && telstra-at AT+CGMR | grep -q OK')
         check(self.run('uname -r').startswith('6.12.'),'Noyau inattendu|Unexpected kernel')
+        # Verify actual TCP listeners, not just boot configuration. No raw endpoints returned.
+        ready=self.run(r"""set -f
+if [ "$(uci -q get dropbear.@dropbear[0].PasswordAuth)" = off ] &&
+    [ "$(uci -q get dropbear.@dropbear[0].RootPasswordAuth)" = off ] &&
+    [ "$(uci -q get dropbear.@dropbear[0].DirectInterface)" = lan ] &&
+    ubus list telstra-cell | grep -qx telstra-cell &&
+    awk '$4=="0A" {
+        split($2,a,":")
+        if (a[2]=="0050") {if(a[1]=="0100007F") localweb++; else unsafe++}
+        if (a[2]=="0017" || a[2]=="2800" || a[2]=="01BB") unsafe++
+    } END {exit !(localweb==1 && !unsafe)}' /proc/net/tcp /proc/net/tcp6
+then echo ready; fi""")
+        check(ready=='ready','Vérifiez LuCI, SSH et les services réseau|Check LuCI, SSH and network services')
         return state
 def backup(d,folder,pin,log,cancel):
-    d.guard()
+    state=d.guard()
     check(shutil.disk_usage(folder).free>18*1024**3,'18 Gio libres requis|18 GiB free required')
     check(not (folder/'backup.json').exists(),'Choisir un dossier neuf|Choose a new folder')
     info={'pin':pin,'files':{}}
@@ -138,19 +192,19 @@ def backup(d,folder,pin,log,cancel):
         remote=d.sha(n) if i<=53 else d.run(cmd+' | sha256sum').split()[0]
         check(h==remote,'Copie différente, reprendre dans un dossier neuf|Backup mismatch, retry in a fresh folder')
         info['files'][n]=h
-    d.guard()
+    check(not cancel.is_set() and d.guard()==state,'Sauvegarde interrompue|Backup interrupted')
     save(folder/'backup.json',info)
-def verify(folder,log,cancel):
-    b=meta(folder/'backup.json')
+def verify(folder,log,cancel,expected=None):
+    b=meta(folder/'backup.json',expected)
     for i,n in enumerate(['p'+str(j) for j in range(1,52)]+['boot0','boot1','gpt-start','gpt-end']):
         check(not cancel.is_set(),'Annulé|Cancelled')
         log(n,i*100//55)
         check(digest(folder/(n+'.img'))==b['files'][n],'Copie altérée|Backup altered')
     return b
-def images(folder):
-    m=meta(folder/'images.json')
+def images(folder,expected=None):
+    m=meta(folder/'images.json',expected)
     for f,size,sig in [('boot-A.img',32,b'ANDROID!'),('racine-A.img',256,b'hsqs')]:
-        p=folder/f
+        p=regular(folder/f)
         with p.open('rb') as src:header=src.read(len(sig))
         check(header==sig and p.stat().st_size==size*Mi and digest(p)==m[f],'Image incorrecte|Invalid image')
     check(m['backup']==digest(folder/'backup.json') and m['host']==digest(folder/'hote-a.known_hosts'),'Dossier incohérent|Mismatched folder')
@@ -170,9 +224,9 @@ def auth(folder,ip,idx,a,pw,expected):
     try:
         key=t.get_remote_server_key()
         if a:
-            known=(folder/'hote-a.known_hosts').read_text().split()
-            check(known[:3]==['ultrawrt-a',key.get_name(),key.get_base64()],'Clé A différente|A host key mismatch')
-            t.auth_publickey('root',paramiko.Ed25519Key.from_private_key_file(str(folder/'admin_ed25519')))
+            known=regular(folder/'hote-a.known_hosts').read_text().split()
+            check(known==['ultrawrt-a',key.get_name(),key.get_base64()],'Clé A différente|A host key mismatch')
+            t.auth_publickey('root',paramiko.Ed25519Key.from_private_key_file(str(regular(folder/'admin_ed25519'))))
         else:
             check(expected==fingerprint(key),'Comparer et confirmer la clé SSH|Check and confirm the host key')
             t.auth_password('root',pw,fallback=False)
@@ -187,7 +241,14 @@ def prerequisites():
     check(not rc,'Outils en ligne de commande Apple requis|Apple Command Line Tools required')
     rc,_=local(['docker','info'],45)
     check(rc==0,'Démarrez Docker Desktop|Start Docker Desktop')
-def build(folder,sdk,log,cancel):
+def kit_inputs(directory,trusted,revision):
+    directory=directory.resolve(strict=True)
+    trusted=regular(trusted).resolve(strict=True)
+    check(directory.is_dir() and not trusted.is_relative_to(directory)
+          and re.fullmatch('[a-f0-9]{40}',revision),'Kit invalide|Invalid kit')
+    return directory,trusted,revision
+
+def build(folder,sdk,log,cancel,kit=None):
     prerequisites()
     check(not (folder/'images.json').exists(),'Images déjà créées|Images already built')
     verify(folder,log,cancel)
@@ -199,9 +260,17 @@ def build(folder,sdk,log,cancel):
     if not priv.exists():
         k=Ed25519PrivateKey.generate()
         with priv.open('xb') as f:f.write(k.private_bytes(ser.Encoding.PEM,ser.PrivateFormat.OpenSSH,ser.NoEncryption()))
-    key=paramiko.Ed25519Key.from_private_key_file(str(priv))
-    (folder/'admin_ed25519.pub').write_text('ssh-ed25519 '+key.get_base64()+'\n',encoding='ascii')
+    key=paramiko.Ed25519Key.from_private_key_file(str(regular(priv)))
+    pub=folder/'admin_ed25519.pub'
+    line='ssh-ed25519 '+key.get_base64()+'\n'
+    if pub.exists():
+        check(regular(pub).read_text(encoding='ascii')==line,'Clé publique différente|Public key mismatch')
+    else:
+        with pub.open('x',encoding='ascii') as f:f.write(line)
     args=['/bin/bash',str(RES/'build.sh'),str(folder.resolve()),str(sdk.resolve()),str(RES)]
+    if kit is not None:
+        source,trusted,revision=kit_inputs(*kit)
+        args.extend([str(source),str(trusted),revision])
     log('Docker',0)
     with subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as p:
         last='Docker'
@@ -215,16 +284,54 @@ def build(folder,sdk,log,cancel):
         check(digest(folder/f)==(folder/(f+'.sha256')).read_text().split()[0],'Erreur de transfert|Transfer error')
     m={f:digest(folder/f) for f in files}
     m.update(backup=digest(folder/'backup.json'),host=digest(folder/'hote-a.known_hosts'))
+    m['kernel']='6.12.122' if kit else '6.12.118'
+    if kit:m['kit_revision']=revision
     save(folder/'images.json',m)
     images(folder)
 def bound(d,folder,a):
     b=meta(folder/'backup.json')
     if not a:check(fingerprint(d.t.get_remote_server_key())==b['pin'],'Autre modem|Device mismatch')
+    # The vendor overlay is writable. Check only the known immutable SquashFS region.
+    live=d.run('head -c 107885248 /dev/mmcblk0p41 | sha256sum').split()
+    check(live and live[0]==STOCK,'Base de secours B différente|Recovery system B mismatch')
     for n in ('p39','p40'):
         check(d.sha(n)==b['files'][n],'B a changé|B changed')
     return b
+def preflight(d):
+    # Never use a flash-backed temporary directory, even in simulation.
+    ready=d.run(r"""(
+    set -e
+    set -o pipefail || exit 1
+    for app in blockdev dd mktemp zcat head hexdump sha256sum sync df awk reboot; do
+        command -v "$app" >/dev/null || exit 1
+    done
+    awk '$5=="/tmp" {n++; if (/ - tmpfs /) mem++} END {exit !(n==1 && mem==1)}' /proc/self/mountinfo || exit 1
+    echo ready
+) || echo unavailable""")
+    check(ready=='ready','Outils du modem ou /tmp en RAM indisponibles|Missing device tools or RAM-backed /tmp')
+def inactive(d):
+    # B can be booted while a recovery tool has mounted A. Check direct
+    # mounts, device-mapper holders and common loop-device aliases.
+    ready=d.run(r"""set -e
+for part in mmcblk0p26 mmcblk0p28; do
+    id=$(cat /sys/class/block/$part/dev)
+    awk -v id="$id" '$3==id {exit 1}' /proc/self/mountinfo
+    for holder in /sys/class/block/$part/holders/*; do
+        test ! -e "$holder"
+    done
+done
+for backing in /sys/class/block/loop*/loop/backing_file; do
+    test -e "$backing" || continue
+    path=$(cat "$backing")
+    case "$path" in
+        */mmcblk0p26|*/mmcblk0p28|*/boot_a|*/rootfs_a) exit 1 ;;
+    esac
+done
+echo idle""")
+    check(ready=='idle','Emplacement A occupé|Slot A in use')
 def switch(d,before,new):
-    check(d.misc()==before and new in (TRIAL,ORIG,ACTIVE),'État modifié|State changed')
+    permitted={ORIG:(TRIAL,),FALL:(TRIAL,),TRIAL:(ACTIVE,ORIG),USED:(ACTIVE,ORIG),ACTIVE:(ORIG,)}
+    check(new in permitted.get(before,()) and d.misc()==before,'Transition A/B refusée|A/B transition refused')
     payload=''.join('\\%03o'%x for x in bytes.fromhex(new[16:]))
     d.run("""set -e
 p=/dev/mmcblk0p1
@@ -237,17 +344,26 @@ dd if="$f" of="$p" bs=1 seek=2056 count=8 conv=notrunc,fsync
 sync
 blockdev --setro "$p" """%(payload,new[16:]))
     check(d.misc()==new,'État non confirmé, ne pas redémarrer|State unconfirmed, do not reboot')
-def deploy(d,folder,write,log,cancel):
-    b=verify(folder,log,cancel)
-    m=images(folder)
+def deploy(d,folder,write,log,cancel,manifest=None):
+    check(type(write) is bool,'Mode invalide|Invalid mode')
+    check(not write or (isinstance(manifest,str) and re.fullmatch('[0-9a-f]{64}',manifest)),
+          'Simulation requise|Simulation required')
     state=d.guard()
+    preflight(d)
+    inactive(d)
+    # Parse the same bytes that were hashed. Do not reopen a changed manifest
+    # after the long verification of the backup.
+    m=images(folder,manifest)
+    b=verify(folder,log,cancel,m['backup'])
     bound(d,folder,False)
     with (folder/'p41.img').open('rb') as f:
         check(hashlib.sha256(f.read(107885248)).hexdigest()==STOCK,'Version B différente|B version mismatch')
-    check(b['files']['p26']==b['files']['p39'],'A diffère du système B|A differs from stock B')
+    check(b['files']['p26']==b['files']['p39'] and b['files']['p27']==b['files']['p40'],'A diffère du système B|A differs from stock B')
     for n,f in [('26','boot-A.img'),('28','racine-A.img')]:
         check(d.sha('p'+n) in (b['files']['p'+n],m[f]),'A a changé|Slot A changed')
     for n,f in [('26','boot-A.img'),('28','racine-A.img')]:
+        if not write or n=='26':
+            check(not cancel.is_set(),'Annulé|Cancelled')
         log(f,30 if n=='26' else 65)
         with tempfile.TemporaryDirectory(dir=folder) as td:
             gz=Path(td)/'image.gz'
@@ -257,11 +373,17 @@ def deploy(d,folder,write,log,cancel):
             check(min(ram,free)>gz.stat().st_size+64*Mi,'RAM insuffisante|Insufficient RAM')
             path='/tmp/uw-'+uuid.uuid4().hex
             try:
-                d.run('umask 077; cat > '+path,upload=gz)
-                check(d.run('zcat '+path+' | sha256sum').split()[0]==m[f],'Transfert altéré|Transfer mismatch')
+                d.run('umask 077; set -C; cat > '+path,upload=gz)
+                check(d.run('set -o pipefail; zcat '+path+' | sha256sum').split()[0]==m[f],'Transfert altéré|Transfer mismatch')
+                if not write or n=='26':
+                    check(not cancel.is_set(),'Annulé|Cancelled')
                 if write:
-                    check(d.guard()==state,'État modifié|State changed')
+                    check(digest(folder/'images.json')==manifest and d.guard()==state
+                          and d.sha('p'+n) in (b['files']['p'+n],m[f]),
+                          'État modifié|State changed')
+                    inactive(d)
                     d.run("""set -e
+set -o pipefail
 p=/dev/mmcblk0p%s
 trap 'blockdev --setro "$p" || true' EXIT
 blockdev --setrw "$p"
@@ -272,14 +394,29 @@ echo 3 > /proc/sys/vm/drop_caches"""%(n,path))
                     check(d.sha('p'+n)==m[f],'Relecture incorrecte|Read-back failed')
                     bound(d,folder,False)
             finally:d.run('rm -f '+path)
+    if not write:
+        check(not cancel.is_set() and d.guard()==state,'Simulation interrompue|Simulation interrupted')
+        bound(d,folder,False)
     if write:
+        check(digest(folder/'images.json')==manifest,
+              'Manifeste modifié, démarrage annulé|Manifest changed, boot switch cancelled')
         check(d.guard()==state and d.sha('p26')==m['boot-A.img'] and d.sha('p28')==m['racine-A.img'],'Échec de vérification|Verification failed')
+        inactive(d)
         switch(d,state,TRIAL)
         d.run('sync; (sleep 3; reboot) >/dev/null 2>&1 </dev/null &')
 def finish(d,folder,back):
+    check(type(back) is bool,'Mode invalide|Invalid mode')
     state=d.guard(True) if back else d.health()
+    preflight(d)
     bound(d,folder,True)
-    if not back:check(state in (TRIAL,USED),'Essai A requis|Trial A required')
+    if not back:
+        check(state in (TRIAL,USED),'Essai A requis|Trial A required')
+        m=images(folder)
+        version=m.get('kernel','6.12.118')
+        check(version in ('6.12.118','6.12.122') and
+              re.fullmatch(re.escape(version)+r'([-+][a-zA-Z0-9._+-]+)?',d.run('uname -r')),
+              'Version démarrée différente|Running kernel mismatch')
+        check(d.sha('p26')==m['boot-A.img'],'Image de démarrage différente|Boot image mismatch')
     switch(d,state,ORIG if back else ACTIVE)
     if back:d.run('sync; (sleep 3; reboot) >/dev/null 2>&1 </dev/null &')
 class Tunnel(socketserver.ThreadingTCPServer):

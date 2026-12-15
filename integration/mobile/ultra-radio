@@ -1,0 +1,34 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# A separate write ACL. Only queue one typed request to an existing foreground
+# console window. This process never opens MIPC or runs any client-supplied text.
+set -f
+umask 077
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+case "$1:$2" in
+list:) echo '{"trial":{"proposal":"","window":""}}'; exit 0;;
+call:trial) ;;
+*) exit 1;;
+esac
+deny() { echo '{"queued":false}'; exit 0; }
+dir=/tmp/ultrawrt-window
+[ -d "$dir" ] && [ ! -L "$dir" ] || deny
+cd "$dir" || deny
+IFS= read -r payload || [ -n "$payload" ] || deny
+[ "${#payload}" -le 768 ] || deny
+field() { printf '%s\n' "$payload" | jsonfilter -q -e "@.$1"; }
+win=$(field window) || deny
+proposal=$(field proposal) || deny
+case "$win" in ''|*[!a-f0-9]*) deny;; esac
+[ "${#win}" = 32 ] || deny
+case "$proposal" in
+bands:*) kind=bands; values=${proposal#bands:};;
+cell:*) kind=cell; values=${proposal#cell:};;
+*) deny;;
+esac
+case "$values" in ''|*[!0-9,:]*) deny;; esac
+printf '%s\n' "$proposal" | grep -Eq '^(bands:[1-9][0-9]?(,[1-9][0-9]?)*:[1-9][0-9]?(,[1-9][0-9]?)*|cell:[45]:[0-9]{1,7}:[0-9]{1,4})$' || deny
+[ "$(cat ready 2>/dev/null)" = "$kind $win" ] || deny
+mkdir claim 2>/dev/null || deny
+printf '%s\n' "$proposal" >claim/input && mv claim/input claim/request || deny
+echo '{"queued":true}'

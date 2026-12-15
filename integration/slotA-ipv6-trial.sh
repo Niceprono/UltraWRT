@@ -2,12 +2,12 @@
 # UltraWRT • Outil générique d’essai sur l’emplacement A en IPv6 link-local uniquement
 # Cible : Arcadyan AW1000 Ultra (MediaTek MT6890 / telstra,meteor2)
 #
-# Garanties :
+# Contrôles prévus :
 # - IPv6 link-local uniquement sur l’interface dédiée (IFACE, défaut en0) — ne touche jamais 192.168.1.1
 # - StrictHostKeyChecking=yes avec clés hôtes épinglées (SLOTB_HOST_PUB pour B, SLOTA_HOST_PUB pour A)
-# - TRIES=1 par défaut (un échec de démarrage ou un redémarrage revient automatiquement sur B)
+# - TRIES=1 par défaut (retour attendu sur B après échec, sans garantie)
 # - DRYRUN=1 respecté dans CHAQUE commande d’écriture (kernel, prepare, trial, commit, back, kernel-restore)
-# - Compatible BusyBox (stock 19.07.7) et OpenWrt 25.12.6 (lecture de contrôle non mise en cache)
+# - Cibles à vérifier : BusyBox (stock 19.07.7) et OpenWrt 25.12.6 (lecture de contrôle non mise en cache)
 # - N’écrit jamais boot_b (p39), rootfs_sig_b (p40), rootfs_b (p41), proinfo, nvdata ou nvram
 #
 # Variables d’environnement :
@@ -44,16 +44,20 @@ case "$TRIES" in
   *) echo "ARRÊT : TRIES doit valoir 1, 2 ou 3 (recommandé : 1)" >&2; exit 1 ;;
 esac
 
-LOG_DIR="$LOG_ROOT/slotA-logs-$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$LOG_DIR"
+mkdir -p "$LOG_ROOT"
+LOG_DIR="$(mktemp -d "$LOG_ROOT/slotA-logs-XXXXXXXX")"
 CTRL_DIR="$(mktemp -d /tmp/uw-ssh.XXXXXX)"
 CTRL_SOCK_B="$CTRL_DIR/ctrl-b"
 CTRL_SOCK_A="$CTRL_DIR/ctrl-a"
 TARGET_B_ACTIVE=""
 TARGET_A_ACTIVE=""
+UPLOAD=""
 
 cleanup() {
   if [ -n "$TARGET_B_ACTIVE" ] && [ -S "$CTRL_SOCK_B" ]; then
+    if [[ "$UPLOAD" =~ ^/tmp/uw-image[.][a-zA-Z0-9]{8}$ ]]; then
+      SB "rm -f '$UPLOAD'" </dev/null >/dev/null 2>&1 || true
+    fi
     ssh -F /dev/null -6 -o ControlPath="$CTRL_SOCK_B" -O exit "root@$TARGET_B_ACTIVE" >/dev/null 2>&1 || true
   fi
   if [ -n "$TARGET_A_ACTIVE" ] && [ -S "$CTRL_SOCK_A" ]; then
@@ -108,14 +112,45 @@ iface_is_active() {
   return 1
 }
 
-iface_is_active || stop "interface $IFACE inactive"
+[[ "$IFACE" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$ ]] || stop "interface invalide"
+[[ "$EXPECTED_MMC_SECTORS" =~ ^[1-9][0-9]+$ ]] || stop "taille eMMC invalide"
+[[ "$EXPECTED_KERNEL" =~ ^6[.]12[.][0-9]*$ ]] || stop "version 6.12 attendue"
+iface_is_active || stop "interface inactive"
+
+# Aucun nom DNS, aucune adresse routable ni autre zone réseau. OpenSSH
+# interprète aussi les espaces et les % de UserKnownHostsFile.
+check_target() {
+  local addr="${1%\%*}"
+  [ "$1" = "$addr%$IFACE" ] || stop "interface SSH inattendue"
+  python3 -I - "$addr" <<'PY' || stop "IPv6 link-local requise"
+from ipaddress import IPv6Address
+import sys
+try:
+    address = sys.argv[1]
+    if '%' in address or not IPv6Address(address).is_link_local:
+        raise SystemExit(1)
+except ValueError:
+    raise SystemExit(1)
+PY
+}
+
+check_pin() {
+  local pin="$1"
+  [[ "$pin" =~ ^/[a-zA-Z0-9_./-]+$ ]] && [ -f "$pin" ] || stop "chemin known_hosts non sûr"
+  LC_ALL=C awk -v alias="$2" -v kind="$3" '
+    NF && (++n != 1 || NF != 3 || $1 != alias || $2 != kind) {exit 1}
+    END {if (n != 1) exit 1}
+  ' "$pin" || stop "entrée known_hosts invalide"
+  ssh-keygen -lf "$pin" >/dev/null 2>&1 || stop "clé hôte illisible"
+}
 
 open_slot_b_session() {
   require_var ROUTER_B_LL
   require_var SLOTB_HOST_PUB
-  [ -r "$SLOTB_HOST_PUB" ] || stop "clé hôte B illisible : $SLOTB_HOST_PUB"
+  check_pin "$SLOTB_HOST_PUB" ultrawrt-en0 ecdsa-sha2-nistp256
   TARGET_B_ACTIVE="${ROUTER_B_LL}%${IFACE}"
-  say "Connexion à B en IPv6 link-local : root@$TARGET_B_ACTIVE (clé ECDSA épinglée)..."
+  check_target "$TARGET_B_ACTIVE"
+  say "Connexion à B en IPv6 link-local (clé ECDSA épinglée)..."
   ssh -F /dev/null -6 \
     -o HostKeyAlias=ultrawrt-en0 \
     -o HostKeyAlgorithms=ecdsa-sha2-nistp256 \
@@ -132,7 +167,7 @@ open_slot_b_session() {
     -o ControlMaster=yes \
     -o ControlPath="$CTRL_SOCK_B" \
     -o ControlPersist=300 \
-    -fN "root@$TARGET_B_ACTIVE" || stop "échec SSH vers B ($TARGET_B_ACTIVE)"
+    -fN "root@$TARGET_B_ACTIVE" || stop "échec SSH vers B"
 }
 
 SB() {
@@ -141,6 +176,7 @@ SB() {
     -o StrictHostKeyChecking=yes \
     -o UserKnownHostsFile="$SLOTB_HOST_PUB" \
     -o GlobalKnownHostsFile=/dev/null \
+    -o PreferredAuthentications=none \
     -o ControlMaster=no \
     -o ControlPath="$CTRL_SOCK_B" \
     -o BatchMode=yes \
@@ -174,11 +210,12 @@ discover_slot_a_ll() {
 open_slot_a_session() {
   require_var ADMIN_KEY
   require_var SLOTA_HOST_PUB
-  [ -r "$ADMIN_KEY" ] || stop "clé d’administration Ed25519 illisible : $ADMIN_KEY"
-  [ -r "$SLOTA_HOST_PUB" ] || stop "clé hôte A illisible : $SLOTA_HOST_PUB"
+  [ -r "$ADMIN_KEY" ] || stop "clé d’administration Ed25519 illisible"
+  check_pin "$SLOTA_HOST_PUB" ultrawrt-a ssh-ed25519
   local target="$1"
   TARGET_A_ACTIVE="$target"
-  say "Connexion à A en IPv6 link-local : root@$target (clé Ed25519 épinglée)..."
+  check_target "$target"
+  say "Connexion à A en IPv6 link-local (clé Ed25519 épinglée)..."
   ssh -F /dev/null -6 \
     -i "$ADMIN_KEY" \
     -o IdentitiesOnly=yes \
@@ -195,7 +232,7 @@ open_slot_a_session() {
     -o ControlMaster=yes \
     -o ControlPath="$CTRL_SOCK_A" \
     -o ControlPersist=300 \
-    -fN "root@$target" || stop "échec SSH vers A ($target)"
+    -fN "root@$target" || stop "échec SSH vers A"
 }
 
 SA() {
@@ -205,6 +242,7 @@ SA() {
     -o StrictHostKeyChecking=yes \
     -o UserKnownHostsFile="$SLOTA_HOST_PUB" \
     -o GlobalKnownHostsFile=/dev/null \
+    -o PreferredAuthentications=none \
     -o ControlMaster=no \
     -o ControlPath="$CTRL_SOCK_A" \
     -o BatchMode=yes \
@@ -221,7 +259,7 @@ verify_local_boot() {
   [ "$(file_size "$BOOT_IMG")" = "33554432" ] || stop "boot_a ne fait pas exactement 32 Mio"
   [ -r "$BOOT_IMG.sha256" ] || stop "fichier $BOOT_IMG.sha256 manquant"
   BOOT_SHA="$(awk '{print $1; exit}' "$BOOT_IMG.sha256")"
-  [ "${#BOOT_SHA}" = "64" ] || stop "empreinte invalide dans $BOOT_IMG.sha256"
+  [[ "$BOOT_SHA" =~ ^[0-9a-f]{64}$ ]] || stop "empreinte invalide dans $BOOT_IMG.sha256"
   local got
   got="$(sha256_file "$BOOT_IMG")"
   [ "$got" = "$BOOT_SHA" ] || stop "SHA-256 de boot_a différent ($got != $BOOT_SHA)"
@@ -239,55 +277,153 @@ verify_local_rootfs() {
   [ "$(file_size "$ROOT_IMG")" = "268435456" ] || stop "rootfs_a ne fait pas exactement 256 Mio"
   [ -r "$ROOT_IMG.sha256" ] || stop "fichier $ROOT_IMG.sha256 manquant"
   ROOT_SHA="$(awk '{print $1; exit}' "$ROOT_IMG.sha256")"
-  [ "${#ROOT_SHA}" = "64" ] || stop "empreinte invalide dans $ROOT_IMG.sha256"
+  [[ "$ROOT_SHA" =~ ^[0-9a-f]{64}$ ]] || stop "empreinte invalide dans $ROOT_IMG.sha256"
   local got
   got="$(sha256_file "$ROOT_IMG")"
   [ "$got" = "$ROOT_SHA" ] || stop "SHA-256 de rootfs_a différent ($got != $ROOT_SHA)"
   say "Image rootfs_a vérifiée localement (256 Mio, SHA-256 $ROOT_SHA)"
 }
 
-remote_state_b() {
-  SB 'tr " " "\n" < /proc/cmdline | grep -E "^(root|bootslot)=" | sort | tr "\n" " "; uname -r' </dev/null
+remote_misc() {
+  "$1" 'dd if=/dev/mmcblk0p1 bs=1 skip=2048 count=16 2>/dev/null | hexdump -v -e "1/1 \"%02x\""' </dev/null
 }
 
-remote_misc_b() {
-  SB 'dd if=/dev/mmcblk0p1 bs=1 skip=2048 count=16 2>/dev/null | hexdump -v -e "1/1 \"%02x\""' </dev/null
+SA_WRAP() { SA "$TARGET_A" "$@"; }
+
+# Compare device numbers, not just labels. An alias to B must never be a write target.
+check_storage() {
+  local fn="$1" root="$2" guard
+  guard=$(cat <<'LAYOUT'
+set -e
+for p in 1 26 27 28 39 40 41; do
+  d=/sys/class/block/mmcblk0p$p
+  dev=/dev/mmcblk0p$p
+  test -b "$dev"
+  if command -v stat >/dev/null 2>&1 && numbers=$(stat -Lc '%t %T' "$dev" 2>/dev/null); then
+    set -- $numbers
+    test "$#" = 2
+    num=$(printf '%d:%d' "0x$1" "0x$2")
+  else
+    num=$(LC_ALL=C ls -lnL "$dev" | awk '
+      NR==1 && $1~/^b/ && $2~/^[0-9]+$/ && $3~/^[0-9]+$/ && $4~/^[0-9]+$/ {
+        id=$5
+        if (id~/^[0-9]+,$/ && $6~/^[0-9]+$/) id=id $6
+        if (id~/^[0-9]+,[0-9]+$/) { sub(/,/,":",id); print id; ok=1 }
+      }
+      END {exit !(ok && NR==1)}')
+  fi
+  test -n "$num" && test "$num" = "$(cat "$d/dev")" || exit 1
+done
+test "$(cat /sys/class/block/mmcblk0p27/size)" = 1024
+grep -qx 'PARTNAME=rootfs_sig_a' /sys/class/block/mmcblk0p27/uevent
+rom=$(cat /sys/class/block/mmcblk0p$expected/dev)
+test -n "$rom"
+awk -v id="$rom" '
+  $5=="/rom" {n++; if ($3==id && $6~/^ro(,|$)/ && / - squashfs /) valid++}
+  $5=="/tmp" {t++; if (/ - tmpfs /) ram++}
+  END {exit !(valid==1 && n==1 && ram==1 && t==1)}
+' /proc/self/mountinfo
+if test "$expected" = 41; then
+  for part in mmcblk0p26 mmcblk0p28; do
+    id=$(cat /sys/class/block/$part/dev)
+    awk -v id="$id" '$3==id {exit 1}' /proc/self/mountinfo
+    for holder in /sys/class/block/$part/holders/*; do
+      test ! -e "$holder"
+    done
+  done
+  for backing in /sys/class/block/loop*/loop/backing_file; do
+    test -e "$backing" || continue
+    case "$(cat "$backing")" in
+      (*/mmcblk0p26|*/mmcblk0p28|*/boot_a|*/rootfs_a) exit 1 ;;
+    esac
+  done
+fi
+LAYOUT
+)
+  "$fn" "expected=$root
+$guard" </dev/null || stop "périphériques, /rom, /tmp ou occupation de A non conformes"
 }
 
-check_slot_b_preconditions() {
-  local hw st pre m
-  hw=$(SB 'echo "$(uname -m) $(cat /sys/class/block/mmcblk0/size) $(tr "\0" "\n" < /proc/device-tree/compatible | grep -x telstra,meteor2)"' </dev/null)
-  [ "$hw" = "aarch64 ${EXPECTED_MMC_SECTORS} telstra,meteor2" ] || stop "matériel inattendu : $hw"
-  st=$(remote_state_b)
+check_slot() {
+  local fn="$1" slot="$2" root="$3" hw pre release
+  hw=$("$fn" 'echo "$(uname -m) $(cat /sys/class/block/mmcblk0/size) $(tr "\0" "\n" < /proc/device-tree/compatible | grep -x telstra,meteor2)"' </dev/null)
+  [ "$hw" = "aarch64 ${EXPECTED_MMC_SECTORS} telstra,meteor2" ] || stop "matériel inattendu"
+  st=$("$fn" 'tr " " "\n" < /proc/cmdline | grep -E "^(root|bootslot)=" | sort | tr "\n" " "; uname -r' </dev/null)
+  release="${st##* }"
+  [[ "$st" = "bootslot=$slot root=/dev/mmcblk0p$root $release" && "$release" =~ ^[0-9a-zA-Z_.+-]+$ ]] || stop "emplacement ou racine inattendu"
+  if [ "$slot" = a ]; then
+    [[ "$release" =~ ^6[.]12[.][0-9]+([-+][a-zA-Z0-9._+-]+)?$ && "$release" = "$EXPECTED_KERNEL"* ]] || stop "noyau inattendu"
+    if [[ "$EXPECTED_KERNEL" != "6.12." ]]; then
+      [[ "$release" = "$EXPECTED_KERNEL" || "$release" = "$EXPECTED_KERNEL"[-+]* ]] || stop "version différente"
+    fi
+  fi
   say "État courant du routeur : $st"
-  echo "$st" | grep -q "bootslot=b root=/dev/mmcblk0p41" || stop "le routeur ne tourne pas sur B : $st"
-  pre=$(SB 'for p in 1 26 28 39 40 41; do printf "%s:%s " "$(sed -n s/^PARTNAME=//p /sys/class/block/mmcblk0p$p/uevent)" "$(( $(cat /sys/class/block/mmcblk0p$p/size) * 512 ))"; done' </dev/null)
+  pre=$("$fn" 'for p in 1 26 28 39 40 41; do printf "%s:%s " "$(sed -n s/^PARTNAME=//p /sys/class/block/mmcblk0p$p/uevent)" "$(( $(cat /sys/class/block/mmcblk0p$p/size) * 512 ))"; done' </dev/null)
   [ "$pre" = "misc:524288 boot_a:33554432 rootfs_a:268435456 boot_b:33554432 rootfs_sig_b:524288 rootfs_b:268435456 " ] \
-    || stop "table de partitions inattendue : $pre"
-  m=$(remote_misc_b)
+    || stop "table de partitions inattendue"
+  check_storage "$fn" "$root"
+  m=$(remote_misc "$fn")
+  case "$slot:$m" in
+    b:"$MISC_ORIG"|b:"$MISC_FALLBACK"|a:"$MISC_COMMIT"|a:00414230000000000f0[0-3]00000e020101) ;;
+    *) stop "état misc inattendu" ;;
+  esac
   say "Métadonnées misc (0x800) : $m"
-  [ "$m" = "$MISC_ORIG" ] || [ "$m" = "$MISC_FALLBACK" ] || stop "état misc inattendu : $m"
+}
+
+check_slot_b_preconditions() { check_slot SB b 41; }
+
+check_health_a() {
+  SA_WRAP 'test -f /tmp/bootguard.ok && test -f /tmp/telstra/OK &&
+    test "$(cat /proc/sys/kernel/tainted)" = 0 &&
+    test "$(cat /sys/class/block/mmcblk0p39/ro /sys/class/block/mmcblk0p40/ro /sys/class/block/mmcblk0p41/ro | tr -d "\n")" = 111' </dev/null \
+    || stop "contrôles de santé A incomplets, vérifier le démarrage et les protections de B"
+  # Ne pas exposer les lignes de processus ou les adresses dans le journal.
+  SA_WRAP 'test "$(uci -q get dropbear.main.DirectInterface)" = lan &&
+    test "$(uci -q get dropbear.main.PasswordAuth)" = off &&
+    test "$(uci -q get dropbear.main.RootPasswordAuth)" = off &&
+    test "$(uci -q get uhttpd.main.listen_http)" = 127.0.0.1:80 &&
+    test -z "$(uci -q get uhttpd.main.listen_https)" &&
+    awk "
+      \$4 == \"0A\" {
+        if (\$2 == \"0100007F:0050\") local_web++
+        else if (\$2 ~ /:(0017|0050|01BB|2800)$/) forbidden++
+      }
+      END { exit (forbidden || local_web != 1) }
+    " /proc/net/tcp /proc/net/tcp6' </dev/null \
+    || stop "contrôles SSH, HTTP ou écoutes interdites non conformes"
+}
+
+upload_image() {
+  local file="$1" expected="$2" got
+  UPLOAD=$(SB 'umask 077; mktemp /tmp/uw-image.XXXXXXXX' </dev/null)
+  [[ "$UPLOAD" =~ ^/tmp/uw-image[.][a-zA-Z0-9]{8}$ ]] || stop "chemin RAM inattendu"
+  gzip -1nc "$file" | SB "cat > '$UPLOAD'"
+  got=$(SB "zcat < '$UPLOAD' | sha256sum | cut -c1-64" </dev/null)
+  [ "$got" = "$expected" ] || stop "transfert RAM corrompu"
 }
 
 set_misc_via_cmd() {
   local fn="$1" slots="$2" expect="$3"
-  "$fn" "rm -f /tmp/slot.bin
+  [ "$(remote_misc "$fn")" = "$m" ] || return 1
+  "$fn" "set -e
+    tmp=\$(mktemp /tmp/uw-misc.XXXXXXXX)
+    trap 'rm -f \"\$tmp\"; if command -v blockdev >/dev/null; then blockdev --setro /dev/mmcblk0p1 || true; fi' EXIT
     for b in \$(echo $slots | sed 's/../& /g'); do
       if [ \"\$b\" = 00 ]; then
         dd if=/dev/zero bs=1 count=1 2>/dev/null
       else
         printf \"\\\\\$(printf %o 0x\$b)\"
       fi
-    done > /tmp/slot.bin
-    [ \"\$(hexdump -v -e '1/1 \"%02x\"' /tmp/slot.bin)\" = $slots ] && [ \"\$(wc -c < /tmp/slot.bin)\" = 8 ] || exit 2
+    done > \"\$tmp\"
+    [ \"\$(hexdump -v -e '1/1 \"%02x\"' \"\$tmp\")\" = $slots ] && [ \"\$(wc -c < \"\$tmp\")\" = 8 ] || exit 2
     (command -v blockdev >/dev/null && blockdev --setrw /dev/mmcblk0p1 || true)
     [ \"\$(cat /sys/class/block/mmcblk0p1/ro)\" = 0 ] || exit 3
-    dd if=/tmp/slot.bin of=/dev/mmcblk0p1 bs=1 seek=2056 count=8 conv=notrunc,fsync 2>/dev/null
+    dd if=\"\$tmp\" of=/dev/mmcblk0p1 bs=1 seek=2056 count=8 conv=notrunc,fsync 2>/dev/null
     sync
     (command -v blockdev >/dev/null && blockdev --setro /dev/mmcblk0p1 || true)
-    rm -f /tmp/slot.bin" </dev/null
+    " </dev/null || return 1
   local got
-  got=$("$fn" 'dd if=/dev/mmcblk0p1 bs=1 skip=2048 count=16 2>/dev/null | hexdump -v -e "1/1 \"%02x\""' </dev/null)
+  got=$(remote_misc "$fn") || return 1
   [ "$got" = "$expect" ]
 }
 
@@ -305,30 +441,28 @@ case "$STEP" in
     check_slot_b_preconditions
     cur=$(SB 'echo "$(dd if=/dev/mmcblk0p26 bs=1M 2>/dev/null | sha256sum | cut -c1-64) $(dd if=/dev/mmcblk0p39 bs=1M 2>/dev/null | sha256sum | cut -c1-64) $(dd if=/dev/mmcblk0p40 bs=512K 2>/dev/null | sha256sum | cut -c1-64)"' </dev/null)
     read -r A0 B0 SB0 <<< "$cur"
+    [[ "$A0" =~ ^[a-f0-9]{64}$ && "$B0" =~ ^[a-f0-9]{64}$ && "$SB0" =~ ^[a-f0-9]{64}$ ]] || stop "lecture de contrôle invalide"
     [ "$A0" = "$B0" ] || [ "$A0" = "$BOOT_SHA" ] || { [ -n "$ALLOW_OLD_BOOT_SHA" ] && [ "$A0" = "$ALLOW_OLD_BOOT_SHA" ]; } || stop "contenu inattendu dans boot_a ($A0)"
-    gzip -9nc "$BOOT_IMG" | SB 'cat > /tmp/boot_a.img.gz'
-    up=$(SB 'zcat /tmp/boot_a.img.gz | sha256sum | cut -c1-64' </dev/null)
-    [ "$up" = "$BOOT_SHA" ] || { SB 'rm -f /tmp/boot_a.img.gz' </dev/null; stop "transfert boot_a corrompu ($up)"; }
+    upload_image "$BOOT_IMG" "$BOOT_SHA"
     if [ -n "$DRYRUN" ]; then
-      SB 'rm -f /tmp/boot_a.img.gz' </dev/null
       say "DRYRUN=1 : contrôles et transfert RAM OK, aucune écriture sur eMMC"
       exit 0
     fi
+    check_storage SB 41
     res=$(SB "OF=''; IF=''
       dd if=/dev/zero of=/dev/null bs=4096 count=1 oflag=direct 2>/dev/null && { OF=oflag=direct; IF=iflag=direct; }
       (command -v blockdev >/dev/null && blockdev --setrw /dev/mmcblk0p26 || true)
       [ \"\$(cat /sys/class/block/mmcblk0p26/ro)\" = 0 ] || exit 3
-      zcat /tmp/boot_a.img.gz | dd of=/dev/mmcblk0p26 bs=1M \$OF conv=fsync 2>/dev/null
+      zcat < '$UPLOAD' | dd of=/dev/mmcblk0p26 bs=1M \$OF conv=fsync 2>/dev/null
       sync
       [ -z \"\$IF\" ] && echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
       r=\$(dd if=/dev/mmcblk0p26 bs=1M \$IF 2>/dev/null | sha256sum | cut -c1-64)
       (command -v blockdev >/dev/null && blockdev --setro /dev/mmcblk0p26 || true)
-      rm -f /tmp/boot_a.img.gz
       echo \"\$r\"" </dev/null)
-    [ "$res" = "$BOOT_SHA" ] || stop "relecture boot_a invalide ($res) — exécuter kernel-restore"
+    [ "$res" = "$BOOT_SHA" ] || stop "relecture boot_a invalide ($res) — arrêter la procédure, vérifier les sauvegardes"
     after_b=$(SB 'echo "$(dd if=/dev/mmcblk0p39 bs=1M 2>/dev/null | sha256sum | cut -c1-64) $(dd if=/dev/mmcblk0p40 bs=512K 2>/dev/null | sha256sum | cut -c1-64)"' </dev/null)
     [ "$after_b" = "$B0 $SB0" ] || stop "MODIFICATION INATTENDUE SUR B — NE PAS REDÉMARRER"
-    say "OK boot_a (p26) écrit et vérifié ; B et misc intacts"
+    say "OK boot_a (p26) écrit et vérifié ; boot_b et rootfs_sig_b inchangés"
     ;;
 
   prepare)
@@ -336,29 +470,27 @@ case "$STEP" in
     open_slot_b_session
     check_slot_b_preconditions
     B0=$(SB 'dd if=/dev/mmcblk0p39 bs=1M 2>/dev/null | sha256sum | cut -c1-64' </dev/null)
-    gzip -1nc "$ROOT_IMG" | SB 'cat > /tmp/slotA.img.gz'
-    up=$(SB 'zcat /tmp/slotA.img.gz | sha256sum | cut -c1-64' </dev/null)
-    [ "$up" = "$ROOT_SHA" ] || { SB 'rm -f /tmp/slotA.img.gz' </dev/null; stop "transfert rootfs_a corrompu ($up)"; }
+    [[ "$B0" =~ ^[a-f0-9]{64}$ ]] || stop "lecture de contrôle invalide"
+    upload_image "$ROOT_IMG" "$ROOT_SHA"
     if [ -n "$DRYRUN" ]; then
-      SB 'rm -f /tmp/slotA.img.gz' </dev/null
       say "DRYRUN=1 : contrôles et transfert RAM OK, aucune écriture sur eMMC"
       exit 0
     fi
+    check_storage SB 41
     res=$(SB "OF=''; IF=''
       dd if=/dev/zero of=/dev/null bs=4096 count=1 oflag=direct 2>/dev/null && { OF=oflag=direct; IF=iflag=direct; }
       (command -v blockdev >/dev/null && blockdev --setrw /dev/mmcblk0p28 || true)
       [ \"\$(cat /sys/class/block/mmcblk0p28/ro)\" = 0 ] || exit 3
-      zcat /tmp/slotA.img.gz | dd of=/dev/mmcblk0p28 bs=1M \$OF conv=fsync 2>/dev/null
+      zcat < '$UPLOAD' | dd of=/dev/mmcblk0p28 bs=1M \$OF conv=fsync 2>/dev/null
       sync
       [ -z \"\$IF\" ] && echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
       r=\$(dd if=/dev/mmcblk0p28 bs=1M count=256 \$IF 2>/dev/null | sha256sum | cut -c1-64)
       (command -v blockdev >/dev/null && blockdev --setro /dev/mmcblk0p28 || true)
-      rm -f /tmp/slotA.img.gz
       echo \"\$r\"" </dev/null)
     [ "$res" = "$ROOT_SHA" ] || stop "relecture rootfs_a invalide ($res)"
     B1=$(SB 'dd if=/dev/mmcblk0p39 bs=1M 2>/dev/null | sha256sum | cut -c1-64' </dev/null)
     [ "$B1" = "$B0" ] || stop "MODIFICATION INATTENDUE DE boot_b — NE PAS REDÉMARRER"
-    say "OK rootfs_a (p28) écrit et vérifié ; B et misc intacts"
+    say "OK rootfs_a (p28) écrit et vérifié ; boot_b inchangé"
     ;;
 
   trial)
@@ -374,11 +506,7 @@ case "$STEP" in
       say "DRYRUN=1 : boot_a, rootfs_a et misc vérifiés. Écrirait $MISC_TRY (TRIES=$TRIES). Aucune écriture."
       exit 0
     fi
-    set_misc_via_cmd SB "$SLOTS_TRY" "$MISC_TRY" || {
-      set_misc_via_cmd SB "$SLOTS_ORIG" "$MISC_ORIG" \
-        && stop "échec vérification misc ; état initial restauré" \
-        || stop "ÉCHEC VÉRIFICATION MISC ($(remote_misc_b)) — NE PAS REDÉMARRER"
-    }
+    set_misc_via_cmd SB "$SLOTS_TRY" "$MISC_TRY" || stop "ÉCHEC VÉRIFICATION MISC — NE PAS REDÉMARRER"
     say "misc réglé pour un essai unique de A (TRIES=$TRIES, success=0) : $MISC_TRY"
     say "Redémarrage sur A. Ne pas couper l’alimentation. Attendre ~90-120 s puis lancer verify-a (sur un port LAN Gigabit)."
     SB 'sync; (sleep 1; reboot) >/dev/null 2>&1 </dev/null &' </dev/null || true
@@ -387,26 +515,24 @@ case "$STEP" in
   verify-a)
     TARGET_A="$(discover_slot_a_ll)"
     open_slot_a_session "$TARGET_A"
-    SA "$TARGET_A" '
-      echo "=== UNAME ==="; uname -a
-      echo "=== CMDLINE ==="; tr " " "\n" < /proc/cmdline | grep -E "^(root|bootslot)="
-      echo "=== MISC ==="; dd if=/dev/mmcblk0p1 bs=1 skip=2048 count=16 2>/dev/null | hexdump -v -e "1/1 \"%02x\""; echo
-      echo "=== BOOTGUARD ==="; ls -la /tmp/bootguard.ok /tmp/telstra/OK 2>&1 || true
-      echo "=== SLOT_B_RO ==="; for p in 39 40 41; do printf "p%s ro=%s\n" "$p" "$(cat /sys/class/block/mmcblk0p$p/ro)"; done
-      echo "=== TAINT ==="; cat /proc/sys/kernel/tainted
-      echo "=== INTERFACES ==="; ip -br link
-      echo "=== WIFI ==="; lsmod | grep mt7 || true; iw list | grep -E "^Wiphy|Band " | head -n 10
-      echo "=== THERMALS ==="; for z in /sys/class/thermal/thermal_zone*; do printf "%s: %s\n" "$(cat $z/type 2>/dev/null)" "$(cat $z/temp 2>/dev/null)"; done
-      echo "=== MODEM ==="; (telstra-at AT+CGMR AT+CPIN? AT+COPS? 2>&1 || true)
+    check_slot SA_WRAP a 28
+    check_health_a
+    # Pas de sortie AT brute, de ligne de commande, de MAC ou d’adresse IP dans les journaux.
+    SA_WRAP '
+      printf "Radio Wi-Fi (nombre) : "; iw list | grep -c "^Wiphy"
+      printf "Zones thermiques (nombre) : "; ls -d /sys/class/thermal/thermal_zone* | wc -l
+      if telstra-at AT+CGMR 2>/dev/null | grep -q OK; then echo "Modem : OK"; else echo "Modem : non confirmé"; exit 1; fi
     ' </dev/null | tee "$LOG_DIR/verify-slotA.txt"
-    say "OK vérification Slot A enregistrée dans $LOG_DIR/verify-slotA.txt (encore en essai tant que commit n’est pas exécuté)"
+    say "OK vérification Slot A enregistrée dans $LOG_DIR/verify-slotA.txt"
     ;;
 
   luci-tunnel)
     require_var ADMIN_KEY
     require_var SLOTA_HOST_PUB
     TARGET_A="$(discover_slot_a_ll)"
-    say "Ouverture du tunnel LuCI http://127.0.0.1:8080 -> A (127.0.0.1:80) via $TARGET_A (Ctrl-C pour fermer)..."
+    check_target "$TARGET_A"
+    check_pin "$SLOTA_HOST_PUB" ultrawrt-a ssh-ed25519
+    say "Ouverture du tunnel LuCI http://127.0.0.1:8080 -> A (127.0.0.1:80) (Ctrl-C pour fermer)..."
     # Ne pas passer -6 : l’hôte IPv6 link-local se connecte en IPv6 tout en écoutant sur 127.0.0.1:8080
     ssh -F /dev/null \
       -i "$ADMIN_KEY" \
@@ -428,15 +554,9 @@ case "$STEP" in
   commit)
     TARGET_A="$(discover_slot_a_ll)"
     open_slot_a_session "$TARGET_A"
-    SA_WRAP() { SA "$TARGET_A" "$@"; }
-    st=$(SA_WRAP 'tr " " "\n" < /proc/cmdline | grep -E "^(root|bootslot)=" | sort | tr "\n" " "; uname -r' </dev/null)
-    echo "$st" | grep -q "bootslot=a root=/dev/mmcblk0p28 ${EXPECTED_KERNEL}" || stop "pas sous Linux ${EXPECTED_KERNEL}* sur A : $st"
-    SA_WRAP '[ -f /tmp/bootguard.ok ]' </dev/null || stop "/tmp/bootguard.ok absent (attendre ~90 s après démarrage)"
-    m=$(SA_WRAP 'dd if=/dev/mmcblk0p1 bs=1 skip=2048 count=16 2>/dev/null | hexdump -v -e "1/1 \"%02x\""' </dev/null)
-    case "$m" in
-      00414230000000000f0[0-3]00000e020101) ;;
-      *) stop "misc n’est pas un enregistrement d’essai A : $m" ;;
-    esac
+    check_slot SA_WRAP a 28
+    check_health_a
+    [ "$m" != "$MISC_COMMIT" ] || stop "A déjà engagé"
     if [ -n "$DRYRUN" ]; then
       say "DRYRUN=1 : A sain ($st, misc=$m). Écrirait $MISC_COMMIT. Aucune écriture."
       exit 0
@@ -448,7 +568,7 @@ case "$STEP" in
   back)
     TARGET_A="$(discover_slot_a_ll)"
     open_slot_a_session "$TARGET_A"
-    SA_WRAP() { SA "$TARGET_A" "$@"; }
+    check_slot SA_WRAP a 28
     if [ -n "$DRYRUN" ]; then
       say "DRYRUN=1 : restaurerait $MISC_ORIG et redémarrerait sur B. Aucune écriture."
       exit 0
@@ -462,6 +582,7 @@ case "$STEP" in
     open_slot_b_session
     check_slot_b_preconditions
     B0=$(SB 'dd if=/dev/mmcblk0p39 bs=1M 2>/dev/null | sha256sum | cut -c1-64' </dev/null)
+    [[ "$B0" =~ ^[a-f0-9]{64}$ ]] || stop "lecture de contrôle invalide"
     if [ -n "$DRYRUN" ]; then
       say "DRYRUN=1 : recopierait boot_b ($B0) dans boot_a (p26). Aucune écriture."
       exit 0

@@ -4,11 +4,25 @@
 
 UltraWRT is an independent project for the **Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). It adds a bilingual cellular status view to LuCI and includes offline tools for exploring the software and reviewing test results.
 
-**Windows x64 · alpha** — [Download](https://github.com/Niceprono/UltraWRT/releases/tag/windows-v0.1.0-alpha.1) · [English guide](windows/README.en.md) · [Source](windows/). Unsigned executable, hardware validation pending. Start by reading device versions. Only A is an installation target. B remains the fallback.
+## 4G and 5G dashboard on the AW1000 Ultra
 
-**Mac · alpha** — [Apple Silicon and Intel](https://github.com/Niceprono/UltraWRT/releases/tag/macos-v0.1.0-alpha.1) · [English guide](macos/README.en.md) · [Source](macos/). Requires macOS 14 or later. No Apple notarization. Untested on Mac and modem.
+The [no-SIM test](docs/Essais.md#dashboard-ba97d44d) confirmed automatic boot into A and all nine tabs on one unit. The three recovery partitions in B retained their hashes. Live LTE and NR measurements and cell locking still need testing with an active SIM.
 
-**Linux x86-64 · alpha** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/linux-v0.1.0-alpha.1) · [English guide](linux/README.en.md) · [Source](linux/). Launched in a Debian 13 virtual machine. Hardware tests pending.
+Open **LuCI → Network → UltraWRT** for a bilingual dashboard with nine sections, signal placement comparisons, live charts and CSV export. Advanced settings stay in classic LuCI. Trial requests use a separate write permission. Local SSH diagnostics and temporary radio trials have separate safeguards. The pinned port already drains the CCMNI receive list. Physical latency gains remain unmeasured.
+
+The Captures tab compares LTE and NR serving cells in saved ECELL frames and includes an experimental CAINFO carrier viewer. Imported data stays in browser memory. See [the dashboard notes](docs/Dashboard.md).
+
+[Installation](docs/Installation.md) · [Recovery](docs/Recovery.md) · [Security](docs/Security.md) · [Hardware tests](docs/Hardware-validation.md) · [Dashboard](docs/Dashboard.md) · [Mobile](docs/Mobile.md) · [Networking](docs/Network.md) · [Extensions](docs/Extensions.md) · [Architecture](docs/Architecture.md) · [CCMNI](docs/CCMNI.md) · [Benchmarks](docs/Performance.md) · [Build and signatures](docs/Build.md) · [Comparison](docs/Competitive-analysis.md) · [Roadmap](docs/Roadmap.md). The detailed engineering notes are in French.
+
+**The downloads below are earlier alpha builds.** Rebuild from this branch for the new checks and optional local signed 6.12.122 kernel kit. No trusted public kit is provided.
+
+Alpha 2 bundles the LuCI sources for private builds. No flashable image is included. The default kernel remains 6.12.118. The optional signed 6.12.122 kit needs separate verification.
+
+**Windows x64 · alpha 2** — [Download](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [English guide](windows/README.en.md) · [Source](windows/). Unsigned executable, hardware validation pending. Start by reading device versions. Only A is an installation target. B remains the fallback.
+
+**Mac · alpha 2** — [Apple Silicon and Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [English guide](macos/README.en.md) · [Source](macos/). Requires macOS 14 or later. No Apple notarization. Device installation through the app is unverified.
+
+**Linux x86-64 · alpha 2** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [English guide](linux/README.en.md) · [Source](linux/). First alpha launched in a Debian 13 virtual machine. Hardware tests pending.
 
 ## Why UltraWRT?
 
@@ -26,7 +40,7 @@ Download the source ZIP from GitHub and extract it. Open **Atelier.html** in a b
 
 Select **English** or **Français** in the workshop or console header. In the UltraWRT cellular view in LuCI, the selector is next to **Refresh**. Switching keeps the current profile and displayed readings without contacting the modem. LuCI’s other menus use the system translation packages.
 
-Local pages start in the browser language, and the cellular view starts in the LuCI language. French is the fallback. If local storage is available, the page remembers only the language code. Local files and private windows may have separate preferences.
+Local pages start in the browser language, and the cellular view starts in the LuCI language. French is the fallback. The browser may retain your language and up to twelve placement summaries that you choose to save. Traffic history stays in page memory. Local files and private windows may have separate preferences.
 
 ## Hardware status
 
@@ -56,7 +70,7 @@ These three checks were recorded during the initial Linux 6.12.118 installation.
 | Wi-Fi · CVE-2025-20654 | Signed `mt76` and `mt7915e` drivers loaded on 6.12.122. Check whether the affected components are present before drawing a conclusion about this CVE. |
 | Startup page freeze | The [upstream build script](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/openwrt612/build-in-container.sh) checks that files matching `fibo*`, including `fibo_rndis.init`, are absent. Slot A booted successfully. The reported freeze on LuCI’s **System → Startup** page still needs a separate test. |
 | Process list | Verify that LuCI’s **Status → Processes** page displays and refreshes the list. |
-| Cell Lock | This feature is still unimplemented. The [mobile view](integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json) has read-only access to modem status. Selecting a band does not lock the modem to a specific cell. |
+| Cell Lock | The **Radio** panel selects LTE and NR bands or a channel and PCI. A single-use console approval gates temporary trials. Cell locking is experimental and unverified on hardware. |
 
 ## Reproducing the build
 

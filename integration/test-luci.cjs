@@ -1,39 +1,198 @@
+// SPDX-License-Identifier: GPL-2.0-only
 'use strict';
-const fs=require('fs'),path=require('path'),assert=require('assert').strict;
-const root=path.join(__dirname,'racine');
-function read(p){return fs.readFileSync(path.join(root,p),'utf8');}
-const code=read('www/luci-static/resources/view/telstra/cellular.js');
-const acl=JSON.parse(read('usr/share/rpcd/acl.d/luci-app-telstra-cell.json'));
+const fs = require('fs'), path = require('path'), assert = require('assert').strict;
+const root = path.join(__dirname, 'racine');
+const read = p => fs.readFileSync(path.join(root,p),'utf8');
+const code = read('www/luci-static/resources/view/telstra/cellular.js');
+const acl = JSON.parse(read('usr/share/rpcd/acl.d/luci-app-telstra-cell.json'));
 assert.deepEqual(acl['luci-app-telstra-cell'].read,{ubus:{'telstra-cell':['status']}});
 assert(!acl['luci-app-telstra-cell'].write);
-let calls=0,answer;
-const rpc={declare(spec){assert.deepEqual(spec,{object:'telstra-cell',method:'status'});return ()=>{calls++;if(answer instanceof Error)throw answer;return answer;};}};
-function E(name,attrs,items=[]){
- const a={name,attrs,items,appendChild(v){this.items.push(v);},set textContent(s){this.items=[s];},addEventListener(t,f){this[t]=f;}};
- return a;
+
+let calls = 0, answer, tick, clock = 0;
+const rpc = {declare(spec){
+  assert.deepEqual(spec,{object:'telstra-cell',method:'status'});
+  return () => {
+    calls++;
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+}};
+const poll = {add(fn,sec){assert.equal(sec,10);tick=fn;},remove(fn){assert.equal(fn,tick);tick=null;}};
+class Element {
+  constructor(name){this.name=name;this.attrs={};this.items=[];this.isConnected=true;}
+  setAttribute(k,v){this.attrs[k]=String(v);}
+  appendChild(v){this.items.push(v);}
+  append(...values){this.items.push(...values);}
+  replaceChildren(...values){this.items=values;}
+  set textContent(s){this.items=[s];}
+  get textContent(){return this.items.map(x=>x instanceof Element?x.textContent:x).join(' ');}
+  addEventListener(t,fn){this[t]=fn;}
+  get all(){return [this,...this.items.flatMap(x=>x instanceof Element?x.all:[])];}
 }
+const document = {documentElement:{lang:'fr'},createElement:x=>new Element(x),
+  createElementNS:(_,x)=>new Element(x),createTextNode:s=>s};
 const prefs=new Map();
 const storage={getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)};
-const view=Function('view','rpc','E','document','localStorage',code)(
-  {extend:x=>x},rpc,E,{documentElement:{lang:'fr'},createTextNode:s=>({text:s})},storage);
-const text=o=>typeof o==='string'?o:o.text!==undefined?o.text:o.items.map(text).join(' ');
+const windowMock={matchMedia:()=>({matches:false}),confirm:()=>true};
+const api=Function('view','rpc','poll','window','document','localStorage','performance',
+  code.replace('return view.extend({','return {decodeEcell,captureSummary,sample,csv,placement,readPlaces,controller:view.extend({').trim().slice(0,-1)+'};')(
+  {extend:x=>x},rpc,poll,windowMock,document,storage,{now:()=>clock});
+// Synthetic serialized ECELL indications only. NR IDs differ in their high word.
+const decode=api.decodeEcell;
+function notice(second=false) {
+  const b=Buffer.alloc(16+8+184+8+376);
+  b.writeUInt16LE(0x4410,10); b.writeUInt16LE(b.length-16,14);
+  function put(offset,tag,size,value) {
+    b.writeUInt16LE(tag,offset); b.writeUInt16LE(size,offset+2);
+    if (value) b.writeUInt32LE(value,offset+4);
+  }
+  put(16,0x106,4,1);put(24,0x8107,180);
+  put(208,0x10a,4,2);put(216,0x810b,368);
+  for (const [i,p] of [28,220,404].entries()) {
+    b[p]=Number(!i || i===(second?1:2));
+    b.write('00101',p+1);
+    b.writeUInt32LE(987654321,p+8);
+    if (i) b.writeUInt32LE(i,p+12);
+    b.writeUInt32LE(i?1007:0,p+16);
+    b.writeUInt32LE(i?640320:1500,p+(i?20:12));
+    b.writeUInt32LE(i===1?0:i?78:3,p+(i?56:52));
+  }
+  return b;
+}
+const bytes=b=>Uint8Array.from(b).buffer;
+const decoded=decode(bytes(Buffer.concat([notice(),notice(true)])));
+assert.equal(decoded.length,2);
+assert.deepEqual(decoded[0].lte[0],{alias:'C01',channel:1500,pci:0,state:1,band:'B3'});
+assert.equal(decoded[0].nr[0].band,null);
+assert.equal(decoded[0].nr[1].band,'n78');
+assert.equal(decoded[0].nr[1].state,1);
+assert.equal(decoded[1].nr[0].state,1);
+assert.equal(decoded[0].nr[0].alias,decoded[1].nr[0].alias);
+assert.notEqual(decoded[0].nr[0].alias,decoded[0].nr[1].alias);
+assert(!/987654321|00101/.test(JSON.stringify(decoded)));
+const masked=notice(); masked.writeUInt16LE(0x107,24);
+assert.deepEqual(decode(bytes(masked))[0],decoded[0]);
+const invalid=[Buffer.alloc(0),Buffer.alloc(1024*1024+1),notice().subarray(0,-1),
+  Buffer.concat([notice(),notice().subarray(0,19)]),Buffer.concat(Array(129).fill(notice()))];
+for (const [offset,value] of [[10,0x424],[14,581],[16,0x10a],[18,2],[20,21],[26,0],[26,179],
+                              [44,504],[236,1008],[240,3279166],[212,0],[216,0x8107]]) {
+  const b=notice();b.writeUInt32LE(value,offset);
+  if (offset===16 || offset===216) b.writeUInt16LE(offset===16?4:368,offset+2);
+  invalid.push(b);
+}
+function serialized(kind,values) {
+  const chunks=values.map(([tag,bytes])=>{
+    const b=Buffer.alloc(Math.ceil((4+bytes.length)/8)*8);
+    b.writeUInt16LE(tag);b.writeUInt16LE(bytes.length,2);bytes.copy(b,4);
+    return b;
+  });
+  const b=Buffer.concat([Buffer.alloc(16),...chunks]);
+  b.writeUInt16LE(kind,10);b.writeUInt16LE(b.length-16,14);
+  return b;
+}
+const two=Buffer.from([2,0,0,0]),umts=Buffer.alloc(312,41);
+const only3=serialized(0x4410,[[0x102,two],[0x103,umts]]);
+assert.deepEqual(decode(bytes(only3)),[{umts:2}]);
+const mixed=Buffer.concat([notice(),only3.subarray(16)]);
+mixed.writeUInt16LE(mixed.length-16,14);
+assert.equal(decode(bytes(mixed))[0].umts,2);
+const radio=api.captureSummary(decode(bytes(Buffer.concat([mixed,notice(true),only3,notice()]))));
+assert.deepEqual(radio.changes,[1]);
+assert.equal(radio.seen.get('C01'),3);
+const duplex=api.captureSummary([{lte:[{alias:'C01',state:1},{alias:'C01',state:0}]},
+  {lte:[{alias:'C02',state:1},{alias:'C03',state:1}]},{lte:[{alias:'C03',state:1}]}]);
+assert.equal(duplex.seen.get('C01'),1);
+assert.deepEqual(duplex.changes,[]);
+const one=Buffer.of(1), dl=Buffer.alloc(24);
+dl.writeUInt16LE(78,8);dl.writeUInt16LE(1007,10);dl.writeUInt32LE(640320,12);
+const lte=Buffer.alloc(24);
+lte.writeUInt16LE(3,8);lte.writeUInt32LE(1500,12);
+const ca=serialized(0x440b,[[0x100,one],[0x8104,lte],[0x102,one],[0x106,dl]]);
+assert.deepEqual(decode(bytes(ca)),[{carriers:{
+  lte:[{band:'B3',channel:1500,pci:0}],nr:[{band:'n78',channel:640320,pci:1007}]}}]);
+const badPci=Buffer.from(dl);badPci.writeUInt16LE(1008,10);
+invalid.push(serialized(0x4410,[[0x102,two]]),serialized(0x4410,[[0x103,umts]]),
+  serialized(0x4410,[[0x102,two],[0x103,umts.subarray(1)]]),
+  Buffer.concat([ca,mixed]),Buffer.concat([only3,ca]),
+  serialized(0x440b,[[0x102,one],[0x106,badPci]]),
+  serialized(0x440b,[[0x102,one],[0x106,dl.subarray(1)]]),
+  serialized(0x440b,[[0x100,one],[0x104,dl]]),
+  serialized(0x440b,[[0x102,two],[0x103,umts]]),
+  serialized(0x440b,[[0x100,one],[0x104,lte],[0x8104,lte]]),
+  serialized(0x440b,[[0x101,one],[0x105,lte]]),
+  serialized(0x0450,[[0x100,one],[0x104,lte]]));
+for (const b of invalid) assert.throws(()=>decode(bytes(b)));
+console.log('ECELL · valid frames, aliases, serving roles, privacy and',invalid.length,'invalid captures passed');
+
+const view=api.controller;
+const fixture={
+  modem:{sim:'READY'},network:{operator:'<b>Test</b>',act:13},nr:{sinr:0,band:'n78',rsrp:-88,rsrq:-10},
+  wan:{up:true,device:'ccmni1',uptime:200,rx_bytes:0,tx_bytes:50},system:{cpu_total:10,cpu_idle:4}
+};
+const point = (n,prev,wan={},nr={})=>api.sample({
+  ...fixture,wan:{...fixture.wan,uptime:200+10*n,rx_bytes:n*1e7,...wan},
+  nr:{...fixture.nr,sinr:n,...nr},system:{cpu_total:10+n*100,cpu_idle:4+n*25}
+},prev,1e4*n,1e4*n);
+const samples=[];
+for(let i=0;i<8;i++) samples.push(point(i,samples.at(-1)));
+assert.equal(samples[0].cpu,undefined);
+assert.equal(samples[1].cpu,75);
+assert.equal(samples[1].rxRate,8);
+assert.equal(samples[1].txRate,0);
+for (const invalid of [{device:'other'},{rx_bytes:0},{up:false},{rx_bytes:null},{uptime:1}])
+  assert.equal(point(8,samples[7],invalid).rxRate,undefined);
+assert.equal(point(15,samples[7]).rxRate,undefined);
+const avg=api.placement(samples,'nr',0);
+assert.equal(avg.count,6);
+assert.equal(avg.sinr,4.5);
+assert(Math.abs(avg.spread-Math.sqrt(35/12))<.0001);
+assert.equal(api.placement(samples,'nr',60000).count,2);
+assert.equal(api.placement(samples,'lte',0).count,0);
+for (const band of [{band:'n77'},{pci:20},{sinr:255}]) {
+  const next=point(8,samples[7],{},band);
+  assert(api.placement([...samples,next],'nr',0).count<=1);
+}
+const report=api.csv(samples);
+assert.equal(report.trim().split('\r\n').length,9);
+assert(!/ccmni|Test|n78/.test(report));
+assert(report.trim().split('\r\n').every(row=>row.split(',').length===13));
+prefs.set('ultrawrt.places.v1','{}');
+assert.deepEqual(api.readPlaces(),[]);
+prefs.set('ultrawrt.places.v1','bad');
+assert.deepEqual(api.readPlaces(),[]);
 (async()=>{
- assert.equal(view.handleSaveApply,null);assert.equal(view.handleReset,null);assert.equal(view.handleSave,null);
- answer={modem:{sim:'NOT INSERTED'},network:{},wan:{up:false},nr:null};
- const page=view.render(),btn=page.items[2];await new Promise(resolve=>setImmediate(resolve));
- assert(text(page).includes('Absente'));assert(text(page).includes('Déconnectées'));assert(!text(page).includes('null'));
- const selector=page.items[3];
- selector.value='en';selector.change();
- assert(text(page).includes('Not inserted'));assert(text(page).includes('Disconnected'));
- assert.equal(prefs.get('ultrawrt.language'),'en');assert.equal(calls,1);
- answer={modem:{sim:'READY'},network:{operator:'<b>Test</b>',tech:'5G'},nr:{sinr:0,band:'n78'},wan:{up:true,rx_bytes:0}};
- await btn.click();assert(text(page).includes('n78'));assert(text(page).includes('0 dB'));assert(text(page).includes('0 MiB'));
- selector.value='fr';selector.change();
- assert(text(page).includes('0 Mio'));assert.equal(calls,2);
- assert(text(page).includes('<b>Test</b>'));assert(!text(page).includes('Absente'));
- answer=new Error();await btn.click();assert(text(page).includes('Lecture indisponible'));assert(!text(page).includes('n78'));assert(!btn.disabled);
- selector.value='en';selector.change();assert(text(page).includes('Reading unavailable'));
- selector.value='fr';selector.change();
- answer={};await btn.click();assert(text(page).includes('Lecture indisponible'));
- assert.equal(calls,4);console.log('OK · ACL, 4 lectures simulées, aucun enregistrement');
+  assert.equal(view.handleSaveApply,null);assert.equal(view.handleReset,null);assert.equal(view.handleSave,null);
+  answer={modem:{sim:'NOT INSERTED'},network:{},wan:{up:false},nr:null};
+  const page=view.render(), text=()=>page.textContent;
+  const find=(name,label)=>page.all.find(x=>x.name===name&&(!label||x.textContent===label));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert(text().includes('Absente'));assert(text().includes('Déconnectées'));assert(!text().includes('null'));
+  const selector=find('select'),btn=find('button','Actualiser');
+  selector.value='en';selector.change();
+  assert(text().includes('Not inserted'));assert(text().includes('Disconnected'));
+  assert.equal(prefs.get('ultrawrt.language'),'en');assert.equal(calls,1);
+  answer=fixture;
+  await btn.click();
+  assert(text().includes('0 MiB'));assert(text().includes('<b>Test</b>'));assert(!text().includes('Absente'));
+  find('button','Mobile').click();assert(text().includes('n78'));assert(text().includes('0 dB'));
+  find('button','Overview').click();
+  selector.value='fr';selector.change();
+  assert(text().includes('0 Mio'));assert.equal(calls,2);
+  answer=new Error();await btn.click();assert(text().includes('Lecture indisponible'));assert(!text().includes('n78'));assert(!btn.disabled);
+  selector.value='en';selector.change();assert(text().includes('Reading unavailable'));
+  selector.value='fr';selector.change();
+  answer={};await btn.click();assert(text().includes('Lecture indisponible'));
+  assert.equal(calls,4);
+  clock=10000;
+  document.hidden=true;await tick();assert.equal(calls,4);
+  document.hidden=false;
+  find('button','Suivi · 10 s').click();await tick();assert.equal(calls,4);
+  answer=fixture;
+  await Promise.all([btn.click(),btn.click()]);assert.equal(calls,5);
+  find('button','Captures').click();
+  clock+=15000;await tick();await btn.click();
+  assert.equal(calls,5);
+  assert(text().includes('Aucune capture'));
+  page.isConnected=false;await tick();assert.equal(tick,null);
+  console.log('OK · ACL, 5 lectures simulées, FR/EN, polling, débits, CPU, placement, CSV');
 })().catch(e=>{console.error(e);process.exitCode=1;});

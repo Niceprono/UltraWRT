@@ -1,5 +1,18 @@
 # Ce que les essais ont établi
 
+## Dashboard ba97d44d
+
+Le 15 décembre 2026, un AW1000 Ultra Meteor2 sans SIM a redémarré automatiquement sur A après validation de l’essai unique. La version privée `612-20-uwba97d44d` utilise OpenWrt 25.12.6 et Linux 6.12.122. Le suffixe correspond aux huit premiers caractères du SHA-256 du correctif local du dashboard. L’alpha 2 renomme ensuite un compteur JavaScript local pour éviter un faux positif du contrôle de publication.
+
+| Contrôle | Observation |
+|---|---|
+| Redémarrage normal par Ethernet | Clé d’hôte de A reconnue après 41 s. Nouvel identifiant de démarrage, racine p28 et deux témoins de santé présents. Ce délai mesure le retour de SSH. |
+| Sélecteur et secours | Sélecteur p1 inchangé. Même SHA-256 intégral avant et après pour chacune des partitions p39, p40 et p41. Leur protection en lecture seule était active. |
+| Dashboard LuCI authentifié | Neuf sections aux formats 1 240 × 770 et 390 × 844 dans Brave. Français, anglais, thèmes, pause, reprise et actualisations manuelle et automatique contrôlés. LuCI refuse une lecture de configuration sur la page de connexion. Aucune exception observée pendant les tests authentifiés. |
+| Sans SIM | Modem non enregistré. ECELL ne rapportait que des entrées UMTS. Aucune cellule LTE ou NR affichée. Les commandes d’application radio sont restées désactivées. |
+
+Le contrôle des périphériques a utilisé le repli BusyBox de [l’outil de préparation](../integration/slotA-ipv6-trial.sh) lorsque `stat` manquait. L’essai ne qualifie ni les installateurs graphiques, ni une récupération après panne, ni la 4G ou la 5G avec SIM. Les images, sauvegardes et données propres à l’appareil restent privées.
+
 ## AW1000 Ultra sur Ethernet isolé
 
 L’essai du 14 décembre 2026 a remplacé temporairement l’environnement utilisateur en mémoire en conservant le noyau vendeur 4.19.190. La SIM était retirée et le WAN débranché. Le Mac a reçu 23 rapports conformes, dont le dernier 299 secondes après la demande de basculement.

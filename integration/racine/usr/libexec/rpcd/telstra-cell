@@ -1,0 +1,164 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Adapted from dpusta/telstra-5g-modem-2 full/cell (0138e998).
+# UltraWRT: status only, no arbitrary commands, addresses or SIM identifiers.
+case "$1" in
+list) echo '{ "status": {} }'; exit 0 ;;
+call) [ "$2" = status ] || exit 1 ;;
+*) exit 1 ;;
+esac
+export LC_ALL=C
+wan=$(ifstatus wan 2>/dev/null)
+get() { printf '%s\n' "$wan" | jsonfilter -q -e "@.$1"; }
+dev=$(get l3_device)
+[ -n "$dev" ] || dev=$(get device)
+case "$dev" in ''|*[!a-zA-Z0-9_.-]*|.*) dev= ;; esac
+# Emit a closed vocabulary of system fields, then the modem response.
+{
+    echo "up $(get up)"
+    echo "connected $(get uptime)"
+    echo "device $dev"
+    if [ -n "$dev" ]; then
+        for c in rx_bytes tx_bytes; do
+            echo "$c $(cat "/sys/class/net/$dev/statistics/$c" 2>/dev/null)"
+        done
+    fi
+    echo "antenna $(cat /tmp/antenna 2>/dev/null)"
+    echo "steer $(uci -q get network.wan.band_steer)"
+    echo "kernel $(uname -r)"
+    echo "release $(sed -n "s/^DISTRIB_RELEASE='\([^']*\)'$/\1/p" /etc/openwrt_release)"
+    awk '{print "uptime",int($1)}' /proc/uptime
+    awk '/^cpu / {for(i=2;i<=9;i++) t+=$i; printf "ticks %.0f %.0f\n",t,$5+$6; exit}' /proc/stat
+    awk '/^Mem(Total|Available):/ {print $1,$2}' /proc/meminfo
+    awk '{for(i=1;i<=NF;i++) if ($i ~ /^bootslot=[ab]$/) print "slot",toupper(substr($i,10))}' /proc/cmdline
+    df -Pk /overlay 2>/dev/null | awk 'NR==2 && $6=="/overlay"{print "disk",$2,$4}'
+    if [ -r /tmp/dhcp.leases ]; then
+        awk -v now="$(date +%s)" 'NF>=4 && $1~/^[0-9]+$/ && ($1==0 || $1>now){n++} END{print "leases",n+0}' /tmp/dhcp.leases
+    fi
+    for path in /sys/class/net/*; do
+        [ -r "$path/operstate" ] || continue
+        read -r state < "$path/operstate" || continue
+        printf 'link %s %s\n' "${path##*/}" "$state"
+    done
+    for z in /sys/class/thermal/thermal_zone*; do
+        [ -r "$z/type" ] || continue
+        [ -r "$z/temp" ] || continue
+        read -r kind < "$z/type" || continue
+        case "$kind" in soc_max|ltepa_ntc|nrpa_ntc|md_rf) echo "thermal $kind $(cat "$z/temp")" ;; esac
+    done
+    if [ -r /tmp/ultrawrt-window/ready ]; then
+        read -r kind win </tmp/ultrawrt-window/ready
+        echo "window $kind $win"
+    fi
+    if [ -r /tmp/ultrawrt-window/state ]; then
+        echo "trial $(cat /tmp/ultrawrt-window/state)"
+    elif [ -d /tmp/ultrawrt-radio ]; then
+        echo "trial locked"
+    fi
+    echo MODEM
+    TELSTRA_WAIT=15 telstra-at "AT+COPS?" "AT+CEREG?" "AT+ERAT?" AT+ECSQ AT+ECELL "AT+ECAINFO?" "AT+CPIN?" AT+CGMR "AT+EPBSEH?" 2>/dev/null | tr -d '\r' | head -c 16384
+} | awk '
+function q(x) { return (x ~ /^[A-Za-z0-9 ._()+:-]+$/ && length(x)<=64) ? "\"" x "\"" : "null" }
+function uint(x) { return x ~ /^(0|[1-9][0-9]*)$/ && length(x)<=16 ? x : "null" }
+function kb(x) {return uint(x)!="null" ? sprintf("%.0f",1024*x) : "null"}
+function flag(x) {return (x=="true" || x=="false") ? x : "null"}
+function db(x,lo,hi) {return x ~ /^-?[0-9]+$/ && x/4>=lo && x/4<=hi ? x/4 : "null"}
+function arr(x,y) {return x (x==""?"":",") y}
+function bands(x,  i,j,b,s,v) {
+ for (i=0;i<length(x)*4;i++) {
+    j=int(i/32)*8+8-int((i%32)/4)
+    v=index("0123456789ABCDEF",substr(x,j,1))-1
+    if (int(v/(2^(i%4)))%2) s=arr(s,i+1)
+ }
+ return s
+}
+function radio(r) {
+ return "\"band\":" q(band[r]) ",\"pci\":" uint(pci[r]) ",\"rssi\":" db(rssi[r],-150,-1) ",\"rsrp\":" db(rsrp[r],-160,-1) ",\"rsrq\":" db(rsrq[r],-45,20) ",\"sinr\":" db(sinr[r],-50,60)
+}
+!modem {
+ if ($0=="MODEM") {modem=1; next}
+ if ($1=="link" && $2 ~ /^(eth[0-9]+|br-lan|ccmni[0-9]+|phy[0-9]+-ap[0-9]+|wlan[0-9]+)$/)
+    links=arr(links,"{\"name\":" q($2) ",\"up\":" ($3=="up"?"true":($3=="down"?"false":"null")) "}")
+ if ($1=="thermal" && $3 ~ /^-?[0-9]+$/ && $3>=-50000 && $3<=180000) temps=arr(temps,q($2) ":" $3/1000)
+ v[$1]=$2; w[$1]=$3; next
+}
+/^\+CPIN: (READY|NOT INSERTED|SIM PIN|SIM PUK|NOT READY)$/ {sim=substr($0,8)}
+/^\+CGMR: / {split(substr($0,8),a,","); if(a[1] ~ /^[0-9]+[.][0-9.]+$/) fw=a[1]}
+/^\+COPS: / {
+ split(substr($0,8),a,","); gsub(/"/,"",a[3])
+ if(a[2]==2 && a[3]~/^[0-9]+$/ && (length(a[3])==5 || length(a[3])==6)) plmn=a[3]
+ if(a[2]~/^[01]$/ && a[3]~/[a-zA-Z]/) operator=a[3]
+ act=a[4]
+}
+/^\+CEREG: / {split(substr($0,9),a,","); st=a[2]}
+/^\+EPBSEH: / {
+ masks++; line=toupper(substr($0,10)); gsub(/"/,"",line)
+ if (line ~ /[^0-9A-F,]/ || split(line,a,",")!=4 || length(a[1])!=8 || length(a[2])!=8 || length(a[3])!=16 || length(a[4])!=24) next
+ lteList=bands(a[3]); nrList=bands(a[4])
+}
+/^\+ERAT: / {split(substr($0,8),a,","); if(a[3]~/^(3|15|19|21)$/) mode=a[3]}
+/^\+ECAINFO: / {
+ n=split(substr($0,11),a,",")
+ if(uint(a[1])=="null" || a[1]+1!=n || n>17) next
+ bw=""; total=0; carriers=""
+ for(i=2;i<=n;i++) {
+    if(uint(a[i])=="null" || a[i]<1 || a[i]>1000) {bw="";total="";next}
+    bw=arr(bw,a[i]/10); total+=a[i]/10
+ }
+ carriers=n-1
+}
+/^\+ECSQ: / {
+ if(split(substr($0,8),a,",")<10 || db(a[7],-160,-1)=="null") next
+ if(a[8]==4096) r="lte"; else if(a[8]==32768) r="nr"; else next
+ rssi[r]=a[3]; rsrq[r]=a[6]; rsrp[r]=a[7]; sinr[r]=a[9]
+ if(a[10]~/^[1-9][0-9]?[0-9]?$/) band[r]=(r=="nr"?"n":"B") a[10]
+}
+/^\+ECELL: / {
+ s=substr($0,9);gsub(/"/,"",s);n=split(s,f,",")
+ # A separate display-only report keeps partial observations out of radio trials.
+ reports++; report="unknown"
+ if(uint(f[1])=="null" || f[1]>32) next
+ if(f[1]==0 && n==1) {report="empty"; next}
+ if(f[1]<1) next
+ if(13*f[1]+1==n) {
+    report="umts"
+    for(i=2;i<=n;i+=13) if(f[i]!~/^2$/) report="unknown"
+    next
+ }
+ if(15*f[1]+1!=n || n>481) next
+ for(i=2;i+14<=n;i+=15) {
+    if(f[i]==13) r="lte"; else if(f[i]==11 || f[i]==12) r="nr"; else continue
+    if(uint(f[i+5])=="null" || f[i+5]>(r=="nr"?1007:503) || uint(f[i+14])=="null") continue
+    entry="{\"rat\":" q(r=="nr"?"5G":"4G") ",\"pci\":" uint(f[i+5]) ",\"arfcn\":" uint(f[i+14]) ",\"rsrp\":" db(f[i+8],-160,-1) ",\"rsrq\":" db(f[i+9],-45,20) "}"
+    if(f[i]~/^(11|12|13)$/ && f[i+14]<=(r=="nr"?3279165:262143)) {
+       report="cells"
+       observations=arr(observations,entry)
+    }
+    if(i==2) {pci[r]=f[i+5]; channel[r]=f[i+14]}
+    else cells=arr(cells,entry)
+ }
+}
+END {
+ regs[0]="not registered"; regs[1]="home network"; regs[2]="searching"; regs[3]="refused"; regs[5]="roaming"
+ op["22801"]="Swisscom"; op["22802"]="Sunrise"; op["22803"]="Salt"
+ op["23001"]="T-Mobile CZ"; op["23002"]="O2 CZ"; op["23003"]="Vodafone CZ"
+ op["50501"]="Telstra"; op["50502"]="Optus"; op["50503"]="Vodafone AU"
+ tech=(act==13?"5G NSA (4G + 5G)":(act==11?"5G SA":(act==7?(carriers>1?"4G+ (LTE-A)":"4G (LTE)"):"unknown")))
+ printf "{\"modem\":{\"firmware\":%s,\"sim\":%s,\"antenna\":%s},",q(fw),q(sim),q(v["antenna"]~/^(internal|external)$/?v["antenna"]:"")
+ if(reports!=1) {report=(reports?"ambiguous":"missing"); observations=""}
+ printf "\"ecell\":{\"status\":%s,\"observations\":[%s]},",q(report),observations
+ if (masks!=1) {lteList="";nrList=""}
+ kind=v["window"]; win=w["window"]
+ if(kind!~/^(bands|cell)$/ || length(win)!=32 || win!~/^[a-f0-9]+$/) {kind="";win=""}
+ trial=v["trial"]
+ if(trial!~/^(running|restored|restore_failed|failed|link_unverified|locked)$/) trial=""
+ printf "\"radioTrial\":{\"lte\":[%s],\"nr\":[%s],\"kind\":%s,\"window\":%s,\"state\":%s},",lteList,nrList,q(kind),q(win),q(trial)
+ printf "\"network\":{\"operator\":%s,\"mccmnc\":%s,\"registration\":%s,\"tech\":%s,\"act\":%s,\"mode\":%s},",q(operator!=""?operator:op[plmn]),q(plmn),q(regs[st]),q(tech),uint(act),uint(mode)
+ printf "\"lte\":{%s,\"earfcn\":%s,\"carriers\":%s,\"bandwidths\":[%s],\"total_mhz\":%s},",radio("lte"),uint(channel["lte"]),uint(carriers),bw,(carriers!=""?total:"null")
+ if ("nr" in rsrp) printf "\"nr\":{%s,\"arfcn\":%s},",radio("nr"),uint(channel["nr"]); else printf "\"nr\":null,"
+ printf "\"cells\":[%s],\"temps\":{%s},\"bandsteer\":{\"enabled\":%s},",cells,temps,(v["steer"]=="1"?"true":(v["steer"]=="0"?"false":"null"))
+ printf "\"wan\":{\"up\":%s,\"uptime\":%s,\"device\":%s,\"rx_bytes\":%s,\"tx_bytes\":%s},",flag(v["up"]),uint(v["connected"]),q(v["device"]),uint(v["rx_bytes"]),uint(v["tx_bytes"])
+ printf "\"system\":{\"uptime\":%s,\"kernel\":%s,\"release\":%s,\"slot\":%s,\"clients\":%s,",uint(v["uptime"]),q(v["kernel"]),q(v["release"]),q(v["slot"]),uint(v["leases"])
+ printf "\"cpu_total\":%s,\"cpu_idle\":%s,\"memory_total\":%s,\"memory_available\":%s,",uint(v["ticks"]),uint(w["ticks"]),kb(v["MemTotal:"]),kb(v["MemAvailable:"])
+ printf "\"storage_total\":%s,\"storage_free\":%s,\"interfaces\":[%s]}}\n",kb(v["disk"]),kb(w["disk"]),links
+}'

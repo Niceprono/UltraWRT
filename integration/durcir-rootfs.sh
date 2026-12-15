@@ -53,24 +53,46 @@ sha256_file() {
 [ "$(file_size "$IN_IMG")" = "268435456" ] || stop "l'image d'entrée ne fait pas exactement 256 Mio (268435456 octets)"
 [ -r "$ADMIN_PUB" ] || stop "clé publique ADMIN_PUB illisible : $ADMIN_PUB"
 
-ADMIN_LINE="$(awk 'NF>=2 {print; exit}' "$ADMIN_PUB")"
-case "$ADMIN_LINE" in
-  "ssh-ed25519 "*) ;;
-  *) stop "ADMIN_PUB doit contenir une clé publique ssh-ed25519" ;;
-esac
+# Une seule ligne, sans option authorized_keys. Ne jamais embarquer le
+# commentaire pouvant contenir le nom ou le courriel du propriétaire.
+ADMIN_LINE="$(LC_ALL=C awk '
+  NF {
+    if (++n != 1 || $1 != "ssh-ed25519" || length($2) != 68 ||
+        $2 !~ /^[a-zA-Z0-9+\/]+$/) exit 1
+    print $1, $2
+  }
+  END { if (n != 1) exit 1 }
+' "$ADMIN_PUB")" || stop "ADMIN_PUB doit contenir une seule clé publique ssh-ed25519"
+
+# Les sorties ne doivent écraser ni une sauvegarde ni la clé d'hôte.
+for output in "$OUT_IMG" "$OUT_IMG.sha256" "$SLOTA_HOST_PUB"; do
+  [ ! -e "$output" ] && [ ! -L "$output" ] || stop "sortie déjà présente, choisir un nouveau chemin"
+done
+if [ -n "${SLOTA_HOST_KEY:-}" ]; then
+  [ ! -L "$SLOTA_HOST_KEY" ] || stop "clé hôte symbolique refusée"
+fi
+
+python3 -I - "$OUT_IMG" "$OUT_IMG.sha256" "$SLOTA_HOST_PUB" "${SLOTA_HOST_KEY:-}" <<'PY'
+from pathlib import Path
+import sys
+paths = [Path(p).resolve() for p in sys.argv[1:] if p]
+if len(set(paths)) != len(paths):
+    raise SystemExit("Chemins de sortie en conflit")
+PY
 
 command -v docker >/dev/null 2>&1 || stop "docker introuvable (requis pour le conteneur $BUILD_CONTAINER)"
 docker start "$BUILD_CONTAINER" >/dev/null || stop "impossible de démarrer le conteneur $BUILD_CONTAINER"
 
-WORK="/b/uw-harden-$$"
+WORK="$(docker exec "$BUILD_CONTAINER" mktemp -d /b/uw-harden.XXXXXXXX)"
+[[ "$WORK" =~ ^/b/uw-harden[.][a-zA-Z0-9]{8}$ ]] || stop "répertoire de travail invalide"
 cleanup() {
   docker exec "$BUILD_CONTAINER" rm -rf "$WORK" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
-docker exec "$BUILD_CONTAINER" sh -c "rm -rf '$WORK' && mkdir -p '$WORK/in' '$WORK/out'"
+docker exec "$BUILD_CONTAINER" mkdir "$WORK/in" "$WORK/out"
 docker cp "$IN_IMG" "$BUILD_CONTAINER:$WORK/in/base.img"
-docker cp "$ADMIN_PUB" "$BUILD_CONTAINER:$WORK/in/authorized_keys"
+printf '%s\n' "$ADMIN_LINE" | docker exec -i "$BUILD_CONTAINER" sh -c 'cat > "$1"' sh "$WORK/in/authorized_keys"
 
 REUSE_KEY=0
 if [ -n "${SLOTA_HOST_KEY:-}" ] && [ -f "$SLOTA_HOST_KEY" ]; then
@@ -84,6 +106,126 @@ umask 077
 R="$WORK/root"
 
 unsquashfs -no-xattrs -d "$R" "$WORK/in/base.img" >/dev/null
+
+ssh-keygen -lf "$WORK/in/authorized_keys" | grep -q '(ED25519)$' || { echo "Clé administrateur invalide" >&2; exit 1; }
+
+# Vérifier les fichiers sensibles avant toute modification. L'entrée est une
+# image construite localement depuis les sources vérifiées, jamais un dump B.
+python3 -I - "$R" <<'POLICY'
+from pathlib import Path
+import hashlib, json, shlex, sys
+
+root = Path(sys.argv[1])
+
+def check(ok, reason):
+    if not ok:
+        raise SystemExit(reason)
+
+def regular(name):
+    path = root / name
+    for part in path.relative_to(root).parents:
+        check(not (root / part).is_symlink(), "Répertoire symbolique refusé")
+    check(not path.is_symlink() and path.is_file() and path.stat().st_nlink == 1,
+          "Fichier absent ou lié : " + name)
+    return path
+
+for name in ('etc/dropbear', 'etc/rc.d', 'etc/config'):
+    check(not (root / name).is_symlink(), "Répertoire symbolique refusé")
+for name in ('etc/config/dropbear', 'etc/config/luci', 'etc/shadow', 'etc/passwd'):
+    regular(name)
+check(not any((root / 'etc/dropbear').glob('*')), "Clé SSH préexistante")
+check(not (root / 'etc/rescue').exists(), "Surcharge de secours inattendue")
+users = [line.split(':') for line in regular('etc/passwd').read_text().splitlines() if line]
+check(all(len(u) == 7 and u[2].isdigit() for u in users)
+      and [u[0] for u in users if int(u[2]) == 0] == ['root']
+      and [u[1] for u in users if u[0] == 'root'] == ['x'],
+      "Compte privilégié inattendu")
+shadow = regular('etc/shadow').read_text().splitlines()
+check(sum(entry.startswith('root:') for entry in shadow) == 1, "Compte root ambigu")
+
+# Les deux sources proviennent de dpusta@0138e998, finalize.sh et
+# openwrt612/files/etc/uci-defaults/90-telstra-mobile. La zone WAN refuse
+# les entrées par défaut, y compris sur WAN mobile, WAN filaire et IPv6.
+for name, digest in {
+    'etc/config/firewall': '67bf5005d628f698e0050b82ed04dbee089cd6ea463e6572c7b88e8ba145cda4',
+    'etc/uci-defaults/90-telstra-mobile': '21cdc9d66065cec727ec8b17b07608af43457533d8938f2751f2cefbc8b426aa'
+}.items():
+    check(hashlib.sha256(regular(name).read_bytes()).hexdigest() == digest,
+          "Pare-feu ou zones réseau différents de la référence")
+for name in ('firewall', 'dropbear', 'uhttpd'):
+    start = 'S50' if name == 'uhttpd' else 'S19'
+    link = root / 'etc/rc.d' / (start + name)
+    check(link.is_symlink() and link.resolve() == regular('etc/init.d/' + name),
+          "Démarrage du service inattendu : " + name)
+for f in root.rglob('*'):
+    check(not f.name.lower().startswith(('telnetd','fibo','modem_webapi','wfa_dut','atcid','tailscaled','zerotier'))
+          and f.name not in ('authorized_keys', 'authorized_keys2'),
+          "Service ou clé non autorisé")
+
+def uci(path):
+    for raw in path.read_text().splitlines():
+        if raw.lstrip().startswith('#'):
+            continue
+        check(';' not in raw and chr(92) not in raw, "Syntaxe UCI ambiguë")
+        row = shlex.split(raw, comments=True)
+        if row:
+            check((row[0] == 'config' and len(row) in (2, 3))
+                  or (row[0] in ('list', 'option') and len(row) == 3), "Entrée UCI inattendue")
+            yield row, raw
+
+# Seul le compte système root peut ouvrir une session d’administration.
+rpc = [row for row, _ in uci(regular('etc/config/rpcd'))]
+check([r[:2] for r in rpc if r[0] == 'config'] == [['config', 'rpcd'], ['config', 'login']]
+      and [r for r in rpc if r[1] in ('username','password')] ==
+          [['option','username','root'], ['option','password','$p$root']],
+      "Configuration de connexion rpcd inattendue")
+acl = json.loads(regular('usr/share/rpcd/acl.d/luci-app-telstra-cell.json').read_text())
+check(set(acl) == {'luci-app-telstra-cell'}, "Groupe ACL inattendu")
+group = acl['luci-app-telstra-cell']
+check(set(group) == {'description','read'} and group['read'] == {'ubus': {'telstra-cell':['status']}},
+      "ACL cellulaire trop large")
+backend = regular('usr/libexec/rpcd/telstra-cell').read_text()
+check([line.strip() for line in backend.splitlines() if line.lstrip().startswith('list)')] ==
+      ["""list) echo '{ "status": {} }'; exit 0 ;;"""], "Méthodes rpcd inattendues")
+
+trial_acl = json.loads(regular('usr/share/rpcd/acl.d/ultra-radio.json').read_text())
+check(set(trial_acl) == {'ultrawrt-radio-trial'}, "Groupe des essais inattendu")
+group = trial_acl['ultrawrt-radio-trial']
+check(set(group) == {'description', 'write'} and group['write'] == {'ubus': {'ultra-radio': ['trial']}},
+      "ACL des essais trop large")
+trial_rpc = regular('usr/libexec/rpcd/ultra-radio').read_text()
+check([line.strip() for line in trial_rpc.splitlines() if line.lstrip().startswith('list:')] ==
+      ["""list:) echo '{"trial":{"proposal":"","window":""}}'; exit 0;;"""], "Méthodes des essais inattendues")
+
+# Retirer les écouteurs existants et imposer une seule instance locale.
+web = regular('etc/config/uhttpd')
+lines = []
+servers = 0
+for row, raw in uci(web):
+    if row[0] == 'config':
+        check(row[1] in ('uhttpd', 'cert'), "Section uhttpd inattendue")
+        if row[1] == 'uhttpd':
+            servers += 1
+            lines.extend(["config uhttpd main", "    list listen_http '127.0.0.1:80'",
+                          "    option rfc1918_filter '1'", "    option no_dirlists '1'",
+                          "    option no_ubusauth '0'", "    option ubus_cors '0'"])
+            continue
+    elif row[1] in ('listen_http','listen_https','redirect_https','rfc1918_filter',
+                    'no_dirlists','no_ubusauth','ubus_cors'):
+        continue
+    lines.append(raw)
+check(servers == 1, "Une seule instance uhttpd attendue")
+web.write_text('\n'.join(lines) + '\n')
+
+# Conserver le paquet facultatif et ses règles, sans lancer de service.
+if (root / 'etc/config/upnpd').exists():
+    cfg = regular('etc/config/upnpd')
+    check([r for r, _ in uci(cfg) if r[1] == 'enabled'] == [['option','enabled','0']],
+          "UPnP doit être désactivé")
+for link in (root / 'etc/rc.d').glob('S[0-9][0-9]miniupnpd'):
+    check(link.is_symlink(), "Démarrage UPnP inattendu")
+    link.unlink()
+POLICY
 
 # 1. Compte root verrouillé par mot de passe
 sed -i 's#^root:[^:]*:#root:*:#' "$R/etc/shadow"
@@ -122,31 +264,16 @@ config dropbear main
 	option RootPasswordAuth 'off'
 	option Port '22'
 	option DirectInterface 'lan'
+	option LocalPortForward 'on'
+	option RemotePortForward 'off'
+	option GatewayPorts 'off'
+	option mdns 'off'
 	list keyfile '/etc/dropbear/dropbear_ed25519_host_key'
 EOF
 chmod 644 "$R/etc/config/dropbear"
 chown 0:0 "$R/etc/config/dropbear"
 
 # 3. uhttpd limité à 127.0.0.1:80 (accès par tunnel SSH local uniquement)
-python3 -I - "$R/etc/config/uhttpd" <<'PY'
-from pathlib import Path
-import re, sys
-
-p = Path(sys.argv[1])
-lines = p.read_text(encoding='utf-8').splitlines(True)
-out = []
-inserted = False
-for line in lines:
-    if re.match(r"^\s*(?:list|option)\s+(?:listen_http|listen_https|redirect_https)\b", line):
-        continue
-    out.append(line)
-    if not inserted and re.match(r"^\s*config\s+uhttpd\b", line):
-        out.append("\tlist listen_http '127.0.0.1:80'\n")
-        inserted = True
-if not inserted:
-    raise SystemExit("Section config uhttpd introuvable")
-p.write_text("".join(out), encoding='utf-8')
-PY
 chown 0:0 "$R/etc/config/uhttpd"
 
 # 4. Langue LuCI par défaut en français
@@ -173,19 +300,10 @@ grep -q "list listen_http '127.0.0.1:80'" "$R/etc/config/uhttpd" || { echo "Éch
 ! grep -Eq "listen_http.*(0\.0\.0\.0|\[::\])|listen_https" "$R/etc/config/uhttpd" || { echo "Échec contrôle uhttpd écoute externe" >&2; exit 1; }
 grep -q "option lang 'fr'" "$R/etc/config/luci" || { echo "Échec contrôle langue LuCI" >&2; exit 1; }
 [ ! -e "$R/etc/config/wireless" ] || { echo "Échec contrôle : /etc/config/wireless présent" >&2; exit 1; }
-[ -z "$(find "$R" -name 'telnetd*' -o -name 'fibo*' | head -1)" ] || { echo "Échec contrôle : telnetd ou fibo* présent" >&2; exit 1; }
 [ "$(find "$R/lib/modules" -name '*.ko' | wc -l)" = "3" ] || { echo "Échec contrôle : 3 modules Wi-Fi attendus" >&2; exit 1; }
 for ko in "$R"/lib/modules/*/*.ko; do
   tail -c 28 "$ko" | grep -q "Module signature appended" || { echo "Module non signé : $ko" >&2; exit 1; }
 done
-
-python3 -I - "$R/usr/share/rpcd/acl.d/luci-app-telstra-cell.json" <<'PY'
-import json, sys
-from pathlib import Path
-d = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))['luci-app-telstra-cell']
-if set(d) != {'description', 'read'} or d['read'] != {'ubus': {'telstra-cell': ['status']}}:
-    raise SystemExit("ACL telstra-cell non conforme (lecture seule attendue)")
-PY
 
 # 6. Empaquetage 256 Mio identique à dpusta (SquashFS + TGUARD1 + ext4)
 bash /exp/make-full-image.sh "$R" "$WORK/out/hardened.img"

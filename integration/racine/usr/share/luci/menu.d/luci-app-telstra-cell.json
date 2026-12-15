@@ -1,6 +1,6 @@
 {
   "admin/network/telstra-cellular": {
-    "title": "UltraWRT · 4G / 5G",
+    "title": "UltraWRT",
     "order": 14,
     "action": {
       "type": "view",

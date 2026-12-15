@@ -1,0 +1,62 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SSH only. No repository changes, no arbitrary package names, no service start.
+set -eu
+package() {
+    case "$1" in
+        wireguard) echo luci-proto-wireguard ;;
+        tailscale) echo tailscale ;;
+        adguard) echo adguardhome ;;
+        doh) echo luci-app-https-dns-proxy ;;
+        sqm) echo luci-app-sqm ;;
+        ddns) echo luci-app-ddns ;;
+        samba) echo luci-app-samba4 ;;
+        stats) echo luci-app-statistics ;;
+        *) echo "Unknown or unsupported extension" >&2; exit 2 ;;
+    esac
+}
+usage() {
+    echo 'ultra-extensions list | plan add|del NAME | apply add|del NAME --confirm' >&2
+    exit 2
+}
+command -v apk >/dev/null || { echo "OpenWrt apk required" >&2; exit 1; }
+case "${1:-}" in
+    list)
+        [ "$#" = 1 ] || usage
+        installed=$(apk --no-network info)
+        for id in wireguard tailscale adguard doh sqm ddns samba stats; do
+            pkg=$(package "$id")
+            if printf '%s\n' "$installed" | grep -Fxq "$pkg"; then
+                state=installed
+            else
+                state=absent
+            fi
+            printf '%s\t%s\t%s\n' "$id" "$pkg" "$state"
+        done
+        exit 0 ;;
+    plan) [ "$#" = 3 ] || usage ;;
+    apply) [ "$#" = 4 ] || usage; [ "$4" = --confirm ] || usage ;;
+    *) usage ;;
+esac
+case "$2" in add|del) ;; *) usage ;; esac
+pkg=$(package "$3")
+[ "$2:$3" != del:wireguard ] || { echo 'Base package protected' >&2; exit 1; }
+# Refuse writes on a different device or recovery system.
+[ "$(tr ' ' '\n' </proc/cmdline | grep '^bootslot=')" = bootslot=a ] ||
+    { echo 'Slot A required' >&2; exit 1; }
+[ "$(tr ' ' '\n' </proc/cmdline | grep '^root=')" = root=/dev/mmcblk0p28 ] ||
+    { echo 'Unexpected root' >&2; exit 1; }
+tr '\000' '\n' </proc/device-tree/compatible | grep -Fxq telstra,meteor2 ||
+    { echo 'Meteor2 required' >&2; exit 1; }
+apk "$2" --simulate "$pkg"
+[ "$1" = apply ] || exit 0
+# Only allow the small clients with no external kmod requirement in this port.
+case "$3" in
+    ddns|doh|stats) ;;
+    *) echo 'Plan only. Check kernel ABI, footprint and service configuration.' >&2; exit 1 ;;
+esac
+[ -t 0 ] || { echo 'Interactive SSH terminal required' >&2; exit 1; }
+printf 'Review dependencies above. Package scripts may start services. Type "%s %s" to continue: ' "$2" "$pkg"
+read -r consent
+[ "$consent" = "$2 $pkg" ] || exit 1
+exec apk "$2" --interactive "$pkg"

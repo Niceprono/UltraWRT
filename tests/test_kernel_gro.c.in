@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Host harness. The Linux GRO batching and CCMNI critical sections are inserted
+// from the pinned kernel. Queues, clock and lock instrumentation are test doubles.
+#include <assert.h>
+#include <stdbool.h>
+#include <stdio.h>
+
+struct queue { unsigned length; };
+struct sk_buff { struct queue list; bool hold; };
+struct napi_struct {
+    struct queue rx_list;
+    unsigned rx_count;
+    struct sk_buff *held;
+};
+struct timespec64 { long tv_sec, tv_nsec; };
+struct ccmni_instance {
+    struct napi_struct *napi;
+    struct timespec64 flush_time;
+    unsigned rx_gro_cnt;
+    bool spinlock;
+};
+static struct { unsigned gro_normal_batch; } net_hotdata;
+static unsigned delivered;
+static bool critical;
+static long now;
+static const long gro_flush_timer = 1000000L;
+#define READ_ONCE(x) (x)
+#define unlikely(x) (x)
+#define INIT_LIST_HEAD(queue) ((queue)->length = 0)
+#define list_add_tail(item, queue) ((void)(item), (queue)->length++)
+#define preempt_disable() do { assert(!critical); critical = true; } while (0)
+#define preempt_enable() do { assert(critical); critical = false; } while (0)
+#define spin_lock_bh(lock) do { assert(critical && !(lock)); (lock) = true; } while (0)
+#define spin_unlock_bh(lock) do { assert(critical && (lock)); (lock) = false; } while (0)
+
+static void netif_receive_skb_list_internal(struct queue *q)
+{
+    assert(critical);
+    delivered += q->length;
+}
+
+@batch@
+
+static void napi_gro_receive(struct napi_struct *n, struct sk_buff *skb)
+{
+    assert(critical && !n->held);
+    if (skb->hold)
+        n->held = skb;
+    else
+        gro_normal_one(n, skb, 1);
+}
+
+static void napi_gro_flush(struct napi_struct *n, bool old)
+{
+    assert(critical && !old);
+    if (n->held) {
+        gro_normal_one(n, n->held, 1);
+        n->held = NULL;
+    }
+}
+
+static void ktime_get_real_ts64(struct timespec64 *t)
+{
+    *t = (struct timespec64){1, now};
+}
+static struct timespec64 timespec64_sub(struct timespec64 a, struct timespec64 b)
+{
+    return (struct timespec64){a.tv_sec - b.tv_sec, a.tv_nsec - b.tv_nsec};
+}
+
+@timer@
+
+static void receive(struct ccmni_instance *ccmni, struct sk_buff *skb)
+{
+    @receive@
+}
+
+static void rx_flush(struct ccmni_instance *ccmni)
+{
+    @flush@
+}
+
+int main(void)
+{
+    struct napi_struct n = {0};
+    struct ccmni_instance c = {.napi = &n};
+    struct sk_buff normal = {0}, held = {.hold = true};
+    net_hotdata.gro_normal_batch = 8;
+
+    // Negative control: flushing a held packet alone leaves the list queued.
+    preempt_disable();
+    napi_gro_receive(&n, &held);
+    napi_gro_flush(&n, false);
+    assert(!delivered && n.rx_count == 1 && !n.held);
+    gro_normal_one(&n, &normal, 7); // segment threshold, not packet count
+    assert(delivered == 2 && !n.rx_count);
+    preempt_enable();
+
+    for (unsigned batch = 1; batch <= 8; batch *= 8) {
+        net_hotdata.gro_normal_batch = batch;
+        delivered = now = 0;
+        c.flush_time = (struct timespec64){0};
+        receive(&c, &normal);
+        assert(delivered == 1 && !n.rx_count);
+        receive(&c, &held);
+        assert(delivered == 1 && n.held);
+        rx_flush(&c); // queue goes idle
+        rx_flush(&c); // empty flush must not deliver twice
+        assert(delivered == 2 && !n.rx_count && !n.held);
+        now = gro_flush_timer + 1;
+        receive(&c, &held); // timed flush in the RX callback
+        assert(delivered == 3 && !n.rx_count && !n.held);
+        assert(!critical && !c.spinlock && !n.rx_list.length);
+    }
+    puts("GRO host harness OK: negative control, batches 1/8, normal, held, idle and timed flush");
+}

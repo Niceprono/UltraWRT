@@ -25,3 +25,7 @@ Si un secret a déjà été partagé, le révoquer ou le renouveler et examiner 
 ## Précautions matérielles
 
 Les pages de démonstration fonctionnent sans accès au modem. Les opérations de déploiement peuvent écrire sur le stockage du routeur. Vérifier le modèle, conserver des sauvegardes privées et disposer d’une solution de récupération adaptée avant tout essai. Les résultats décrits dans le dépôt concernent un exemplaire.
+
+## Administration de la branche de développement
+
+Consulter le [parcours de première connexion et les contrôles de l’image](docs/Security.md). Garder le routeur isolé jusqu’à vérification des clés SSH, du pare-feu et des services. B conserve le système vendeur. Le transfert en RAM sur B peut exposer la clé d’hôte contenue dans l’image A si B est compromis. Ne partager aucune image personnalisée.

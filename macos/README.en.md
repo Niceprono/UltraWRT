@@ -1,8 +1,10 @@
-# UltraWRT for Mac · 0.1 alpha 1
+# UltraWRT for Mac · 0.1 alpha 2
 
-[Français](https://github.com/Niceprono/UltraWRT/blob/macos-v0.1.0-alpha.1/macos/README.md) · [Downloads](https://github.com/Niceprono/UltraWRT/releases/tag/macos-v0.1.0-alpha.1) · [Source code](https://github.com/Niceprono/UltraWRT/tree/macos-v0.1.0-alpha.1/macos)
+[Français](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-alpha.2/macos/README.md) · [Downloads](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [Source code](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.2/macos)
 
-> **Experimental build for the Arcadyan AW1000 Ultra MT6890 only.** Both apps were cross-compiled on Windows. Neither has been launched on a Mac or tested with a modem. An interrupted write can prevent the modem from booting. For a first evaluation, stop after reading device versions.
+Alpha 2 includes the updated LuCI dashboard sources for private builds. Opening the desktop app does not update the modem. The default kernel is 6.12.118. The optional 6.12.122 build needs a separately verified signed kit.
+
+> **Experimental build for the Arcadyan AW1000 Ultra MT6890 only.** These apps lack Apple notarization. Modem installation through the apps remains unverified. An interrupted write can prevent the modem from booting. For a first evaluation, stop after reading device versions.
 
 ## 1. Choose and open the app
 
@@ -10,8 +12,8 @@ Open **About This Mac** from the Apple menu. Check that you have macOS 14 or lat
 
 | Hardware shown | Archive |
 | --- | --- |
-| Apple M-series chip | [Apple Silicon](https://github.com/Niceprono/UltraWRT/releases/download/macos-v0.1.0-alpha.1/UltraWRT-macOS-Apple-Silicon.zip) |
-| Intel processor | [Intel](https://github.com/Niceprono/UltraWRT/releases/download/macos-v0.1.0-alpha.1/UltraWRT-macOS-Intel.zip) |
+| Apple M-series chip | [Apple Silicon](https://github.com/Niceprono/UltraWRT/releases/download/desktop-v0.1.0-alpha.2/UltraWRT-macOS-Apple-Silicon.zip) |
+| Intel processor | [Intel](https://github.com/Niceprono/UltraWRT/releases/download/desktop-v0.1.0-alpha.2/UltraWRT-macOS-Intel.zip) |
 
 Archive hashes are listed in `SHA256SUMS.txt` on the prerelease page. Extract the ZIP in Finder and open **UltraWRT.app**. Python is bundled. Detection requires neither Terminal nor Docker.
 

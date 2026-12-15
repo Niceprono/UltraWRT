@@ -22,10 +22,11 @@ def main():
         res = stage / 'resources'
         res.mkdir()
         shutil.copyfile(here / 'resources/build.sh', res / 'build.sh')
-        for name in ('Atelier.html', 'Profil-initial.json'):
-            shutil.copyfile(root / name, res / name)
-        shutil.copytree(root / 'integration', res / 'integration',
-                        ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        # Never collect arbitrary files from a developer's integration folder.
+        for name in (root/'linux/resources.txt').read_text(encoding='utf-8').splitlines():
+            target = res/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copyfile(root/name, target)
         subprocess.run([sys.executable, '-B', '-c',
             "from main import QApplication,logo; app=QApplication([]); raise SystemExit(0 if logo().save('ultra.ico') else 1)"], cwd=stage, check=True)
         subprocess.run([sys.executable, '-m', 'PyInstaller', '--clean', '--distpath', str(out), 'UltraWRT.spec'], cwd=stage, check=True)

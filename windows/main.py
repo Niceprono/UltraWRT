@@ -62,7 +62,7 @@ class Window(QMainWindow):
             b=self.btn(('0%d    '%(i+1) if i<5 else '?      ')+l.split('|')[self.en],lambda i=i:self.go(i),'nav')
             b.setCheckable(True);self.nav.append(b);self.add(side,b)
         self.lang=self.btn('English' if not self.en else 'Français',self.language,'lang')
-        self.add(side,None,self.label('WINDOWS    ·    0.1  ALPHA','model'),self.lang)
+        self.add(side,None,self.label('WINDOWS    ·    0.1  ALPHA 2','model'),self.lang)
         main=self.box(False,14);main.layout().setContentsMargins(26,22,26,20)
         self.path=QLineEdit();self.path.setReadOnly(True);self.path.setPlaceholderText(self.tr2('Dossier privé sur le PC|Private folder on this PC'))
         self.stack=QStackedWidget();self.title=self.label('','title')
@@ -84,7 +84,7 @@ class Window(QMainWindow):
         self.pin=self.label('SHA256   —','mono')
         self.trust=QCheckBox(self.tr2('Empreinte comparée à une source fiable|Fingerprint checked against a trusted source'))
         self.add(self.pages[0],self.label('Branchez uniquement le modem au port Ethernet. Sélectionnez son adresse IPv6 locale.|Connect only the modem to Ethernet. Select its link-local IPv6 address.'),
-            self.card(self.row(self.nic,self.host,self.btn('Détecter|Detect',self.detect,'primary')),self.row(self.mode,self.btn('Lire la clé SSH|Read SSH key',self.key)),self.pin,self.trust,self.pw,self.btn('Lire les versions et les partitions|Read versions and slots',lambda:self.act('info'),'primary')))
+            self.card(self.row(self.nic,self.host,self.btn('Détecter|Detect',self.detect,'primary')),self.row(self.mode,self.btn('Lire la clé SSH|Read SSH key',self.key)),self.pin,self.trust,self.pw,self.btn('Diagnostic en lecture seule|Read-only diagnostics',lambda:self.act('info'),'primary')))
         self.info=self.label('Versions disponibles après connexion SSH.|Versions available after SSH login.','data')
         self.add(self.pages[0],self.card(self.info),self.row(self.card(self.label('A    /    UltraWRT','lead'),self.label('boot_a    p26       rootfs_a    p28')),self.card(self.label('B    /    '+self.tr2('Secours|Recovery'),'lead'),self.label('boot_b    p39       rootfs_b    p41'))),None)
         self.nic.currentIndexChanged.connect(self.reset_pin);self.host.currentTextChanged.connect(self.reset_pin);self.mode.currentIndexChanged.connect(self.reset_pin)
@@ -92,9 +92,12 @@ class Window(QMainWindow):
         self.add(self.pages[1],self.label('Depuis le système B d’origine. Gardez au moins 18 Gio libres. Le dossier doit être local, privé et hors synchronisation cloud.|From the original B system. Keep at least 18 GiB free. Use a private local folder outside cloud sync.'),
             self.card(self.label('51 partitions    +    boot0 / boot1    +    GPT','lead'),self.label('Comparaison SHA-256 après chaque lecture. Une différence arrête la copie. Les données et les clés restent sensibles.|SHA-256 comparison after each read. A mismatch stops the backup. Data and keys are sensitive.'),self.btn('Créer une sauvegarde dans un dossier neuf|Back up to a new folder',lambda:self.act('backup'),'primary')),
             self.card(self.label('Contrôle hors ligne|Offline check','lead'),self.btn('Vérifier les 55 fichiers|Verify all 55 files',lambda:self.act('verify'))),None)
+        self.kernel=QComboBox()
+        self.kernel.addItems([self.tr2('Linux 6.12.118 · amont owrt15|Linux 6.12.118 · upstream owrt15'),
+                              self.tr2('Linux 6.12.122 · kit local signé|Linux 6.12.122 · signed local kit')])
         self.sdk=QLineEdit();self.sdk.setReadOnly(True);self.sdk.setPlaceholderText('hsm_test_keys')
         self.add(self.pages[2],self.label('Construction expérimentale depuis votre sauvegarde. La première compilation peut prendre plusieurs heures.|Experimental build from your backup. The first build may take several hours.'),
-            self.card(self.label('OpenWrt 25.12.6   /   Linux 6.12.118','lead'),self.label('Ubuntu WSL 2, Docker Desktop, Internet et clés SDK compatibles requis. Débranchez le modem pour cette étape. Les sources dpusta sont téléchargées puis exécutées localement.|Requires Ubuntu WSL 2, Docker Desktop, Internet and matching SDK keys. Disconnect the modem for this step. Downloads and runs dpusta sources locally.'),self.row(self.btn('Vérifier WSL et Docker|Check WSL and Docker',lambda:self.act('pre')),self.btn('Installer les outils Ubuntu|Install Ubuntu tools',self.tools)),self.row(self.sdk,self.btn('Clés SDK|SDK keys',self.choose_sdk)),self.btn('Construire et signer|Build and sign',lambda:self.act('build'),'primary')),
+            self.card(self.label('OpenWrt 25.12.6','lead'),self.kernel,self.label('Ubuntu WSL 2, Docker Desktop, Internet et clés SDK compatibles requis. Débranchez le modem pour cette étape. Les sources dpusta sont téléchargées puis exécutées localement.|Requires Ubuntu WSL 2, Docker Desktop, Internet and matching SDK keys. Disconnect the modem for this step. Downloads and runs dpusta sources locally.'),self.row(self.btn('Vérifier WSL et Docker|Check WSL and Docker',lambda:self.act('pre')),self.btn('Installer les outils Ubuntu|Install Ubuntu tools',self.tools)),self.row(self.sdk,self.btn('Clés SDK|SDK keys',self.choose_sdk)),self.btn('Construire et signer|Build and sign',lambda:self.act('build'),'primary')),
             self.card(self.label('boot-A.img    +    racine-A.img','lead'),self.btn('Contrôler les images locales|Check local images',lambda:self.act('images'))),None)
         self.target=QComboBox();self.target.addItems([self.tr2('A    •    Installation UltraWRT|A    •    Install UltraWRT'),self.tr2('B    •    Système d’origine|B    •    Stock system')])
         self.explain=self.label('')
@@ -105,10 +108,10 @@ class Window(QMainWindow):
             self.card(self.label('B    /    Retour au système d’origine|B    /    Return to stock','lead'),self.label('Depuis A, choisissez Démarrage pour réactiver B. Cela ne restaure pas les anciens fichiers de A.|From A, select Startup to reactivate B. This does not restore the former contents of A.')),None)
         self.target.currentIndexChanged.connect(self.select_target)
         self.add(self.pages[4],self.label('Attendez environ deux minutes après le redémarrage. Dans Connexion, choisissez UltraWRT et retrouvez l’adresse IPv6 de A.|Wait about two minutes after reboot. In Connection, select UltraWRT and find slot A’s IPv6 address.'),
-            self.card(self.label('A    /    UltraWRT','lead'),self.btn('Vérifier le noyau, les radios et le secours|Check kernel, radios and recovery',lambda:self.act('health')),self.btn('Ouvrir LuCI par tunnel SSH|Open LuCI over SSH',lambda:self.act('luci')),self.btn('Conserver A au démarrage|Keep A as the default',lambda:self.act('commit'),'primary')),
+            self.card(self.label('A    /    UltraWRT','lead'),self.label('Premier accès LuCI sur A · définissez un mot de passe unique avec passwd via SSH. SSH reste limité aux clés.|First LuCI login on A · set a unique password using passwd over SSH. SSH remains key-only.'),self.btn('Vérifier le noyau, les radios et le secours|Check kernel, radios and recovery',lambda:self.act('health')),self.btn('Tableau de bord par SSH|Dashboard over SSH',lambda:self.act('luci')),self.btn('Conserver A au démarrage|Keep A as the default',lambda:self.act('commit'),'primary')),
             self.card(self.label('B    /    Système d’origine|B    /    Original system','lead'),self.btn('Réactiver B et redémarrer|Reactivate B and restart',lambda:self.act('back'),'danger')),None)
         self.add(self.pages[5],self.card(self.label('Arcadyan AW1000 Ultra   /   MT6890','lead'),self.label('Alpha non validée sur matériel. Utilisez une liaison Ethernet directe et isolée. Comparez la clé SSH avant de saisir le mot de passe. Le dossier privé contient des secrets. Conservez-le sur un disque chiffré. Ne le partagez jamais.|Alpha, untested on hardware. Use an isolated direct Ethernet link. Check the SSH key before entering a password. The private folder contains secrets. Keep it on an encrypted drive and never share it.'),
-            self.btn('Guide du projet|Project guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/blob/0c1eb134f8cbfdf392df59991d03849c3c68033c/docs/Deploiement-612.md')),
+            self.btn('Guide du projet|Project guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.2/windows')),
             self.btn('Atelier hors ligne|Offline workshop',lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(RES/'Atelier.html'))))),
             self.card(self.label('Ubuntu  •  WSL 2  +  Docker Desktop','lead'),self.label('Outils requis dans Ubuntu : git, python3, openssl, curl, shasum et Docker avec intégration WSL. Utilisez une distribution Ubuntu dédiée. Les opérations réseau du modem restent sous Windows.|Required in Ubuntu: git, python3, openssl, curl, shasum and Docker with WSL integration. Use a dedicated Ubuntu distribution. Modem networking stays on Windows.'),
             self.row(self.btn('Ubuntu',lambda:self.link('https://apps.microsoft.com/detail/9pdxgncfsczv')),self.btn('Docker Desktop',lambda:self.link('https://www.docker.com/products/docker-desktop/')))),None)
@@ -126,11 +129,11 @@ class Window(QMainWindow):
         self.select_target()
     def select_target(self,*args):
         a=self.target.currentIndex()==0
-        self.explain.setText(self.tr2('p26 + p28   •   32 + 256 Mio. Effectuez la simulation avant l’écriture. B reste disponible.|p26 + p28   •   32 + 256 MiB. Run the simulation before writing. B remains available.' if a else 'p39 + p41   •   B est protégé. L’image actuelle requiert p28. Utilisez Démarrage pour revenir sur B.|p39 + p41   •   B is protected. This image requires p28. Use Startup to return to B.'))
+        self.explain.setText(self.tr2('p26 + p28   •   32 + 256 Mio. Effectuez la simulation avant l’écriture. B reste intact, récupération incertaine.|p26 + p28   •   32 + 256 MiB. Run the simulation before writing. B is preserved. Recovery is not guaranteed.' if a else 'p39 + p41   •   B est protégé. L’image actuelle requiert p28. Utilisez Démarrage pour revenir sur B.|p39 + p41   •   B is protected. This image requires p28. Use Startup to return to B.'))
         self.test.setEnabled(a);self.write.setEnabled(a and bool(self.checked))
     def language(self):
-        i=self.stack.currentIndex();folder=self.path.text();sdk=self.sdk.text()
-        self.en=not self.en;self.init();self.path.setText(folder);self.sdk.setText(sdk);self.go(i)
+        i=self.stack.currentIndex();folder=self.path.text();sdk=self.sdk.text();kernel=self.kernel.currentIndex()
+        self.en=not self.en;self.init();self.path.setText(folder);self.sdk.setText(sdk);self.kernel.setCurrentIndex(kernel);self.go(i)
     def browse(self):
         p=QFileDialog.getExistingDirectory(self,self.tr2('Dossier privé|Private folder'))
         if p:self.path.setText(p)
@@ -156,7 +159,7 @@ class Window(QMainWindow):
         def work(log):
             with ssh(ip,idx,a) as t:return fingerprint(t.get_remote_server_key())
         def show(pin):
-            self.confirmed=pin;self.pin.setText(pin);self.trust.setChecked(False)
+            self.reset_pin();self.confirmed=pin;self.pin.setText(pin)
         self.start(work,show)
 
 
@@ -173,6 +176,19 @@ class Window(QMainWindow):
         if op not in ('pre','info') or a:
             if not self.path.text() or not folder.is_dir():return self.msg('Choisissez un dossier privé.|Choose a private folder.')
         if op=='build' and not self.sdk.text():return self.msg('Sélectionnez les clés SDK.|Select SDK keys.')
+        kit=None
+        if op=='build' and self.kernel.currentIndex()==1:
+            directory=QFileDialog.getExistingDirectory(self,self.tr2('Kit 6.12.122 signé|Signed 6.12.122 kit'))
+            if not directory:return
+            trusted,_=QFileDialog.getOpenFileName(self,self.tr2(
+                'allowed_signers vérifié séparément, hors du kit|Independently trusted allowed_signers, outside the kit'))
+            if not trusted:return
+            revision,ok=QInputDialog.getText(self,'UltraWRT',self.tr2(
+                'Commit attendu, 40 caractères, obtenu par un canal fiable|Expected 40-character commit from a trusted channel'))
+            if not ok:return
+            try:kit=kit_inputs(Path(directory),Path(trusted),revision.strip())
+            except (Stop,OSError,RuntimeError):
+                return self.msg('Vérifiez le dossier, la source de confiance et le commit.|Check the folder, trust file and commit.')
         if network:
             if not idx or not ip:return self.msg('Ouvrez Connexion et détectez le modem.|Open Connection and detect your device.')
             if op!='info' and a!=(op in ('health','luci','commit','back')):return self.msg('Vérifiez le mode SSH dans Connexion.|Check SSH mode in Connection.')
@@ -184,34 +200,51 @@ class Window(QMainWindow):
             try:folder.mkdir()
             except OSError:return self.msg('Création du dossier impossible.|Could not create folder.')
             self.path.blockSignals(True);self.path.setText(str(folder));self.path.blockSignals(False);self.checked=None;self.select_target()
+        if op in ('dry','build','images','info','verify'):
+            self.checked=None
+            self.select_target()
+        if op in ('health','info'):self.healthy=False
         if op=='commit' and not self.healthy:return self.msg('Vérifiez d’abord le système A.|Check system A first.')
         if op in ('install','commit','back'):
             code={'install':'INSTALL A','commit':'KEEP A','back':'RETURN B'}[op]
-            warning={'install':'Écrasement de p26 et p28 puis modification du démarrage. Risque de panne irréversible. Ne pas débrancher.|Overwrites p26 and p28 and changes boot settings. Risk of permanent damage. Do not disconnect.','commit':'A deviendra permanent. Confirmez après vérification de LuCI et des services.|A will become permanent. Confirm after checking LuCI and services.','back':'Le modem redémarrera sur B.|The modem will reboot to B.'}[op]
+            warning={'install':'A uniquement · p26 (32 Mio) et p28 (256 Mio) seront remplacées. Puis modification de misc (p1) pour un essai et redémarrage. Risque de panne irréversible. Ne pas débrancher.|Slot A only · replaces p26 (32 MiB) and p28 (256 MiB), updates misc (p1) for one trial and reboots. Risk of permanent damage. Do not disconnect.','commit':'A deviendra permanent. Confirmez après vérification de LuCI et des services.|A will become permanent. Confirm after checking LuCI and services.','back':'Redémarrage sur B. Isolez le modem, les services vendeur dont Telnet peuvent revenir.|Reboot to B. Isolate the modem first. Vendor services including Telnet may return.'}[op]
             val,ok=QInputDialog.getText(self,'UltraWRT',self.tr2(warning)+'\n\n'+self.tr2('Tapez |Type ')+code)
             if not ok or val!=code:return
-        if op=='install' and (not self.checked or self.target.currentIndex()!=0):return
+        if op in ('dry','install') and self.target.currentIndex()!=0:return
+        if op=='install' and not self.checked:return
+        if op=='dry':
+            message=self.tr2('La simulation transfère les images de A, clé hôte incluse, dans la RAM du système vendeur. Continuer uniquement si vous acceptez ce risque.|Simulation sends the slot A images, including the host key, to vendor system RAM. Continue only if you accept that risk.')
+            if QMessageBox.question(self,'UltraWRT',message,
+                    QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:return
+        approved=self.checked
+        if op=='install':
+            self.checked=None
+            self.select_target()
         def work(log):
             if op=='pre':return prerequisites()
             if op=='verify':return verify(folder,log,self.cancel)
-            if op=='build':return build(folder,sdk,log,self.cancel)
+            if op=='build':return build(folder,sdk,log,self.cancel,kit)
             if op=='images':return images(folder)
             t=auth(folder,ip,idx,a,pw,pin)
             d=Device(t)
             try:
                 if op=='info':
-                    data=details(d)
-                    try:d.guard(a);data.append(True)
-                    except Stop:data.append(False)
-                    return data
+                    # Reject incompatible devices before calling any modem tool.
+                    d.guard(a)
+                    return details(d)
                 if op=='backup':
                     sid=ps('[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value')
                     check(re.fullmatch('S-[0-9-]+',sid) and local([str(SYS/'icacls.exe'),str(folder),'/inheritance:r','/grant:r','*'+sid+':(OI)(CI)F'])[0]==0,'Dossier privé NTFS requis|A private NTFS folder is required')
                     return backup(d,folder,pin,log,self.cancel)
                 if op in ('install','dry'):
-                    if op=='install':check(digest(folder/'images.json')==self.checked,'Relancer la simulation|Repeat simulation')
-                    deploy(d,folder,op=='install',log,self.cancel)
-                    return digest(folder/'images.json')
+                    manifest=digest(folder/'images.json')
+                    if op=='install':
+                        check(manifest==approved,'Relancer la simulation|Repeat simulation')
+                    deploy(d,folder,op=='install',log,self.cancel,manifest)
+                    if op=='dry':
+                        check(not self.cancel.is_set() and digest(folder/'images.json')==manifest,
+                              'Relancer la simulation|Repeat simulation')
+                    return manifest
                 if op=='health':return d.health()
                 if op=='luci':
                     d.guard(True);tunnel=Tunnel(t);t=None;return tunnel
@@ -220,12 +253,15 @@ class Window(QMainWindow):
                 if t:t.close()
         def done(r):
             if op=='info':
-                self.info.setText('\n'.join([self.tr2('Emplacement actif  |Active slot  ')+r[0]+'    •    '+('AW1000 Ultra' if r[6] else self.tr2('Incompatible ou état inconnu|Unsupported or unknown state')),r[1]+'    '+r[2],'Linux   '+r[3],'Radio   '+r[4],self.tr2('Démarrage   |Boot state   ')+{ORIG:'B',TRIAL:'A • trial',USED:'A • trial',FALL:'B • fallback',ACTIVE:'A'}.get(r[5],'—')]))
-            if op=='dry':self.checked=r;self.select_target();self.msg('Simulation réussie. Aucune écriture eMMC.|Test passed. No eMMC writes.')
+                self.info.setText('\n'.join([self.tr2('Emplacement actif  |Active slot  ')+r[0]+'    •    '+'AW1000 Ultra',r[1]+'    '+r[2],'Linux   '+r[3],'Radio   '+r[4],self.tr2('Démarrage   |Boot state   ')+{ORIG:'B',TRIAL:'A • trial',USED:'A • trial',FALL:'B • fallback',ACTIVE:'A'}.get(r[5],'—')]))
+            if op=='dry':
+                self.checked=r
+                self.select_target()
+                self.msg('Simulation RAM validée. Aucune écriture eMMC.|RAM test passed. No eMMC writes.')
             if op=='health':self.healthy=True;self.msg('Contrôles de A réussis.|Slot A checks passed.')
             if op=='luci':
                 if self.tunnel:self.tunnel.close()
-                self.tunnel=r;self.link('http://127.0.0.1:%d/cgi-bin/luci/'%r.server_address[1])
+                self.tunnel=r;self.link('http://127.0.0.1:%d/cgi-bin/luci/admin/network/telstra-cellular'%r.server_address[1])
             if op in ('install','back'):
                 self.mode.setCurrentIndex(1 if op=='install' else 0);self.reset_pin();self.go(0)
                 self.msg('Redémarrage demandé. Attendez deux minutes puis détectez le modem.|Reboot requested. Wait two minutes then detect the modem.')
@@ -234,7 +270,7 @@ class Window(QMainWindow):
     def msg(self,s):self.status.setText(self.tr2(s))
     def start(self,fn,done,op=''):
         if self.busy:return
-        self.busy=True;self.cancel=threading.Event();self.abort.setVisible(op in ('backup','verify'))
+        self.busy=True;self.cancel=threading.Event();self.abort.setVisible(op in ('backup','verify','dry'))
         for w in [self.stack,self.pick,self.lang,*self.nav]:w.setEnabled(False)
         self.bar.setRange(0,0);self.msg('En cours…|Working…')
         self.job=Worker(self);self.job.fn=fn
@@ -261,20 +297,20 @@ class Window(QMainWindow):
 STYLE="""
 QWidget {font: 10.5pt "Segoe UI";color:#193841}
 QMainWindow,QScrollArea,QStackedWidget,QScrollArea>QWidget>QWidget {background:#f2f6f6}
-#side{background:#0b2831} #brand{color:white;font-size:23px;font-weight:700}
+#side{background:#0e1c29} #brand{color:white;font-size:23px;font-weight:700}
 #model{color:#9cbfc3;font-size:11px;font-weight:600;letter-spacing:1px}
 #title{font-size:29px;font-weight:700;color:#0d303a}
 #lead{font-size:17px;font-weight:600}
 #status{color:#166358;font-weight:600}
 #data{color:#245563;font-size:14px}
 #mono{font:10pt Consolas;color:#166358}
-#card{background:white;border:1px solid #dbe6e6;border-radius:14px}
+#card{background:white;border:1px solid #dbe6e6;border-radius:10px}
 QPushButton,QLineEdit,QComboBox{border:1px solid #cbdcdc;border-radius:8px;background:white;padding:8px 11px;min-height:21px}
 QPushButton{font-weight:600} QPushButton:hover{background:#e0f2ee}
 QPushButton#nav{color:#cbe0e2;text-align:left;padding:12px;border:0;background:transparent}
 QPushButton#nav:hover,#lang{background:#163c46;color:white;border:none}
-QPushButton#nav:checked{background:#18474e;color:#78f2cd}
-#primary{background:#087569;color:white;border:none;padding:10px} #primary:hover{background:#045a50}
+QPushButton#nav:checked{background:#173d47;color:#5befd5}
+#primary{background:#086c64;color:white;border:none;padding:10px} #primary:hover{background:#045a50}
 #danger{background:#a23e27;color:white;border:none;padding:10px}
 QPushButton:disabled,#danger:disabled,#primary:disabled{background:#e3ebeb;color:#758f94}
 QProgressBar{border:none;background:#dbe8e7;border-radius:2px} QProgressBar::chunk{background:#0b9f84}
@@ -286,8 +322,19 @@ if __name__=='__main__':
     if not lock.tryLock(0):sys.exit(1)
     w=Window()
     if '--self-test' in sys.argv:
-        w.language();w.go(3);w.target.setCurrentIndex(1)
-        if w.write.isEnabled() or w.test.isEnabled() or not (RES/'build.sh').exists():sys.exit(3)
+        for locale in range(2):
+            for i in range(6):
+                w.go(i)
+                if w.grab().isNull():sys.exit(2)
+            w.language()
+        w.go(3);w.target.setCurrentIndex(1)
+        required=('build.sh','tools/release/bundle.py','Atelier.html','Profil-initial.json','integration/preparer.py',
+                  'integration/mobile/passive-monitor.patch','integration/mobile/ultra-mobile',
+                  'integration/mobile/ultra-radio','integration/mobile/ultra-radio.json',
+                  'integration/mobile/ultra-cell.c','integration/extensions/ultra-extensions',
+                  'integration/racine/usr/libexec/rpcd/telstra-cell',
+                  'integration/racine/www/luci-static/resources/view/telstra/cellular.js')
+        if w.write.isEnabled() or w.test.isEnabled() or not all((RES/f).is_file() for f in required):sys.exit(3)
         w.start(lambda log: 'ok',lambda r:QTimer.singleShot(10,app.quit))
         QTimer.singleShot(8000,lambda:app.exit(4))
     else:w.show()

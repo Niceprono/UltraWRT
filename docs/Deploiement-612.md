@@ -1,6 +1,6 @@
 # UltraWRT · Guide de déploiement Linux 6.12 + OpenWrt 25.12.6 (emplacement A)
 
-Les essais sur un appareil sont décrits dans le [bilan](Essais.md). Le script de durcissement corrigé reste à vérifier sur une image réelle et la procédure complète sur un second appareil.
+Lire d’abord [Installation](Installation.md), [Sécurité](Security.md) et [Récupération](Recovery.md). La simulation transfère la racine privée au système B en RAM. Les essais sur un appareil sont décrits dans le [bilan](Essais.md). Le script de durcissement corrigé reste à vérifier sur une image réelle et la procédure complète sur un second appareil.
 
 Ce guide décrit les étapes prévues sur **Arcadyan AW1000 Ultra (MediaTek MT6890 / `telstra,meteor2`)** pour démarrer **OpenWrt 25.12.6** sur **Linux 6.12** (`6.12.118 owrt15` ou `6.12.122` compilé avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch)) sur l’emplacement **A** (`boot_a` / `p26` + `rootfs_a` / `p28`), tout en conservant l’emplacement **B** (`boot_b`, `rootfs_sig_b`, `rootfs_b`) intact comme secours automatique.
 
@@ -128,7 +128,7 @@ git -C "$DPUSTA_DIR" checkout 0138e998ad8baaece079ea65aef85bb8138628c6
 
 Puis, dans cette copie :
 
-1. **Préparer et appliquer le correctif français UltraWRT** :
+1. **Préparer et appliquer le correctif UltraWRT (LuCI, RPC et modem)** :
    ```sh
    essai="$(mktemp -d)"
    (cd "$essai" && python3 -I "$ULTRAWRT_DIR/integration/preparer.py" "$DPUSTA_DIR")
@@ -141,7 +141,7 @@ Puis, dans cette copie :
    ./build.sh setup "$PRIV/p41_rootfs_b.img"
    VERSION=8 ./build.sh image
    ```
-   Placer ensuite les composants du noyau dans `kernel-port/out/openwrt/`. La compilation 6.12.122 du §5 les y dépose elle-même. Pour les fichiers `owrt15` de la publication amont, téléchargés dans `$PRIV/owrt15` et contrôlés avec leur `SHA256SUMS` :
+   Placer ensuite les composants du noyau dans `kernel-port/out/openwrt/`. Pour 6.12.122 choisir la compilation du §5 ou la [préparation du kit vérifié](Build.md) et sauter le bloc 6.12.118 ci-dessous. Pour les fichiers `owrt15` de la publication amont, téléchargés dans `$PRIV/owrt15` et contrôlés avec leur `SHA256SUMS` :
    ```sh
    K="$DPUSTA_DIR/kernel-port/out/openwrt"
    F="$PRIV/owrt15/telstra-meteor2-6.12.118-owrt15"
@@ -267,7 +267,7 @@ Déverrouiller éventuellement votre clé Ed25519 dans `ssh-agent` (`ssh-add "$A
 ```
 
 Contrôler avant tout engagement :
-- `bootslot=a`, `root=/dev/mmcblk0p28`, noyau `6.12.118`, `tainted=0` ;
+- `bootslot=a`, `root=/dev/mmcblk0p28`, noyau identique à la version préparée (`6.12.118` ou `6.12.122`), `tainted=0` ;
 - présence de `/tmp/bootguard.ok` et `/tmp/telstra/OK` ;
 - partitions B (`p39`, `p40`, `p41`) en lecture seule (`ro=1`) ;
 - présence des deux radios `mt7915e` (`phy0` 5 GHz, `phy1` 2,4 GHz), des 17 zones thermiques et de la réponse AT/MIPC du modem (`telstra-at AT+CGMR`).
@@ -282,7 +282,7 @@ Puis consulter `http://127.0.0.1:8080/cgi-bin/luci/`. *(Pour se connecter à LuC
 
 ### Engager A (ou revenir sur B)
 
-Tant que `commit` n’a pas été exécuté, un redémarrage ramène automatiquement sur B (`TRIES=1` déjà consommé). Une fois satisfait :
+Après consommation de l’essai unique, le retour sur B au redémarrage est attendu, sans garantie. Une fois satisfait :
 
 ```sh
 DRYRUN=1 ./integration/slotA-ipv6-trial.sh commit
@@ -291,7 +291,7 @@ DRYRUN=1 ./integration/slotA-ipv6-trial.sh commit
 
 `misc` passe à `00414230000000000f0201010e020101` (A prioritaire et validé, B conservé comme secours bootable).
 
-Pour revenir manuellement sur B à tout moment :
+Pour demander le retour sur B depuis A joignable et vérifié :
 
 ```sh
 ./integration/slotA-ipv6-trial.sh back
@@ -317,7 +317,7 @@ Lorsque la version du noyau change (`CONFIG_MODULE_SIG_FORCE=y`), les trois modu
      -v "$PWD/kernel-port:/p" -v kport:/k telstra-kp-img sleep infinity
    docker exec -e PROFILE=openwrt telstra-kp bash /p/scripts/build.sh
    ```
-   Reconstruire ensuite `rootfs_a` (`bash openwrt612/build-mac.sh out/telstra-image8-PRIVATE.img 20` puis `integration/durcir-rootfs.sh` en réutilisant `SLOTA_HOST_KEY`) et signer le nouveau `boot_a` (32 Mio).
+   Reconstruire ensuite `rootfs_a` (`bash openwrt612/build-mac.sh out/telstra-image8-PRIVATE.img 20` puis `integration/durcir-rootfs.sh` en réutilisant `SLOTA_HOST_KEY` et en choisissant des chemins neufs pour les images et `SLOTA_HOST_PUB`) et signer le nouveau `boot_a` (32 Mio).
 2. Revenir d’abord sur l’emplacement B (`./integration/slotA-ipv6-trial.sh back`) afin que `p26` et `p28` soient totalement démontés.
 3. Depuis B, exporter `ALLOW_OLD_BOOT_SHA` (empreinte du `boot_a` précédent) et `EXPECTED_KERNEL=6.12.122`, puis exécuter `kernel`, `prepare`, `DRYRUN=1 trial`, `trial`, `verify-a` et `commit`.
 
@@ -325,8 +325,8 @@ Lorsque la version du noyau change (`CONFIG_MODULE_SIG_FORCE=y`), les trois modu
 
 ## 6. Rappels après mise en service
 
-- **Wi-Fi 5 GHz (`radio0`) :** conserver `HE80` pour exploiter les 4×4 chaînes MT7915 (le passage en `HE160` réduit la carte en 2×2), et activer WPA2/WPA3 sur les deux radios avant de les activer.
-- **Carte SIM / 5G :** vérifier l’enregistrement et le trafic dans LuCI (**Réseau → Cellulaire**) ou via `ubus call telstra-cell status`.
+- **Wi-Fi 5 GHz (`radio0`) :** commencer en HE80. Configurer le pays réel (CH en Suisse) et le chiffrement avant activation. Vérifier [les capacités et restrictions DFS](Network.md) avant tout essai HE160.
+- **Carte SIM / 5G :** vérifier l’enregistrement et le trafic dans LuCI (**Réseau → UltraWRT**) ou via `ubus call telstra-cell status`.
 - **Confidentialité :** ne jamais commiter de sauvegardes, journaux bruts, clés, adresses MAC/IPv6 personnelles ou images construites.
 
 ---

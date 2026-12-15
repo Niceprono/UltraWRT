@@ -15,3 +15,11 @@ integration/test-luci.cjs
 integration/tests_radio.py
 integration/traductions.txt
 integration/UltraWRT-6.12.122.patch
+integration/racine/usr/libexec/rpcd/telstra-cell
+integration/mobile/passive-monitor.patch
+integration/mobile/ultra-mobile
+integration/extensions/ultra-extensions
+tools/release/bundle.py
+integration/mobile/ultra-radio
+integration/mobile/ultra-radio.json
+integration/mobile/ultra-cell.c

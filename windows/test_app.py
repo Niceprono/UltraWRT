@@ -10,10 +10,42 @@ class Fake:
         elif cmd.startswith('dd'):return hashlib.sha256(b'x'*512*(34 if 'count=34' in cmd else 33)).hexdigest()
         else:return '1'
     def sha(self,n):return hashlib.sha256(b'x'*512).hexdigest()
+_application=QApplication.instance() or QApplication([])
 class Test(unittest.TestCase):
     def setUp(self):
+        free=patch('engine.shutil.disk_usage',return_value=Mock(free=24*1024**3));free.start();self.addCleanup(free.stop)
         t=tempfile.TemporaryDirectory();self.addCleanup(t.cleanup);self.p=Path(t.name);self.event=threading.Event()
     def backup(self,d):backup(d,self.p,'test',noop,self.event)
+    def test_signed_kit_selection(self):
+        kit=self.p/'kit'
+        kit.mkdir()
+        trust=self.p/'allowed_signers'
+        trust.write_text('fixture')
+        (kit/'untrusted').write_text('fixture')
+        revision='a'*40
+        self.assertEqual(kit_inputs(kit,trust,revision)[2], revision)
+        self.assertRaises(Stop,kit_inputs,kit,kit/'untrusted',revision)
+        self.assertRaises(Stop,kit_inputs,kit,trust,revision[:7])
+        view=Window()
+        view.kernel.setCurrentIndex(1)
+        view.language()
+        self.assertEqual(view.kernel.currentIndex(),1)
+        view.deleteLater()
+
+    def test_wrong_kernel_blocks_commit(self):
+        d=Mock()
+        d.health.return_value=USED
+        d.run.return_value='6.12.1220'
+        with patch('engine.bound'),patch('engine.preflight'),patch('engine.switch') as change, \
+                patch('engine.images',return_value={'kernel':'6.12.122','boot-A.img':'digest'}):
+            self.assertRaises(Stop,finish,d,self.p,False)
+            d.run.return_value='6.12.122'
+            self.assertRaises(Stop,finish,d,self.p,False)
+            change.assert_not_called()
+            d.sha.return_value='digest'
+            finish(d,self.p,False)
+            change.assert_called_once_with(d,USED,ACTIVE)
+
     def test_valid(self):
         self.backup(Fake())
         self.assertEqual(55,len(verify(self.p,noop,self.event)['files']))
@@ -80,8 +112,10 @@ class Test(unittest.TestCase):
             def run(self,cmd,upload=None):
                 if upload:
                     with gzip.open(upload,'rb') as f:self.sent=hashlib.file_digest(f,'sha256').hexdigest()
+                elif 'for app in blockdev' in cmd:return 'ready'
+                elif 'for part in mmcblk0p26' in cmd:return 'idle'
                 elif 'MemAvailable' in cmd or 'df -k' in cmd:return '1000000'
-                elif cmd.startswith('zcat '):return self.sent
+                elif cmd.startswith('set -o pipefail; zcat '):return self.sent
                 elif 'seek=2056' in cmd:
                     assert TRIAL[16:] in cmd
                     self.state=TRIAL
@@ -91,15 +125,102 @@ class Test(unittest.TestCase):
                 else:assert cmd.startswith('rm -f')
         d=Router()
         with patch.object(engine,'STOCK',digest(src)),patch.object(engine,'bound',return_value=b):
+            manifest=digest(self.p/'images.json')
+            self.assertRaises(Stop,deploy,d,self.p,True,noop,self.event)
+            self.assertRaises(Stop,deploy,d,self.p,True,noop,self.event,'0'*64)
+            with patch.object(d,'run',side_effect=Stop('lost connection')):
+                self.assertRaises(Stop,deploy,d,self.p,True,noop,self.event,manifest)
+            self.assertEqual((d.writes,d.state,d.reboot),([],ORIG,False))
+            def interrupt(name,_):
+                if name=='boot-A.img':self.event.set()
+            self.assertRaises(Stop,deploy,d,self.p,False,interrupt,self.event)
+            self.assertEqual((d.writes,d.state,d.reboot),([],ORIG,False))
+            self.event.clear()
             deploy(d,self.p,False,noop,self.event)
             self.assertEqual((d.writes,d.state,d.reboot),([],ORIG,False))
-            deploy(d,self.p,True,noop,self.event)
+            deploy(d,self.p,True,noop,self.event,manifest)
             self.assertEqual((d.writes,d.state,d.reboot),(['p26','p28'],TRIAL,True))
             self.assertEqual(d.sha('p41'),b['files']['p41'])
+    def test_slot_map(self):
+        d=Device(None)
+        hw='aarch64 30547968 mediatek,mt6890 telstra,meteor2'
+        parts='misc 1024 boot_a 65536 rootfs_sig_a 1024 rootfs_a 524288 boot_b 65536 rootfs_sig_b 1024 rootfs_b 524288 rom'
+        for a,slot,root,state in [(True,'a','28',USED),(False,'b','41',ORIG)]:
+            cmd='root=/dev/mmcblk0p'+root+' bootslot='+slot
+            d.run=Mock(side_effect=[hw,cmd,parts,state])
+            self.assertEqual(d.guard(a),state)
+            self.assertIn('/sys/class/block/mmcblk0p'+root+'/dev',d.run.call_args_list[2].args[0])
+            for wrong in [[hw.replace('mt6890','mt7986')], [hw,cmd+' bootslot=b'],
+                          [hw,cmd+' root=/dev/mmcblk0p28'], [hw,cmd,parts[:-4]],
+                          [hw,cmd,parts.replace('rootfs_a','rootfs_b')], [hw,cmd,parts,'unknown']]:
+                d.run=Mock(side_effect=wrong)
+                self.assertRaises(Stop,d.guard,a)
+                self.assertFalse(any('of=' in c.args[0] for c in d.run.call_args_list))
+        self.assertRaises(Stop,d.sha,'p41;echo')
+    def test_recovery_hash(self):
+        d=Mock()
+        d.sha.return_value='a'
+        save(self.p/'backup.json',{'files':{'p39':'a','p40':'a'}})
+        for bad in ['', 'different']:
+            d.run.return_value=bad
+            self.assertRaises(Stop,bound,d,self.p,True)
+            self.assertEqual(d.run.call_args.args[0],'head -c 107885248 /dev/mmcblk0p41 | sha256sum')
+        d.run.return_value=STOCK+'  -'
+        bound(d,self.p,True)
+        d.sha.return_value='different'
+        self.assertRaises(Stop,bound,d,self.p,True)
+    def test_no_unsafe_transition(self):
+        d=Mock()
+        for before,new in [(ORIG,ACTIVE),(FALL,ACTIVE),(ACTIVE,TRIAL),(USED,TRIAL)]:
+            d.misc.return_value=before
+            self.assertRaises(Stop,switch,d,before,new)
+        d.run.assert_not_called()
+    def test_unavailable_tools(self):
+        d=Mock()
+        d.guard.return_value=ORIG
+        d.run.return_value='unavailable'
+        self.assertRaises(Stop,deploy,d,self.p,True,noop,self.event,'0'*64)
+        self.assertEqual(d.run.call_count,1)
+        self.assertIn('blockdev',d.run.call_args.args[0])
+        self.assertIn('tmpfs',d.run.call_args.args[0])
+        self.assertRaises(Stop,deploy,d,self.p,'False',noop,self.event)
+    def test_busy_slot(self):
+        d=Mock()
+        d.guard.return_value=ORIG
+        d.run.side_effect=['ready','busy']
+        self.assertRaises(Stop,deploy,d,self.p,False,noop,self.event)
+        self.assertEqual(d.run.call_count,2)
+        self.assertIn('/proc/self/mountinfo',d.run.call_args.args[0])
+        self.assertNotIn('of=',d.run.call_args.args[0])
+    def test_health(self):
+        d=Device(None)
+        d.guard=Mock(return_value=USED)
+        for release,web in [('6.12.122',''),('4.19.190','ready')]:
+            d.run=Mock(side_effect=['',release,web])
+            self.assertRaises(Stop,d.health)
+        d.run=Mock(side_effect=['','6.12.122','ready'])
+        self.assertEqual(d.health(),USED)
+    def test_return_without_healthy_radio(self):
+        d=Mock()
+        d.guard.return_value=USED
+        d.misc.side_effect=[USED,ORIG]
+        d.run.return_value='ready'
+        with patch('engine.bound'):
+            finish(d,self.p,True)
+        d.health.assert_not_called()
+        self.assertIn('seek=2056',d.run.call_args_list[-2].args[0])
+        self.assertIn('reboot',d.run.call_args.args[0])
+    def test_link(self):
+        real=self.p/'data'
+        real.write_text('{}')
+        alias=self.p/'backup.json'
+        try:alias.symlink_to(real)
+        except OSError:self.skipTest('symbolic links unavailable')
+        self.assertRaises(Stop,meta,alias)
     def test_auth_key(self):
         key=Ed25519PrivateKey.generate()
         p=self.p/'key'
         p.write_bytes(key.private_bytes(ser.Encoding.PEM,ser.PrivateFormat.OpenSSH,ser.NoEncryption()))
         self.assertTrue(fingerprint(paramiko.Ed25519Key.from_private_key_file(str(p))).startswith('SHA256:'))
 if __name__=='__main__':
-    app=QApplication([]);app.setStyleSheet(STYLE);unittest.main()
+    _application.setStyleSheet(STYLE);unittest.main()

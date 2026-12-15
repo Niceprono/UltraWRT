@@ -1,0 +1,115 @@
+name: UltraWRT MT6890
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PORT_REVISION: 0138e998ad8baaece079ea65aef85bb8138628c6
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Fetch the pinned port outside the checkout
+        run: |
+          git clone --no-checkout https://github.com/dpusta/telstra-5g-modem-2.git "$RUNNER_TEMP/port"
+          git -C "$RUNNER_TEMP/port" checkout --detach "$PORT_REVISION"
+      - name: Verify manifests, source integration and offline regressions
+        run: |
+          node tests/publication.cjs
+          python3 -IB tests/suite.py "$RUNNER_TEMP/port"
+          python3 -IB tests/build/test_release.py
+          bash tools/release/build.sh probe "$RUNNER_TEMP/port"
+
+  kernel:
+    needs: check
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Compile ARM64 kernel, DTB, modules and package source
+        run: |
+          git clone --no-checkout https://github.com/dpusta/telstra-5g-modem-2.git "$RUNNER_TEMP/port"
+          git -C "$RUNNER_TEMP/port" checkout --detach "$PORT_REVISION"
+          bash tools/release/build.sh kernel "$RUNNER_TEMP/port" "$RUNNER_TEMP/kernel-kit"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-kernel-${{ github.sha }}
+          path: ${{ runner.temp }}/kernel-kit/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 1
+
+  windows:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feature/dashboard-radio')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.14.7'
+          architecture: x64
+      - name: Test and package the Windows desktop without device access
+        working-directory: windows
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: --no-deps -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -m pip check
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -B -m unittest test_app
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -B build.py "$env:RUNNER_TEMP\desktop"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $job = Start-Process -FilePath "$env:RUNNER_TEMP\desktop\UltraWRT.exe" -ArgumentList "--self-test" -PassThru -Wait
+          exit $job.ExitCode
+      - name: Save tested Windows binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-windows-x64
+          path: ${{ runner.temp }}/desktop/UltraWRT.exe
+          retention-days: 7
+          if-no-files-found: error
+
+  appimage:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/feature/dashboard-radio')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build Linux x86-64 and run the packaged offline self-test
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y squashfs-tools libegl1 libgl1 libxkbcommon0 libxcb-cursor0 libdbus-1-3
+          dest="$RUNNER_TEMP/desktop"
+          mkdir -p "$dest"
+          # Reuse only the pinned AppImage loader. The builder checks its SHA-256.
+          curl -fsSL --retry 3 https://github.com/Niceprono/UltraWRT/releases/download/linux-v0.1.0-alpha.1/UltraWRT-x86_64.AppImage -o "$RUNNER_TEMP/previous.AppImage"
+          head -c 944632 "$RUNNER_TEMP/previous.AppImage" > "$dest/runtime"
+          python3 -IB linux/build.py "$dest"
+          "$dest/UltraWRT-x86_64.AppImage" --appimage-extract-and-run --self-test
+      - name: Save tested AppImage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-linux-x64
+          path: ${{ runner.temp }}/desktop/UltraWRT-x86_64.AppImage
+          retention-days: 7
+          if-no-files-found: error

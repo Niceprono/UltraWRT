@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.tsv whitespace=-blank-at-eol
+# Preserve leading context markers and original indentation in unified diffs.
+*.patch whitespace=-space-before-tab,-blank-at-eol
