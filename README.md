@@ -6,6 +6,8 @@ UltraWRT propose une interface locale en français et en anglais pour l’**Arca
 
 **Windows x64 · alpha** — [Téléchargement](https://github.com/Niceprono/UltraWRT/releases/tag/windows-v0.1.0-alpha.1) · [Tutoriel en français](windows/README.md) · [Code source](windows/). Exécutable non signé, essais sur matériel en attente. Commencer par la lecture des versions. Seul A est prévu pour l’installation. B reste le secours.
 
+**Mac · alpha** — [Apple Silicon et Intel](https://github.com/Niceprono/UltraWRT/releases/tag/macos-v0.1.0-alpha.1) · [Tutoriel en français](macos/README.md) · [Code source](macos/). macOS 14 ou ultérieur. Applications sans notarisation Apple, non testées sur Mac ni sur modem.
+
 > **Matériel expérimental.** Ce dépôt fournit des sources, des correctifs et des comptes rendus. Aucune image prête à flasher n’est distribuée. Le modèle AW1000 sans la mention Ultra utilise une autre plateforme. Une écriture sur une mauvaise partition peut empêcher le démarrage.
 
 ## Pourquoi UltraWRT ?
