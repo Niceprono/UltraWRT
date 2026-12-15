@@ -1,0 +1,53 @@
+{
+  "mode": "etude",
+  "activation": [],
+  "selection": [
+    {
+      "fonction": "WireGuard",
+      "etat": "Socle",
+      "paquets_a_evaluer": [
+        "wireguard-tools",
+        "luci-proto-wireguard"
+      ]
+    },
+    {
+      "fonction": "Wi-Fi et réseau invité",
+      "etat": "Socle",
+      "paquets_a_evaluer": []
+    },
+    {
+      "fonction": "Priorité au trafic",
+      "etat": "Catalogue",
+      "paquets_a_evaluer": [
+        "luci-app-sqm",
+        "luci-i18n-sqm-fr"
+      ]
+    },
+    {
+      "fonction": "Filtrage des publicités",
+      "etat": "Catalogue",
+      "paquets_a_evaluer": [
+        "luci-app-adblock",
+        "luci-i18n-adblock-fr"
+      ]
+    },
+    {
+      "fonction": "Statistiques locales",
+      "etat": "Catalogue",
+      "paquets_a_evaluer": [
+        "luci-app-statistics",
+        "luci-i18n-statistics-fr"
+      ]
+    },
+    {
+      "fonction": "Sélection des bandes",
+      "etat": "Socle",
+      "paquets_a_evaluer": []
+    },
+    {
+      "fonction": "SMS en local",
+      "etat": "À étudier",
+      "paquets_a_evaluer": []
+    }
+  ]
+}

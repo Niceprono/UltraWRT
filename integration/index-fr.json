@@ -1,0 +1,21 @@
+{
+  "luci-i18n-base-fr": "luci-i18n-base-fr-26.345.78775~a82301f.apk",
+  "luci-i18n-firewall-fr": "luci-i18n-firewall-fr-26.345.78775~a82301f.apk",
+  "luci-app-firewall": "luci-app-firewall-26.345.78775~a82301f.apk",
+  "luci-i18n-upnp-fr": "luci-i18n-upnp-fr-26.345.78775~a82301f.apk",
+  "luci-app-upnp": "luci-app-upnp-26.345.78775~a82301f.apk",
+  "luci-i18n-sqm-fr": "luci-i18n-sqm-fr-26.345.78775~a82301f.apk",
+  "luci-app-sqm": "luci-app-sqm-26.345.78775~a82301f.apk",
+  "luci-i18n-statistics-fr": "luci-i18n-statistics-fr-26.345.78775~a82301f.apk",
+  "luci-app-statistics": "luci-app-statistics-26.345.78775~a82301f.apk",
+  "luci-i18n-ddns-fr": "luci-i18n-ddns-fr-26.345.78775~a82301f.apk",
+  "luci-app-ddns": "luci-app-ddns-26.345.78775~a82301f.apk",
+  "luci-i18n-openvpn-fr": "luci-i18n-openvpn-fr-26.345.78775~a82301f.apk",
+  "luci-app-openvpn": "luci-app-openvpn-26.345.78775~a82301f.apk",
+  "luci-i18n-adblock-fr": "luci-i18n-adblock-fr-26.345.78775~a82301f.apk",
+  "luci-app-adblock": "luci-app-adblock-4.5.11-r1.apk",
+  "luci-i18n-https-dns-proxy-fr": "luci-i18n-https-dns-proxy-fr-26.345.78775~a82301f.apk",
+  "luci-app-https-dns-proxy": "luci-app-https-dns-proxy-2026.05.06-r1.apk",
+  "luci-i18n-pbr-fr": "luci-i18n-pbr-fr-26.345.78775~a82301f.apk",
+  "luci-app-pbr": "luci-app-pbr-1.2.2-r20.apk"
+}

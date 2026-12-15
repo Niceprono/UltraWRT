@@ -1,0 +1,42 @@
+"""Génère uniquement un diff dans le dossier courant. Aucun programme du portage n'est lancé."""
+from pathlib import Path
+import difflib,hashlib,json,sys
+base=Path(__file__).resolve().parent
+ref=json.loads((base/'references.json').read_text())
+src=Path(sys.argv[1]).resolve(strict=True)
+profile=json.loads(Path(sys.argv[2]).read_text()) if len(sys.argv)>2 else json.loads((base.parent/'Profil-initial.json').read_text())
+options={o[0]:o for o in json.loads((base/'options.json').read_text())}
+def check(ok,msg):
+    if not ok: raise SystemExit(msg)
+check(profile['format']=='ultrawrt-atelier-v1' and profile['mode']=='etude' and profile['cible']=='telstra,meteor2' and profile['activation']==[],'Profil refusé')
+ids=profile['options']
+check(isinstance(ids,list) and len(ids)==len(set(ids)) and all(i in options for i in ids),'Option non reconnue')
+for name,h in ref['sha256'].items():
+    check(hashlib.sha256((src/name).read_bytes()).hexdigest()==h,'Source différente de la référence pour '+name)
+root=base/'racine'
+acl='usr/share/rpcd/acl.d/luci-app-telstra-cell.json'
+menu='usr/share/luci/menu.d/luci-app-telstra-cell.json'
+js='www/luci-static/resources/view/telstra/cellular.js'
+data=json.loads((root/acl).read_text())['luci-app-telstra-cell']
+check(set(data)=={'description','read'} and data['read']=={'ubus':{'telstra-cell':['status']}},'Accès inattendu')
+check(json.loads((root/menu).read_text())['admin/network/telstra-cellular']['action']['path']=='telstra/cellular','Menu non conforme')
+translation=(base/'traductions.txt').read_text().splitlines()
+check(translation==['luci-i18n-base-fr','luci-i18n-firewall-fr','luci-i18n-upnp-fr'],'Traductions inattendues')
+index=json.loads((base/'index-fr.json').read_text())
+check(all(p in index for p in translation),'Traduction non référencée')
+builder='openwrt612/build-in-container.sh'
+before=(src/builder).read_text()
+anchor='P="$P fping"'
+check(before.count(anchor)==1,'Dépendances modifiées')
+new=before.replace(anchor,'P="$P '+' '.join(translation)+'"\n'+anchor)
+updates={builder:new}
+for f in (acl,menu,js): updates['full/cell/'+f]=(root/f).read_text()
+def diff(k,v):
+    return ''.join(difflib.unified_diff((src/k).read_text().splitlines(True),v.splitlines(True),'a/'+k,'b/'+k))
+patch=''.join(diff(k,v) for k,v in updates.items())
+selection=[{'fonction':options[i][1],'etat':options[i][3],'paquets_a_evaluer':options[i][5]} for i in ids]
+check(all(p in index for f in selection for p in f['paquets_a_evaluer'] if p.startswith(('luci-app-','luci-i18n-'))),'Paquet absent du relevé')
+for name in ['interface-fr.patch','selection.json']: check(not Path(name).exists(),name+' existe déjà')
+with open('interface-fr.patch','x') as f:f.write(patch)
+with open('selection.json','x') as f:json.dump({'mode':'etude','activation':[],'selection':selection},f,ensure_ascii=False,indent=2)
+print('6 sources vérifiées, 4 fichiers dans le diff,',len(ids),'options évaluées, aucune activation')

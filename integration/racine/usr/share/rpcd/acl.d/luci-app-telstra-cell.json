@@ -1,0 +1,12 @@
+{
+  "luci-app-telstra-cell": {
+    "description": "Consulter la connexion mobile",
+    "read": {
+      "ubus": {
+        "telstra-cell": [
+          "status"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-ryZ5uHsVSWgu2G1YHImchngbUHJfz0wgD67+ZwExVSo='; base-uri 'none'; form-action 'none'">
+<title>UltraWRT · Console locale</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f6;color:#122f3b;font:15px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif;font-variant-numeric:tabular-nums}header{background:#102f3e;color:white}.wrap{max-width:1050px;margin:auto;padding:0 30px}.ligne,.marque,nav,footer{display:flex;align-items:center;gap:12px}.ligne,footer{justify-content:space-between;flex-wrap:wrap}.marque{font-size:24px;font-weight:760;letter-spacing:-.9px}.marque span{color:#71e2c7}header .ligne{padding:20px 0}.pastille{font-size:13px;font-weight:600;display:flex;align-items:center;gap:9px;color:#b7f2e6;border:1px solid #3b646c;border-radius:24px;padding:6px 13px}.pastille:before{content:"";background:#67eac7;border-radius:100%;width:7px;height:7px}nav{gap:28px;overflow:auto}button{font:inherit;white-space:nowrap;font-weight:560;padding:12px 0;color:#c2d6de;border:none;cursor:pointer;background:none;border-bottom:3px solid transparent}button[aria-pressed=true],button:hover{border-color:#65e3c4;color:white}button:focus-visible{outline:2px solid #e5b754;outline-offset:-3px}h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(26px,4vw,34px);letter-spacing:-1.1px;line-height:1.15}h2{font-size:18px;letter-spacing:-.35px;margin-bottom:15px}.haut{margin:31px 0 22px}p,dt,small,footer{color:#536e77}p{margin-top:6px}.etiquette{font-weight:600;color:#126253;background:#d9f3ea;padding:6px 12px;border-radius:7px;font-size:13px}.grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.trois{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:16px}article{background:white;border:1px solid #dbe5e7;border-radius:17px;padding:22px 23px;box-shadow:0 3px 7px #16465304}.titre{color:#46636b;display:flex;gap:9px;align-items:center;font-size:14px;font-weight:550}.titre svg{color:#00876f;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.grand{font-size:30px;font-weight:670;letter-spacing:-.9px;display:block;margin:11px 0 2px;overflow-wrap:anywhere}small,footer{font-size:13px}dl div{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #edf1f2}dl div:last-child{border:none;padding-bottom:0}dd{font-weight:580;text-align:right;overflow-wrap:anywhere}.ok{color:#00765f}.alerte{color:#98421b}.barre{display:flex;gap:4px;margin:19px 0 12px}.barre i{height:12px;flex:1;background:#e5efef;border-radius:3px}.barre i.plein{background:#0b9d82}footer{padding:22px 0;flex-wrap:wrap}#avertir{padding:15px 19px;background:#fff1db;border-radius:10px;margin-bottom:18px;color:#773916}.note{font-size:14px;margin-top:16px}#vue{min-height:305px}@media(max-width:700px){.wrap{padding:0 16px}.grille{grid-template-columns:1fr;gap:12px}.trois{margin-bottom:12px}article{padding:17px}nav{gap:19px;font-size:14px}header .ligne{padding:16px 0}.haut{margin:22px 0 17px}body{font-size:14px}.grand{font-size:26px}.pastille{font-size:12px}.marque{font-size:21px}.trois article{display:grid;grid-template-columns:1fr auto;align-items:center}.trois small{grid-column:1/-1}.grand{margin:2px 0}.barre{grid-column:1/-1;margin:8px 0}.ligne{gap:8px}}
+#language{font-family:inherit;font-size:14px;font-weight:600;background:#183e4e;color:white;border:1px solid #71909c;border-radius:8px;padding:7px 10px;cursor:pointer}#language option{background:white;color:#102e3d}#language:focus-visible{outline:3px solid #ffba54;outline-offset:2px}@media(max-width:540px){header .ligne,header .row{padding-top:10px;padding-bottom:10px}header .pastille,header .badge{display:none}}
+</style>
+<header><div class="wrap"><div class="ligne"><div class="marque"><svg width="33" height="33" viewBox="0 0 36 36" fill="none" stroke="#71e2c7" stroke-width="4" stroke-linecap="round"><path d="M6 8v12a12 12 0 0 0 24 0V8M14 8v12a4 4 0 0 0 8 0V8"/></svg><div>Ultra<span>WRT</span></div></div><div class="pastille" id="access">Lecture seule</div><select id="language" aria-label="Langue / Language"><option lang="fr" value="fr">Français</option><option lang="en" value="en">English</option></select></div>
+<nav id="nav" aria-label="Rubriques"><button aria-pressed="true">Vue d’ensemble</button><button>Réseau</button><button>Protections</button></nav></div></header>
+<main class="wrap"><div class="ligne haut"><div><h1 id="titre">Vue d’ensemble</h1><p id="mode"></p></div><span id="etat" role="status" class="etiquette"></span></div>
+<div id="avertir" hidden></div><div id="vue"></div>
+<footer><span id="date"></span><span id="footer">UltraWRT · Console locale</span></footer></main>
+<script>
+'use strict';
+function ultraLang(preference) {
+  var key='ultrawrt.language', saved;
+  try { saved=localStorage.getItem(key); } catch (e) { /* stockage facultatif */ }
+  var lang=saved==='en'||saved==='fr' ? saved : /^en(?:[-_]|$)/i.test(preference||'') ? 'en' : 'fr';
+  return {
+    get code() { return lang; },
+    get locale() { return lang==='en' ? 'en-GB' : 'fr-FR'; },
+    t:function(fr,en) { return lang==='en' ? en : fr; },
+    set:function(code) {
+      if (code!=='fr' && code!=='en') return;
+      lang=code;
+      try { localStorage.setItem(key,lang); } catch(e) { /* session seule */ }
+    }
+  };
+}
+
+const ui=ultraLang(navigator.language), t=ui.t;
+const capture=null, $=id=>document.getElementById(id), menu=[...document.querySelectorAll('button')],num=(n,d=0)=>Number(n).toLocaleString(ui.locale,{maximumFractionDigits:d}),mio=n=>num(n/1024,1)+t(' Mio',' MiB');
+const icones=['M4 6h16v12H4zM8 3v3m4-3v3m4-3v3M8 18v3m4-3v3m4-3v3M8 10v4m4-4v4m4-4v4','M12 2 3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6','M3 12h4l3-8 4 16 3-8h4','M5 12h14M8 5 2 11m14 8 6-6'];
+let page=0, mesure=null, delai;
+function carte(i,t,v,n,b=''){return '<article><div class="titre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icones[i]+'"/></svg>'+t+'</div><strong class="grand">'+v+'</strong>'+b+'<small>'+n+'</small></article>'}
+function liste(t,l){return '<article><h2>'+t+'</h2><dl>'+l.map(([k,v,c])=>'<div><dt>'+k+'</dt><dd class="'+(c===true?'ok':c===false?'alerte':'')+'">'+v+'</dd></div>').join('')+'</dl></article>'}
+function dessiner(){
+ const m=mesure;
+ $('titre').textContent=menu[page].textContent;
+ $('mode').textContent=capture?t('Machine virtuelle QEMU · Relevé hors ligne','QEMU virtual machine · Offline snapshot'):t('Arcadyan AW1000 Ultra · Essai en mémoire','Arcadyan AW1000 Ultra · In-memory test');
+ $('etat').textContent=capture?t('Capture de test','Test snapshot'):m?t('Mesures en direct','Live readings'):t('Aucune liaison','Disconnected');
+ $('date').textContent=m?(capture?t('Relevé de la simulation','Simulation recorded'):t('Dernière réception','Last update'))+' · '+new Date(m.heure).toLocaleString(ui.locale):t('Dernières valeurs masquées','Previous readings hidden');
+ $('avertir').hidden=!!m;
+ if(!m){$('vue').replaceChildren();$('avertir').textContent=t('Aucune mesure récente. Vérifiez la session SSH ou attendez le retour du modem.','No recent data. Check the SSH session or wait for the modem to reconnect.');return}
+ const p=Math.round(100*(1-m.disponible/m.total)), s=m.duree;
+ const barre='<div class="barre" aria-hidden="true">'+Array.from({length:24},(_,i)=>'<i class="'+(i<Math.round(p*.24)?'plein':'')+'"></i>').join('')+'</div>';
+ const systeme=liste(t('Système','System'),[['Distribution','OpenWrt 25.12.6'],[t('Noyau Linux','Linux kernel'),'4.19.190'],[t('Racine','Root filesystem'),t('En mémoire (tmpfs)','In memory (tmpfs)')],[t('Depuis le démarrage du noyau','Uptime'),Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min '+s%60+' s']]);
+ const mesures=liste(t('Contrôles de sécurité','Security checks'),[[t('Stockage en lecture seule','Read-only storage'),m.disques+t(' sur ',' of ')+m.disques,true],[t('Montages persistants détectés','Persistent mounts'),t('Aucun','None'),true],[t('Filtrage entrant','Inbound filtering'),t('Actif',t('Active','Enabled')),true],[t('Surveillance du système','System monitoring'),m.surveillance?t('Active','Enabled'):t('Non confirmée','Unconfirmed'),m.surveillance]]);
+ const lan=liste(t('Réseau filaire','Wired network'),[[t('Pont Ethernet','Ethernet bridge'),'br-lan'],[t('État du lien','Link status'),m.lien?t('Actif',t('Active','Enabled')):t('Inactif','Inactive'),!!m.lien],[t('Portée','Scope'),t('Lien local IPv6','IPv6 link-local')],[t('Transfert de paquets','Packet forwarding'),t('Désactivé','Disabled'),true]]);
+ const trio='<div class="grille trois">';
+ let contenu='';
+ if(page===0)contenu=trio+carte(0,t('Mémoire utilisée','Memory usage'),p+' %',mio(m.disponible)+t(' disponibles',' available'),barre)+carte(1,t('Stockage protégé','Protected storage'),m.disques+' / '+m.disques,t('Périphériques en lecture seule','Read-only devices'))+carte(2,t('Charge moyenne','Load average'),num(m.charge,2),t('Sur la dernière minute','Last minute'))+'</div><div class="grille">'+systeme+mesures+'</div>';
+ if(page===1)contenu='<div class="grille">'+lan+liste(t('Trafic du pont','Bridge traffic'),[[t('Données reçues','Received'),num(m.reception)+t(' octets',' bytes')],[t('Données envoyées','Sent'),num(m.emission)+t(' octets',' bytes')],[t('Wi-Fi du modem','Modem Wi-Fi'),t('Hors essai','Outside test scope')],[t('Réseau mobile','Mobile network'),t('Hors essai','Outside test scope')]])+'</div><p class="note">'+t('Les compteurs mesurent le trafic du pont Ethernet, y compris les échanges avec cette console.','The counters include all Ethernet bridge traffic, including exchanges with this console.')+'</p>';
+ if(page===2)contenu='<div class="grille">'+mesures+liste(t('Accès local','Local access'),[[t('Authentification','Authentication'),t('Clé SSH temporaire','Temporary SSH key')],[t('Mot de passe SSH','SSH password'),t('Désactivé','Disabled')],[t('Ports web 80 et 443','Web ports 80 and 443'),t('Fermés','Closed'),true],[t('Accès aux réglages','Settings access'),t('Lecture seule','Read-only')]])+'</div><p class="note">'+t('Ces contrôles portent sur le système en mémoire. L’intégrité du micrologiciel du vendeur reste à vérifier séparément.','These checks cover the in-memory system. The original firmware requires a separate integrity check.')+'</p>';
+ $('vue').innerHTML=contenu;
+}
+function afficher(m){clearTimeout(delai);mesure=m;dessiner();if(m&&!capture)delai=setTimeout(()=>afficher(null),25000)}
+menu.forEach((el,i)=>el.onclick=()=>{page=i;menu.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));dessiner()});
+function traduire(){
+ document.documentElement.lang=ui.code;
+ $('language').value=ui.code;
+ document.title=$('footer').textContent=t('UltraWRT · Console locale','UltraWRT · Local console');
+ $('access').textContent=t('Lecture seule','Read-only');
+ $('nav').setAttribute('aria-label',t('Rubriques','Sections'));
+ menu.forEach((b,i)=>b.textContent=t(['Vue d’ensemble','Réseau','Protections'],['Overview','Network','Security'])[i]);
+ dessiner();
+}
+$('language').onchange=()=>{ui.set($('language').value);traduire()};
+traduire();
+afficher(capture);
+</script></html>

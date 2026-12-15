@@ -1,0 +1,17 @@
+{
+  "source": "https://github.com/dpusta/telstra-5g-modem-2",
+  "revision": "0138e998ad8baaece079ea65aef85bb8138628c6",
+  "openwrt": "25.12.6",
+  "architecture": "aarch64_cortex-a53",
+  "noyau": "6.12.118-owrt15",
+  "systeme_candidat": "612-20",
+  "systeme_observe_par_auteur": "612-19",
+  "sha256": {
+    "openwrt612/build-in-container.sh": "87465c7915b2f23d3a10bfa90299084457b72d29855e36f5f05d1e85efa282b0",
+    "openwrt612/build-mac.sh": "702fdd309bca35fb46c1b8351b261dc787209c47701c5266dc8c07c0f2cb5bd4",
+    "full/cell/www/luci-static/resources/view/telstra/cellular.js": "4a51bd1a3315cffde4ea2d984e82e0542e60e7bc88a2e8821618348ae467f62f",
+    "full/cell/usr/share/rpcd/acl.d/luci-app-telstra-cell.json": "d5959e3d163eedc1bd7c030b4b78c24795a6798b5e8879887c59111e8e4f914f",
+    "full/cell/usr/share/luci/menu.d/luci-app-telstra-cell.json": "5262f5f85310de85cd1d318d260b828fe997c2d8484fa2199d330787ebf51115",
+    "full/cell/usr/libexec/rpcd/telstra-cell": "e9455b7b53a50964355690b2ff946592aec08416c722357b486783ece0f158c6"
+  }
+}

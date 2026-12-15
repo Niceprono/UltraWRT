@@ -1,0 +1,865 @@
+Paquet de B	Version déclarée	Avis provisoire	Dans la sélection et ses dépendances	Liens de démarrage associés (activité non prouvée)	Dépendances directes résolues	Paquets qui en dépendent directement
+1905daemon	1.0	Non classé · conserver en attente	Non		libc, libnl-tiny, wapp	mapd
+464xlat	12	Non classé · conserver en attente	Non		ip-full, kmod-nat46, libc	
+8021xd	1.0	Non classé · conserver en attente	Non		libc	
+adbd_usb	1	Non classé · conserver en attente	Non		libc, libubox20191228, libuci20130104, ubox, uci	
+aee	1.0-1	Non classé · conserver en attente	Non	S95aee_aed	libc, libccci, libpthread, libstdcpp6, libunwind8, zlib	
+alsa-lib	1.1.8-1	Dépendance du périmètre conservé	Oui		kmod-sound-core, libc, libpthread, librt	alsa-utils, alsa-utils-seq, alsa-utils-tests, audio-ctrl-service, libdtmf_detect, libmodemafectrl, libmtk_audio_mixer_ctrl, mtk_phonecall_ioplugin
+alsa-utils	1.1.7-1	Non classé · conserver en attente	Non		alsa-lib, libc, libncurses6, libpthread	
+alsa-utils-seq	1.1.7-1	Non classé · conserver en attente	Non		alsa-lib, libc, libpthread	
+alsa-utils-tests	1.1.7-1	Non classé · conserver en attente	Non		alsa-lib, libc, libpthread	
+aqrd	1	Non classé · conserver en attente	Non	S00aqrd	libc, libubox20191228, libubus20210603	
+atci_service	1.0-1	Rôle à confirmer avant tout retrait	Non	S96atci_service	libc, libstdcpp6, mipc	
+atcid	1.0-1	Rôle à confirmer avant tout retrait	Non	S96atcid	libc, libjson-c2, librawflash, libstdcpp6, libuci20130104, mipc	
+ated_ext	2	Non classé · conserver en attente	Non		libc	
+atf	1	Non classé · conserver en attente	Non		libc	
+audio-ctrl-service	1	Non classé · conserver en attente	Non	S57audio-ctrl-service	alsa-lib, libaudioparamparser, libc, libmodemafectrl, libmtk_audio_mixer_ctrl, libsamplerate, libspeech_drv, libstdcpp6, libxml2	mtk_phonecall_ioplugin
+base-files	204.2-r11306-c4a6851c72	Matériel et démarrage à préserver	Oui	S000mount_all, S001restore, S00sysfixtime, S10boot, S10system, S11sysctl, S13mtk_mem, S20network, S94gpio_switch, S95done, S96led, S99arc_antenna_switch, S99wifi_state, S99zmtk_boot_done	fstools, fwtool, jsonfilter, libc, netifd, openwrt-keyring, procd, ubi-utils, usign	
+bash	5.0-4	Non classé · conserver en attente	Non		libc, libncurses6, libreadline8	luci-app-openclash
+blkid	2.34-1	Non classé · conserver en attente	Non		libblkid1, libc, libuuid1	
+block-mount	2020-05-12-84269037-1	Non classé · conserver en attente	Non	S40fstab	libblobmsg-json, libc, libjson-c2, libubox20191228, libuci20130104, ubox	blockd
+blockd	2020-05-12-84269037-1	Non classé · conserver en attente	Non	S80blockd	block-mount, fstools, kmod-fs-autofs4, libblobmsg-json, libc, libjson-c2, libubus20210603	
+bluedroid	6.0.0	Non classé · conserver en attente	Non		libc, libstdcpp6, zlib	
+boost	1.71.0-6	Non classé · conserver en attente	Non		libc, libpthread, librt, libstdcpp6	
+boost-date_time	1.71.0-6	Non classé · conserver en attente	Non		libc, libpthread, librt, libstdcpp6	
+boost-program_options	1.71.0-6	Non classé · conserver en attente	Non		libc, libpthread, librt, libstdcpp6	
+boost-system	1.71.0-6	Non classé · conserver en attente	Non		libc, libpthread, librt, libstdcpp6	
+busybox	1.30.1-6	Matériel et démarrage à préserver	Oui	S50cron, S98sysntpd	jsonfilter, libc	
+cJSON	1.7.15-3	Dépendance du périmètre conservé	Oui		libc	modem_tools
+ca-bundle	20200601-1	Non classé · conserver en attente	Non		libc	hysteria, libcurl4, luci-app-openclash, mosdns, nextdns, sing-box, tailscale, v2ray-plugin, xray-core
+ca-certificates	20200601-1	Non classé · conserver en attente	Non		libc	
+ccci_fsd	1	Matériel et démarrage à préserver	Oui	S002ccci_fsd	libc, libubox20191228, mtk_nvram	
+ccci_mdinit	1	Matériel et démarrage à préserver	Oui	S003ccci_mdinit	libc, libccci, libubox20191228, libuci20130104, uci	
+cfdisk	2.34-1	Non classé · conserver en attente	Non		libblkid1, libc, libfdisk1, libmount1, libncurses6, libsmartcols1	
+cgi-io	19	Dépendance du périmètre conservé	Oui		libc, libubox20191228, libubus20210603	luci-base
+chat	2.4.7.git-2019-05-25-3	Dépendance du périmètre conservé	Oui		libc	comgt
+chinadns-ng	2024.07.21-1	Non classé · conserver en attente	Non		libc	luci-app-passwall, luci-app-ssr-plus
+collectd	5.11.0-1	Option hors socle mobile	Non	S80collectd	jshn, libc, libip4tc2, libltdl7, libpthread, zlib	collectd-mod-cpu, collectd-mod-interface, collectd-mod-iwinfo, collectd-mod-load, collectd-mod-memory, collectd-mod-network, collectd-mod-rrdtool, luci-app-statistics
+collectd-mod-cpu	5.11.0-1	Non classé · conserver en attente	Non		collectd, libc	luci-app-statistics
+collectd-mod-interface	5.11.0-1	Non classé · conserver en attente	Non		collectd, libc	luci-app-statistics
+collectd-mod-iwinfo	5.11.0-1	Non classé · conserver en attente	Non		collectd, libc, libiwinfo20181126	luci-app-statistics
+collectd-mod-load	5.11.0-1	Non classé · conserver en attente	Non		collectd, libc	luci-app-statistics
+collectd-mod-memory	5.11.0-1	Non classé · conserver en attente	Non		collectd, libc	luci-app-statistics
+collectd-mod-network	5.11.0-1	Non classé · conserver en attente	Non		collectd, libc	luci-app-statistics
+collectd-mod-rrdtool	5.11.0-1	Non classé · conserver en attente	Non		collectd, libc, librrd1	luci-app-statistics
+comgt	0.32-33	Dépendance du périmètre conservé	Oui		chat, libc	luci-app-3ginfo-lite
+conntrack	2018-05-01-88610abe-1	Non classé · conserver en attente	Non		libc, libnetfilter-conntrack3, libnetfilter-cthelper0, libnetfilter-cttimeout1, libnetfilter-queue1	
+coreutils	8.30-2	Dépendance du périmètre conservé	Oui		libc	coreutils-base64, coreutils-nohup, coreutils-timeout, luci-app-passwall, luci-app-passwall2, luci-app-ssr-plus
+coreutils-base64	8.30-2	Non classé · conserver en attente	Non		coreutils, libc	luci-app-passwall, luci-app-passwall2, luci-app-ssr-plus
+coreutils-nohup	8.30-2	Non classé · conserver en attente	Non		coreutils, libc	luci-app-passwall, luci-app-passwall2
+coreutils-timeout	8.30-2	Dépendance du périmètre conservé	Oui		coreutils, libc, librt	luci-app-passwall, mipc-wan
+curl	7.66.0-3	Non classé · conserver en attente	Non		libc, libcurl4	ddns-scripts_route53-v1, luci-app-openclash, luci-app-passwall, luci-app-passwall2, luci-app-ssr-plus
+datconf	1	Dépendance du périmètre conservé	Oui		kvcedit, libc	datconf-lua
+datconf-lua	1	Dépendance du périmètre conservé	Oui		datconf, libc, liblua5.1.5	luci-app-wifi
+dconfig	1.0-1	Non classé · conserver en attente	Non		dtc, libblkid1, libc, libstdcpp6, libxml2	
+ddns-scripts	2.7.8-13	Option hors socle mobile	Non	S95ddns		ddns-scripts_route53-v1, luci-app-ddns
+ddns-scripts_route53-v1	2.7.8-13	Non classé · conserver en attente	Non		curl, ddns-scripts, openssl-util	
+dns2socks	2.1-2	Non classé · conserver en attente	Non		libc, libpthread	luci-app-passwall
+dns2tcp	1.1.2-1	Non classé · conserver en attente	Non		libc	luci-app-ssr-plus
+dnsmasq-full	2.80-16.3	Réseau et gestion à préserver	Oui	S19dnsmasq	kmod-ipt-ipset, libc, libnetfilter-conntrack3, libnettle7, libubus20210603	luci-app-openclash, luci-app-passwall, luci-app-ssr-plus
+dpm	1.0	Non classé · conserver en attente	Non		libc	
+dropbear	2019.78-2	Réseau et gestion à préserver	Oui	S19dropbear	libc	
+ds-lite	7-4	Non classé · conserver en attente	Non		kmod-ip6-tunnel, libc, resolveip	
+dtc	1.6.0-1	Non classé · conserver en attente	Non		libc	dconfig
+e2fsprogs	1.44.5-2	Non classé · conserver en attente	Non		libc, libext2fs2, libuuid1	
+ebtables	2018-06-27-48cff25d-1	Non classé · conserver en attente	Non		kmod-ebtables, libc	ebtables-utils
+ebtables-utils	2018-06-27-48cff25d-1	Non classé · conserver en attente	Non		ebtables, kmod-ebtables, libc	
+ethtool	5.2-1	Non classé · conserver en attente	Non		libc	
+fibo-ipc-demo	1.0	Non classé · conserver en attente	Non		libc, libfibosocket	
+fibocom-nw-status-app	1.0-1	Rôle à confirmer avant tout retrait	Non	S94fibocom-nw-status-app	libc, libstdcpp6, libuci20130104, mipc	
+fibocom_button_service	1.0-1	Non classé · conserver en attente	Non	S94fibocom_button_service	libc, libubox20191228, libubus20210603	
+firewall	2019-11-22-8174814a-3	Réseau et gestion à préserver	Oui	S19firewall	kmod-ipt-conntrack, kmod-ipt-core, kmod-ipt-nat, kmod-nf-conntrack6, libc, libip4tc2, libip6tc2, libubox20191228, libubus20210603, libuci20130104, libxtables12	luci-app-firewall
+fstools	2020-05-12-84269037-1	Matériel et démarrage à préserver	Oui		libc, ubi-utils, ubox	base-files, blockd
+fwtool	2	Dépendance du périmètre conservé	Oui		libc	base-files
+gdbserver	8.3.1-1	Non classé · conserver en attente	Non		libc, zlib	
+geoview	0.1.2-1	Non classé · conserver en attente	Non		libc	luci-app-passwall2
+getrandom	2019-06-16-4df34a4d-3	Non classé · conserver en attente	Non		libc	urandom-seed
+ght-slic	1.0-1	Rôle à confirmer avant tout retrait	Non	S94ght-slic	libc, libstdcpp6, libuci20130104, mipc	
+goahead	3.6.5-1	Rôle à confirmer avant tout retrait	Non	S60fibowebs	libc, libfibosocket, libpthread	
+gre	1-11	Non classé · conserver en attente	Non		kmod-gre, kmod-gre6, libc, resolveip	
+hd-idle	1.05-2	Non classé · conserver en attente	Non	S50hd-idle	libc	
+hdparm	9.58-1	Non classé · conserver en attente	Non		libc	
+hwnat	1	Non classé · conserver en attente	Non		libc	
+hysteria	2.6.2-1	Non classé · conserver en attente	Non		ca-bundle, libc	
+iconv	1.11.1-4	Dépendance du périmètre conservé	Oui		libc, libcharset1, libiconv-full2	luci-app-3ginfo-lite
+ip-bridge	5.0.0-2.1	Non classé · conserver en attente	Non		libc, libcap, libelf1, libnl-tiny	
+ip-full	5.0.0-2.1	Non classé · conserver en attente	Non		libc, libcap, libelf1, libnl-tiny	464xlat, luci-app-openclash, luci-app-passwall, luci-app-passwall2, luci-app-ssr-plus, luci-app-tailscale-community, wireguard-tools, zerotier
+ip6tables	1.8.3-1	Non classé · conserver en attente	Non		iptables, kmod-ip6tables, libc	ip6tables-mod-nat, miniupnpd, mtk_miniupnpd
+ip6tables-mod-nat	1.8.3-1	Non classé · conserver en attente	Non		ip6tables, kmod-ipt-nat6, libc	
+iperf	2.0.13-1	Non classé · conserver en attente	Non		libc, libpthread, uclibcxx	
+iperf3	3.7-1	Non classé · conserver en attente	Non		libc	
+ipset	7.3-1	Non classé · conserver en attente	Non		kmod-ipt-ipset, libc, libipset13, libmnl0	vpnbypass
+ipt2socks	1.1.3-3	Non classé · conserver en attente	Non		libc, libpthread	luci-app-ssr-plus
+iptables	1.8.3-1	Non classé · conserver en attente	Non		kmod-ipt-core, libc, libip4tc2, libip6tc2, libxtables12	ip6tables, iptables-mod-conntrack-extra, iptables-mod-extra, iptables-mod-filter, iptables-mod-ipopt, iptables-mod-iprange, iptables-mod-socket, iptables-mod-tproxy, miniupnpd, qos-scripts, vpnbypass
+iptables-mod-conntrack-extra	1.8.3-1	Non classé · conserver en attente	Non		iptables, kmod-ipt-conntrack-extra, kmod-ipt-raw, libc	qos-scripts
+iptables-mod-extra	1.8.3-1	Non classé · conserver en attente	Non		iptables, kmod-ipt-extra, libc	
+iptables-mod-filter	1.8.3-1	Non classé · conserver en attente	Non		iptables, kmod-ipt-filter, libc	
+iptables-mod-ipopt	1.8.3-1	Non classé · conserver en attente	Non		iptables, kmod-ipt-ipopt, libc	qos-scripts
+iptables-mod-iprange	1.8.3-1	Non classé · conserver en attente	Non		iptables, kmod-ipt-iprange, libc	
+iptables-mod-socket	1.8.3-1	Non classé · conserver en attente	Non		iptables, kmod-ipt-tproxy, libc	iptables-mod-tproxy
+iptables-mod-tproxy	1.8.3-1	Non classé · conserver en attente	Non		iptables, iptables-mod-socket, kmod-ipt-tproxy, libc	
+jq	1.6-1	Non classé · conserver en attente	Non		libc	luci-app-ssr-plus
+jshn	2020-05-25-66195aee-1	Dépendance du périmètre conservé	Oui		libblobmsg-json, libc, libjson-c2, libubox20191228	collectd, netifd
+jsonfilter	2018-02-04-c7e938d6-1	Dépendance du périmètre conservé	Oui		libc, libjson-c2, libubox20191228	base-files, busybox, luci-theme-argon
+kcptun-c	20190725-1	Non classé · conserver en attente	Non	S99kcptun-c	libc	
+kernel	4.19.190-1-fca4e54c2b899bc6efc4f3b19c148262	Matériel et démarrage à préserver	Oui		libc	kmod-asn1-decoder, kmod-btmtk_uart, kmod-conninfra, kmod-crypto-aead, kmod-crypto-authenc, kmod-crypto-crc32c, kmod-crypto-ecb, kmod-crypto-hash, kmod-crypto-manager, kmod-crypto-null, kmod-crypto-pcompress, kmod-crypto-sha1, kmod-crypto-user, kmod-cryptodev, kmod-dnsresolver, kmod-ebtables, kmod-ebtables-ipv4, kmod-ebtables-ipv6, kmod-ebtables-watchers, kmod-fibocom_pcb_version, kmod-fibocom_pin, kmod-fibocom_rf_set, kmod-fs-autofs4, kmod-fs-ext4, kmod-fs-msdos, kmod-fs-nfs, kmod-fs-nfs-common, kmod-fs-ntfs, kmod-fs-vfat, kmod-gps_drv, kmod-gre, kmod-gre6, kmod-hw_nat, kmod-ifb, kmod-inet-diag, kmod-input-core, kmod-ip6-tunnel, kmod-ip6tables, kmod-ipt-conntrack, kmod-ipt-conntrack-extra, kmod-ipt-core, kmod-ipt-extra, kmod-ipt-filter, kmod-ipt-ipopt, kmod-ipt-iprange, kmod-ipt-ipset, kmod-ipt-nat, kmod-ipt-nat6, kmod-ipt-raw, kmod-ipt-tproxy, kmod-iptunnel, kmod-iptunnel6, kmod-l2tp, kmod-l2tp-eth, kmod-l2tp-ip, kmod-lib-crc-ccitt, kmod-lib-crc16, kmod-lib-crc32c, kmod-lib-textsearch, kmod-libphy, kmod-macvlan, kmod-mapfilter, kmod-met, kmod-mppe, kmod-mt_wifi, kmod-nat46, kmod-netlink-diag, kmod-nf-conntrack, kmod-nf-conntrack-netlink, kmod-nf-conntrack6, kmod-nf-ipt, kmod-nf-ipt6, kmod-nf-ipvs, kmod-nf-ipvs-sip, kmod-nf-nat, kmod-nf-nat6, kmod-nf-nathelper, kmod-nf-nathelper-extra, kmod-nf-reject, kmod-nf-reject6, kmod-nfnetlink, kmod-nls-base, kmod-nls-cp437, kmod-nls-iso8859-1, kmod-nls-utf8, kmod-ppp, kmod-pppoe, kmod-pppol2tp, kmod-pppox, kmod-pptp, kmod-sched-connmark, kmod-sched-core, kmod-scsi-core, kmod-slhc, kmod-slic_driver, kmod-sound-core, kmod-swconfig, kmod-tun, kmod-udptunnel4, kmod-udptunnel6, kmod-usb-core, kmod-usb-ehci, kmod-usb-storage, kmod-usb-storage-extras, kmod-usb-storage-uas, kmod-usb2, kmod-usb3, kmod-warp, kmod-wifi_md_coex, kmod-wireguard
+kmod-asn1-decoder	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-nf-nathelper-extra
+kmod-btmtk_uart	4.19.190-1	Non classé · conserver en attente	Non		kernel	
+kmod-conninfra	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-gps_drv
+kmod-crypto-aead	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-null	kmod-crypto-manager
+kmod-crypto-authenc	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-manager, kmod-crypto-null	kmod-cryptodev
+kmod-crypto-crc32c	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-hash	kmod-fs-ext4, kmod-lib-crc32c
+kmod-crypto-ecb	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-manager	kmod-mppe
+kmod-crypto-hash	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-crypto-crc32c, kmod-crypto-manager, kmod-crypto-null, kmod-crypto-sha1, kmod-crypto-user, kmod-cryptodev, kmod-fs-ext4
+kmod-crypto-manager	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-aead, kmod-crypto-hash, kmod-crypto-pcompress	kmod-crypto-authenc, kmod-crypto-ecb, kmod-crypto-user
+kmod-crypto-null	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-hash	kmod-crypto-aead, kmod-crypto-authenc
+kmod-crypto-pcompress	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-crypto-manager
+kmod-crypto-sha1	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-hash	kmod-mppe
+kmod-crypto-user	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-hash, kmod-crypto-manager	libopenssl-afalg
+kmod-cryptodev	4.19.190+1.10-mt6890-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-authenc, kmod-crypto-hash	
+kmod-dnsresolver	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-fs-nfs
+kmod-ebtables	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ipt-core	ebtables, ebtables-utils, kmod-ebtables-ipv4, kmod-ebtables-ipv6, kmod-ebtables-watchers
+kmod-ebtables-ipv4	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ebtables	
+kmod-ebtables-ipv6	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ebtables	
+kmod-ebtables-watchers	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ebtables	
+kmod-fibocom_pcb_version	4.19.190-3	Matériel et démarrage à préserver	Oui		kernel	
+kmod-fibocom_pin	4.19.190-3	Matériel et démarrage à préserver	Oui		kernel	
+kmod-fibocom_rf_set	4.19.190-3	Matériel et démarrage à préserver	Oui		kernel	
+kmod-fs-autofs4	4.19.190-1	Non classé · conserver en attente	Non		kernel	blockd
+kmod-fs-ext4	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-crc32c, kmod-crypto-hash, kmod-lib-crc16	
+kmod-fs-msdos	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-fs-vfat, kmod-nls-base	
+kmod-fs-nfs	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-dnsresolver, kmod-fs-nfs-common	
+kmod-fs-nfs-common	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-fs-nfs
+kmod-fs-ntfs	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-nls-base	
+kmod-fs-vfat	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-nls-base, kmod-nls-cp437, kmod-nls-iso8859-1, kmod-nls-utf8	kmod-fs-msdos
+kmod-gps_drv	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-conninfra	
+kmod-gre	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-iptunnel	gre, kmod-gre6, kmod-pptp
+kmod-gre6	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-gre, kmod-ip6-tunnel, kmod-iptunnel	gre
+kmod-hw_nat	4.19.190-1	Non classé · conserver en attente	Non		kernel	
+kmod-ifb	4.19.190-1	Non classé · conserver en attente	Non		kernel	qos-scripts
+kmod-inet-diag	4.19.190-1	Non classé · conserver en attente	Non		kernel	sing-box
+kmod-input-core	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel	kmod-sound-core
+kmod-ip6-tunnel	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-iptunnel6	ds-lite, kmod-gre6
+kmod-ip6tables	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ipt-core, kmod-nf-ipt6, kmod-nf-reject6	ip6tables, kmod-ipt-nat6, kmod-ipt-tproxy
+kmod-ipt-conntrack	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel, kmod-ipt-core, kmod-nf-conntrack	firewall, kmod-ipt-conntrack-extra, kmod-ipt-filter, kmod-ipt-nat6, kmod-ipt-tproxy, kmod-nf-conntrack-netlink, kmod-nf-ipvs
+kmod-ipt-conntrack-extra	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ipt-conntrack, kmod-ipt-core	iptables-mod-conntrack-extra, kmod-sched-connmark
+kmod-ipt-core	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel, kmod-nf-ipt, kmod-nf-reject	firewall, iptables, kmod-ebtables, kmod-ip6tables, kmod-ipt-conntrack, kmod-ipt-conntrack-extra, kmod-ipt-extra, kmod-ipt-filter, kmod-ipt-ipopt, kmod-ipt-iprange, kmod-ipt-ipset, kmod-ipt-nat, kmod-ipt-nat6, kmod-ipt-raw, kmod-ipt-tproxy, kmod-nf-ipvs, kmod-sched-connmark
+kmod-ipt-extra	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ipt-core	iptables-mod-extra
+kmod-ipt-filter	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ipt-conntrack, kmod-ipt-core, kmod-lib-textsearch	iptables-mod-filter
+kmod-ipt-ipopt	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ipt-core	iptables-mod-ipopt
+kmod-ipt-iprange	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ipt-core	iptables-mod-iprange
+kmod-ipt-ipset	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel, kmod-ipt-core, kmod-nfnetlink	dnsmasq-full, ipset, libipset13
+kmod-ipt-nat	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel, kmod-ipt-core, kmod-nf-nat	firewall, kmod-ipt-nat6
+kmod-ipt-nat6	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ip6tables, kmod-ipt-conntrack, kmod-ipt-core, kmod-ipt-nat, kmod-nf-nat6	ip6tables-mod-nat
+kmod-ipt-raw	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ipt-core	iptables-mod-conntrack-extra, kmod-nf-nathelper-extra
+kmod-ipt-tproxy	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ip6tables, kmod-ipt-conntrack, kmod-ipt-core, kmod-nf-conntrack6	iptables-mod-socket, iptables-mod-tproxy
+kmod-iptunnel	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-gre, kmod-gre6
+kmod-iptunnel6	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-ip6-tunnel
+kmod-l2tp	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-udptunnel4, kmod-udptunnel6	kmod-l2tp-eth, kmod-l2tp-ip, kmod-pppol2tp
+kmod-l2tp-eth	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-l2tp	
+kmod-l2tp-ip	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-l2tp	
+kmod-lib-crc-ccitt	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-ppp, kmod-slhc
+kmod-lib-crc16	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-fs-ext4
+kmod-lib-crc32c	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-crc32c	kmod-nf-ipvs
+kmod-lib-textsearch	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-ipt-filter, kmod-nf-nathelper-extra
+kmod-libphy	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-swconfig
+kmod-macvlan	4.19.190-1	Non classé · conserver en attente	Non		kernel	
+kmod-mapfilter	4.19.190-1	Non classé · conserver en attente	Non		kernel	
+kmod-met	4.19.190-1	Non classé · conserver en attente	Non		kernel	
+kmod-mppe	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-crypto-ecb, kmod-crypto-sha1, kmod-ppp	ppp-mod-pptp
+kmod-mt_wifi	4.19.190+1.0-1	Wi-Fi à préserver	Oui	S15firmware.sh	kernel, kmod-warp, kmod-wifi_md_coex	
+kmod-nat46	4.19.190+2017-05-12-683fbd2b-1	Non classé · conserver en attente	Non		kernel	464xlat
+kmod-netlink-diag	4.19.190-1	Non classé · conserver en attente	Non		kernel	sing-box
+kmod-nf-conntrack	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel	kmod-ipt-conntrack, kmod-nf-conntrack6, kmod-nf-ipvs, kmod-nf-nat
+kmod-nf-conntrack-netlink	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel, kmod-ipt-conntrack, kmod-nfnetlink	libnetfilter-conntrack3
+kmod-nf-conntrack6	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel, kmod-nf-conntrack	firewall, kmod-ipt-tproxy, kmod-nf-nat6
+kmod-nf-ipt	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel	kmod-ipt-core, kmod-nf-ipt6
+kmod-nf-ipt6	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-nf-ipt	kmod-ip6tables
+kmod-nf-ipvs	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ipt-conntrack, kmod-ipt-core, kmod-lib-crc32c, kmod-nf-conntrack	kmod-nf-ipvs-sip
+kmod-nf-ipvs-sip	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-nf-ipvs, kmod-nf-nathelper-extra	
+kmod-nf-nat	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel, kmod-nf-conntrack	kmod-ipt-nat, kmod-nf-nat6, kmod-nf-nathelper, kmod-nf-nathelper-extra
+kmod-nf-nat6	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-nf-conntrack6, kmod-nf-nat	kmod-ipt-nat6
+kmod-nf-nathelper	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-nf-nat	
+kmod-nf-nathelper-extra	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-asn1-decoder, kmod-ipt-raw, kmod-lib-textsearch, kmod-nf-nat	kmod-nf-ipvs-sip
+kmod-nf-reject	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel	kmod-ipt-core
+kmod-nf-reject6	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-ip6tables
+kmod-nfnetlink	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel	kmod-ipt-ipset, kmod-nf-conntrack-netlink
+kmod-nls-base	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-fs-msdos, kmod-fs-ntfs, kmod-fs-vfat, kmod-nls-cp437, kmod-nls-iso8859-1, kmod-nls-utf8, kmod-usb-core
+kmod-nls-cp437	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-nls-base	kmod-fs-vfat
+kmod-nls-iso8859-1	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-nls-base	kmod-fs-vfat
+kmod-nls-utf8	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-nls-base	kmod-fs-vfat
+kmod-ppp	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-lib-crc-ccitt, kmod-slhc	kmod-mppe, kmod-pppoe, kmod-pppol2tp, kmod-pppox, kmod-pptp, ppp
+kmod-pppoe	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ppp, kmod-pppox	ppp-mod-pppoe
+kmod-pppol2tp	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-l2tp, kmod-ppp, kmod-pppox	ppp-mod-pppol2tp
+kmod-pppox	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ppp	kmod-pppoe, kmod-pppol2tp, kmod-pptp
+kmod-pptp	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-gre, kmod-ppp, kmod-pppox	ppp-mod-pptp
+kmod-sched-connmark	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-ipt-conntrack-extra, kmod-ipt-core, kmod-sched-core	qos-scripts
+kmod-sched-core	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-sched-connmark, qos-scripts, tc
+kmod-scsi-core	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-usb-storage
+kmod-slhc	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-lib-crc-ccitt	kmod-ppp
+kmod-slic_driver	4.19.190-3	Non classé · conserver en attente	Non		kernel	
+kmod-sound-core	4.19.190-1	Dépendance du périmètre conservé	Oui		kernel, kmod-input-core	alsa-lib
+kmod-swconfig	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-libphy	
+kmod-tun	4.19.190-1	Non classé · conserver en attente	Non		kernel	luci-app-openclash, openvpn-openssl, sing-box, tailscale, zerotier
+kmod-udptunnel4	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-l2tp, kmod-wireguard
+kmod-udptunnel6	4.19.190-1	Non classé · conserver en attente	Non		kernel	kmod-l2tp, kmod-wireguard
+kmod-usb-core	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-nls-base	kmod-usb-ehci, kmod-usb-storage, kmod-usb2, kmod-usb3
+kmod-usb-ehci	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-usb-core	kmod-usb2
+kmod-usb-storage	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-scsi-core, kmod-usb-core	kmod-usb-storage-extras, kmod-usb-storage-uas
+kmod-usb-storage-extras	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-usb-storage	
+kmod-usb-storage-uas	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-usb-storage	
+kmod-usb2	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-usb-core, kmod-usb-ehci	
+kmod-usb3	4.19.190-1	Non classé · conserver en attente	Non		kernel, kmod-usb-core	
+kmod-warp	4.19.190+1.0-1	Wi-Fi à préserver	Oui		kernel	kmod-mt_wifi
+kmod-wifi_md_coex	4.19.190+1.0-1	Wi-Fi à préserver	Oui		kernel	kmod-mt_wifi
+kmod-wireguard	4.19.190+1.0.20200611-2	Non classé · conserver en attente	Non		kernel, kmod-udptunnel4, kmod-udptunnel6	luci-app-wireguard, luci-proto-wireguard
+kvcedit	1	Dépendance du périmètre conservé	Oui		libc, libkvcutil	datconf
+lbs_em	1	Non classé · conserver en attente	Non		libc, uclibcxx	
+led-controller	1.0-1	Non classé · conserver en attente	Non	S21led_ctrld.init	libc, libuci20130104, mipc, ql-netd, ql-ril-service, uci	
+libatomic1	7.5.0-2	Non classé · conserver en attente	Non		libgcc1	naiveproxy
+libaudioparamparser	1	Non classé · conserver en attente	Non		libc, libstdcpp6, libuci20130104, libxml2, uci	audio-ctrl-service, libspeech_drv
+libblkid1	2.34-1	Non classé · conserver en attente	Non		libc, libuuid1	blkid, cfdisk, dconfig, libext2fs2, libfdisk1, libmount1, lsblk
+libblobmsg-json	2020-05-25-66195aee-1	Dépendance du périmètre conservé	Oui		libc, libjson-c2, libubox20191228	block-mount, blockd, jshn, log_controld, logd, modem_tools, procd, rpcd, ubus, ubusd, uhttpd
+libbz2-1.0	1.0.8-1	Non classé · conserver en attente	Non		libc	libdw1
+libc	1.1.24-2	Dépendance du périmètre conservé	Oui		libgcc1	1905daemon, 464xlat, 8021xd, adbd_usb, aee, alsa-lib, alsa-utils, alsa-utils-seq, alsa-utils-tests, aqrd, atci_service, atcid, ated_ext, atf, audio-ctrl-service, base-files, bash, blkid, block-mount, blockd, bluedroid, boost, boost-date_time, boost-program_options, boost-system, busybox, cJSON, ca-bundle, ca-certificates, ccci_fsd, ccci_mdinit, cfdisk, cgi-io, chat, chinadns-ng, collectd, collectd-mod-cpu, collectd-mod-interface, collectd-mod-iwinfo, collectd-mod-load, collectd-mod-memory, collectd-mod-network, collectd-mod-rrdtool, comgt, conntrack, coreutils, coreutils-base64, coreutils-nohup, coreutils-timeout, curl, datconf, datconf-lua, dconfig, dns2socks, dns2tcp, dnsmasq-full, dpm, dropbear, ds-lite, dtc, e2fsprogs, ebtables, ebtables-utils, ethtool, fibo-ipc-demo, fibocom-nw-status-app, fibocom_button_service, firewall, fstools, fwtool, gdbserver, geoview, getrandom, ght-slic, goahead, gre, hd-idle, hdparm, hwnat, hysteria, iconv, ip-bridge, ip-full, ip6tables, ip6tables-mod-nat, iperf, iperf3, ipset, ipt2socks, iptables, iptables-mod-conntrack-extra, iptables-mod-extra, iptables-mod-filter, iptables-mod-ipopt, iptables-mod-iprange, iptables-mod-socket, iptables-mod-tproxy, jq, jshn, jsonfilter, kcptun-c, kernel, kvcedit, lbs_em, led-controller, libaudioparamparser, libblkid1, libblobmsg-json, libbz2-1.0, libcap, libcares, libccci, libcharset1, libcomerr0, libcurl4, libdb47, libdipc, libdtmf_detect, libdw1, libelf1, libev, libext2fs2, libfdisk1, libfibosocket, libfiboutils, libgd, libgmp10, libiconv-full2, libip4tc2, libip6tc2, libipset13, libiwinfo-lua, libiwinfo20181126, libjpeg, libjson-c2, libjson-script, libkvcutil, libltdl7, liblua5.1.5, liblucihttp-lua, liblucihttp0, liblzma, liblzo2, libmapd, libmbedtls12, libmicrohttpd-no-ssl, libminiupnpc, libmnl0, libmnl_gnss, libmodemafectrl, libmount1, libmtk_audio_mixer_ctrl, libnandapi, libnatpmp, libncurses6, libnetfilter-conntrack3, libnetfilter-cthelper0, libnetfilter-cttimeout1, libnetfilter-queue1, libnettle7, libnfnetlink0, libnl-tiny, libopenssl-afalg, libopenssl-conf, libopenssl1.1, libpam, libpcap1, libpcre, libpcre2, libpng, libql_at, libql_mipc, libql_qlog, librawflash, libreadline8, librrd1, libruby2.6, libsamplerate, libsmartcols1, libsndfile, libsodium, libspeech_drv, libsqlite3-0, libss2, libtrm, libubox-lua, libubox20191228, libubus-lua, libubus20210603, libuci-lua, libuci20130104, libuclient20160123, libudns, libunwind8, libustream-openssl20150806, libuuid1, libxml2, libxtables12, libyaml, lk, log_controld, logd, lppe_service, lsblk, lua, lua-neturl, luasocket, luci, luci-app-3ginfo-lite, luci-app-authcode, luci-app-ddns, luci-app-firewall, luci-app-nextdns, luci-app-ntpc, luci-app-openclash, luci-app-opkg, luci-app-passwall, luci-app-passwall2, luci-app-smartdns, luci-app-ssr-plus, luci-app-statistics, luci-app-tailscale-community, luci-app-uhttpd, luci-app-upnp, luci-app-wifi, luci-app-wireguard, luci-base, luci-compat, luci-i18n-3ginfo-lite-bg, luci-i18n-3ginfo-lite-ca, luci-i18n-3ginfo-lite-cs, luci-i18n-3ginfo-lite-de, luci-i18n-3ginfo-lite-el, luci-i18n-3ginfo-lite-en, luci-i18n-3ginfo-lite-es, luci-i18n-3ginfo-lite-fr, luci-i18n-3ginfo-lite-he, luci-i18n-3ginfo-lite-hi, luci-i18n-3ginfo-lite-hu, luci-i18n-3ginfo-lite-it, luci-i18n-3ginfo-lite-ja, luci-i18n-3ginfo-lite-ko, luci-i18n-3ginfo-lite-mr, luci-i18n-3ginfo-lite-ms, luci-i18n-3ginfo-lite-no, luci-i18n-3ginfo-lite-pl, luci-i18n-3ginfo-lite-pt, luci-i18n-3ginfo-lite-pt-br, luci-i18n-3ginfo-lite-ro, luci-i18n-3ginfo-lite-ru, luci-i18n-3ginfo-lite-sk, luci-i18n-3ginfo-lite-sv, luci-i18n-3ginfo-lite-tr, luci-i18n-3ginfo-lite-uk, luci-i18n-3ginfo-lite-vi, luci-i18n-3ginfo-lite-zh-cn, luci-i18n-base-bg, luci-i18n-base-ca, luci-i18n-base-cs, luci-i18n-base-de, luci-i18n-base-el, luci-i18n-base-en, luci-i18n-base-es, luci-i18n-base-fr, luci-i18n-base-he, luci-i18n-base-hi, luci-i18n-base-hu, luci-i18n-base-it, luci-i18n-base-ja, luci-i18n-base-ko, luci-i18n-base-mr, luci-i18n-base-ms, luci-i18n-base-no, luci-i18n-base-pl, luci-i18n-base-pt, luci-i18n-base-pt-br, luci-i18n-base-ro, luci-i18n-base-ru, luci-i18n-base-sk, luci-i18n-base-sv, luci-i18n-base-tr, luci-i18n-base-uk, luci-i18n-base-vi, luci-i18n-base-zh-cn, luci-i18n-base-zh-tw, luci-i18n-ddns-bg, luci-i18n-ddns-ca, luci-i18n-ddns-cs, luci-i18n-ddns-de, luci-i18n-ddns-el, luci-i18n-ddns-en, luci-i18n-ddns-es, luci-i18n-ddns-fr, luci-i18n-ddns-he, luci-i18n-ddns-hi, luci-i18n-ddns-hu, luci-i18n-ddns-it, luci-i18n-ddns-ja, luci-i18n-ddns-ko, luci-i18n-ddns-mr, luci-i18n-ddns-ms, luci-i18n-ddns-no, luci-i18n-ddns-pl, luci-i18n-ddns-pt, luci-i18n-ddns-pt-br, luci-i18n-ddns-ro, luci-i18n-ddns-ru, luci-i18n-ddns-sk, luci-i18n-ddns-sv, luci-i18n-ddns-tr, luci-i18n-ddns-uk, luci-i18n-ddns-vi, luci-i18n-ddns-zh-cn, luci-i18n-ddns-zh-tw, luci-i18n-firewall-bg, luci-i18n-firewall-ca, luci-i18n-firewall-cs, luci-i18n-firewall-de, luci-i18n-firewall-el, luci-i18n-firewall-en, luci-i18n-firewall-es, luci-i18n-firewall-fr, luci-i18n-firewall-he, luci-i18n-firewall-hi, luci-i18n-firewall-hu, luci-i18n-firewall-it, luci-i18n-firewall-ja, luci-i18n-firewall-ko, luci-i18n-firewall-mr, luci-i18n-firewall-ms, luci-i18n-firewall-no, luci-i18n-firewall-pl, luci-i18n-firewall-pt, luci-i18n-firewall-pt-br, luci-i18n-firewall-ro, luci-i18n-firewall-ru, luci-i18n-firewall-sk, luci-i18n-firewall-sv, luci-i18n-firewall-tr, luci-i18n-firewall-uk, luci-i18n-firewall-vi, luci-i18n-firewall-zh-cn, luci-i18n-firewall-zh-tw, luci-i18n-nextdns-bg, luci-i18n-nextdns-ca, luci-i18n-nextdns-cs, luci-i18n-nextdns-de, luci-i18n-nextdns-el, luci-i18n-nextdns-en, luci-i18n-nextdns-es, luci-i18n-nextdns-fr, luci-i18n-nextdns-he, luci-i18n-nextdns-hi, luci-i18n-nextdns-hu, luci-i18n-nextdns-it, luci-i18n-nextdns-ja, luci-i18n-nextdns-ko, luci-i18n-nextdns-mr, luci-i18n-nextdns-ms, luci-i18n-nextdns-no, luci-i18n-nextdns-pl, luci-i18n-nextdns-pt, luci-i18n-nextdns-pt-br, luci-i18n-nextdns-ro, luci-i18n-nextdns-ru, luci-i18n-nextdns-sk, luci-i18n-nextdns-sv, luci-i18n-nextdns-tr, luci-i18n-nextdns-uk, luci-i18n-nextdns-vi, luci-i18n-nextdns-zh-cn, luci-i18n-nextdns-zh-tw, luci-i18n-ntpc-bg, luci-i18n-ntpc-ca, luci-i18n-ntpc-cs, luci-i18n-ntpc-de, luci-i18n-ntpc-el, luci-i18n-ntpc-en, luci-i18n-ntpc-es, luci-i18n-ntpc-fr, luci-i18n-ntpc-he, luci-i18n-ntpc-hi, luci-i18n-ntpc-hu, luci-i18n-ntpc-it, luci-i18n-ntpc-ja, luci-i18n-ntpc-ko, luci-i18n-ntpc-mr, luci-i18n-ntpc-ms, luci-i18n-ntpc-no, luci-i18n-ntpc-pl, luci-i18n-ntpc-pt, luci-i18n-ntpc-pt-br, luci-i18n-ntpc-ro, luci-i18n-ntpc-ru, luci-i18n-ntpc-sk, luci-i18n-ntpc-sv, luci-i18n-ntpc-tr, luci-i18n-ntpc-uk, luci-i18n-ntpc-vi, luci-i18n-ntpc-zh-cn, luci-i18n-ntpc-zh-tw, luci-i18n-opkg-bg, luci-i18n-opkg-ca, luci-i18n-opkg-cs, luci-i18n-opkg-de, luci-i18n-opkg-el, luci-i18n-opkg-en, luci-i18n-opkg-es, luci-i18n-opkg-fr, luci-i18n-opkg-he, luci-i18n-opkg-hi, luci-i18n-opkg-hu, luci-i18n-opkg-it, luci-i18n-opkg-ja, luci-i18n-opkg-ko, luci-i18n-opkg-mr, luci-i18n-opkg-ms, luci-i18n-opkg-no, luci-i18n-opkg-pl, luci-i18n-opkg-pt, luci-i18n-opkg-pt-br, luci-i18n-opkg-ro, luci-i18n-opkg-ru, luci-i18n-opkg-sk, luci-i18n-opkg-sv, luci-i18n-opkg-tr, luci-i18n-opkg-uk, luci-i18n-opkg-vi, luci-i18n-opkg-zh-cn, luci-i18n-opkg-zh-tw, luci-i18n-passwall-zh-cn, luci-i18n-passwall2-ru, luci-i18n-passwall2-zh-cn, luci-i18n-passwall2-zh-tw, luci-i18n-smartdns-de, luci-i18n-smartdns-es, luci-i18n-smartdns-zh-cn, luci-i18n-smartdns-zh-tw, luci-i18n-ssr-plus-zh-cn, luci-i18n-statistics-bg, luci-i18n-statistics-ca, luci-i18n-statistics-cs, luci-i18n-statistics-de, luci-i18n-statistics-el, luci-i18n-statistics-en, luci-i18n-statistics-es, luci-i18n-statistics-fr, luci-i18n-statistics-he, luci-i18n-statistics-hi, luci-i18n-statistics-hu, luci-i18n-statistics-it, luci-i18n-statistics-ja, luci-i18n-statistics-ko, luci-i18n-statistics-mr, luci-i18n-statistics-ms, luci-i18n-statistics-no, luci-i18n-statistics-pl, luci-i18n-statistics-pt, luci-i18n-statistics-pt-br, luci-i18n-statistics-ro, luci-i18n-statistics-ru, luci-i18n-statistics-sk, luci-i18n-statistics-sv, luci-i18n-statistics-tr, luci-i18n-statistics-uk, luci-i18n-statistics-vi, luci-i18n-statistics-zh-cn, luci-i18n-statistics-zh-tw, luci-i18n-tailscale-community-es, luci-i18n-tailscale-community-zh-cn, luci-i18n-tailscale-community-zh-tw, luci-i18n-uhttpd-bg, luci-i18n-uhttpd-ca, luci-i18n-uhttpd-cs, luci-i18n-uhttpd-de, luci-i18n-uhttpd-el, luci-i18n-uhttpd-en, luci-i18n-uhttpd-es, luci-i18n-uhttpd-fr, luci-i18n-uhttpd-he, luci-i18n-uhttpd-hi, luci-i18n-uhttpd-hu, luci-i18n-uhttpd-it, luci-i18n-uhttpd-ja, luci-i18n-uhttpd-ko, luci-i18n-uhttpd-mr, luci-i18n-uhttpd-ms, luci-i18n-uhttpd-no, luci-i18n-uhttpd-pl, luci-i18n-uhttpd-pt, luci-i18n-uhttpd-pt-br, luci-i18n-uhttpd-ro, luci-i18n-uhttpd-ru, luci-i18n-uhttpd-sk, luci-i18n-uhttpd-sv, luci-i18n-uhttpd-tr, luci-i18n-uhttpd-uk, luci-i18n-uhttpd-vi, luci-i18n-uhttpd-zh-cn, luci-i18n-uhttpd-zh-tw, luci-i18n-upnp-bg, luci-i18n-upnp-ca, luci-i18n-upnp-cs, luci-i18n-upnp-de, luci-i18n-upnp-el, luci-i18n-upnp-en, luci-i18n-upnp-es, luci-i18n-upnp-fr, luci-i18n-upnp-he, luci-i18n-upnp-hi, luci-i18n-upnp-hu, luci-i18n-upnp-it, luci-i18n-upnp-ja, luci-i18n-upnp-ko, luci-i18n-upnp-mr, luci-i18n-upnp-ms, luci-i18n-upnp-no, luci-i18n-upnp-pl, luci-i18n-upnp-pt, luci-i18n-upnp-pt-br, luci-i18n-upnp-ro, luci-i18n-upnp-ru, luci-i18n-upnp-sk, luci-i18n-upnp-sv, luci-i18n-upnp-tr, luci-i18n-upnp-uk, luci-i18n-upnp-vi, luci-i18n-upnp-zh-cn, luci-i18n-upnp-zh-tw, luci-i18n-wifi-bg, luci-i18n-wifi-ca, luci-i18n-wifi-cs, luci-i18n-wifi-de, luci-i18n-wifi-el, luci-i18n-wifi-en, luci-i18n-wifi-es, luci-i18n-wifi-fr, luci-i18n-wifi-he, luci-i18n-wifi-hi, luci-i18n-wifi-hu, luci-i18n-wifi-it, luci-i18n-wifi-ja, luci-i18n-wifi-ko, luci-i18n-wifi-mr, luci-i18n-wifi-ms, luci-i18n-wifi-no, luci-i18n-wifi-pl, luci-i18n-wifi-pt, luci-i18n-wifi-pt-br, luci-i18n-wifi-ro, luci-i18n-wifi-ru, luci-i18n-wifi-sk, luci-i18n-wifi-sv, luci-i18n-wifi-tr, luci-i18n-wifi-uk, luci-i18n-wifi-vi, luci-i18n-wifi-zh-cn, luci-i18n-wifi-zh-tw, luci-i18n-wireguard-bg, luci-i18n-wireguard-ca, luci-i18n-wireguard-cs, luci-i18n-wireguard-de, luci-i18n-wireguard-el, luci-i18n-wireguard-en, luci-i18n-wireguard-es, luci-i18n-wireguard-fr, luci-i18n-wireguard-he, luci-i18n-wireguard-hi, luci-i18n-wireguard-hu, luci-i18n-wireguard-it, luci-i18n-wireguard-ja, luci-i18n-wireguard-ko, luci-i18n-wireguard-mr, luci-i18n-wireguard-ms, luci-i18n-wireguard-no, luci-i18n-wireguard-pl, luci-i18n-wireguard-pt, luci-i18n-wireguard-pt-br, luci-i18n-wireguard-ro, luci-i18n-wireguard-ru, luci-i18n-wireguard-sk, luci-i18n-wireguard-sv, luci-i18n-wireguard-tr, luci-i18n-wireguard-uk, luci-i18n-wireguard-vi, luci-i18n-wireguard-zh-cn, luci-i18n-wireguard-zh-tw, luci-lib-ip, luci-lib-ipkg, luci-lib-iptparser, luci-lib-json, luci-lib-jsonc, luci-lib-nixio, luci-mod-admin-full, luci-mod-network, luci-mod-rpc, luci-mod-status, luci-mod-system, luci-proto-ipv6, luci-proto-mipc, luci-proto-ppp, luci-proto-wireguard, luci-ssl-openssl, luci-theme-argon, luci-theme-bootstrap, lyaml, mapd, mcf_cmd, mcupm, mddb_installer, mdlogger, medmcu, meta_tst, microsocks, mii_mgr, miniupnpd, mipc, mipc-wan, mnld, modem_tools, mosdns, mrdump_tool, mtd, mtk_agpsd, mtk_miniupnpd, mtk_netagent, mtk_nvram, mtk_phonecall_ioplugin, naiveproxy, netifd, nextdns, nping, ntpclient, odhcp6c, odhcpd-ipv6only, omcproxy, openssh-keygen, openssh-server, openssh-sftp-server, openssl-util, openvpn-easy-rsa, openvpn-openssl, openwrt-keyring, opkg, ppp, ppp-mod-pppoe, ppp-mod-pppol2tp, ppp-mod-pptp, preloader, procd, ptgen, ql-netd, ql-ril-service, qos-scripts, regs, resolveip, rpcd, rpcd-mod-file, rpcd-mod-iwinfo, rpcd-mod-luci, rpcd-mod-rrdns, rrdtool1, ruby, ruby-bigdecimal, ruby-date, ruby-dbm, ruby-digest, ruby-enc, ruby-pstore, ruby-psych, ruby-stringio, ruby-strscan, ruby-yaml, scd, sensor, shadowsocks-rust-sslocal, shadowsocksr-libev-ssr-check, shadowsocksr-libev-ssr-local, shadowsocksr-libev-ssr-redir, sigma_daemon, sigma_dut, simple-obfs-client, sing-box, slic_loopback, smartdns, smartmontools, sms-tool, spi-test, spmfw, sspm, strace, swconfig, switch, tailscale, tc, tcpdump, tcping, terminfo, thermal_core, thermal_monitor, trace-cmd, trace-cmd-extra, ubi-utils, ubox, ubus, ubusd, uci, uclibcxx, uclient-fetch, uhttpd, unzip, urandom-seed, urngd, usb_init, usign, v2ray-geoip, v2ray-geosite, v2ray-plugin, valgrind, vendor_info, vnstat, vnstati, vpnbypass, wapp, wireguard-tools, wireless-tools, wps_button_service, xl2tpd, xray-core, xxd, xz, xz-utils, zerotier, zlib, zoneinfo-africa, zoneinfo-asia, zoneinfo-atlantic, zoneinfo-australia-nz, zoneinfo-core, zoneinfo-europe, zoneinfo-india, zoneinfo-northamerica, zoneinfo-pacific, zoneinfo-poles, zoneinfo-simple, zoneinfo-southamerica
+libcap	2.27-1	Non classé · conserver en attente	Non		libc	ip-bridge, ip-full, miniupnpd, tc
+libcares	1.15.0-4	Non classé · conserver en attente	Non		libc	mtk_agpsd
+libccci	0.1-1	Matériel et démarrage à préserver	Oui		libc	aee, ccci_mdinit, mdlogger, meta_tst
+libcharset1	1.11.1-4	Dépendance du périmètre conservé	Oui		libc	iconv
+libcomerr0	1.44.5-2	Non classé · conserver en attente	Non		libc, libuuid1	libext2fs2, libss2
+libcurl4	7.66.0-3	Non classé · conserver en attente	Non		ca-bundle, libc, libmbedtls12	curl, mnld
+libdb47	4.7.25.4.NC-5	Non classé · conserver en attente	Non		libc, libxml2	ruby-dbm
+libdipc	0.1-1	Non classé · conserver en attente	Non		libc	meta_tst
+libdtmf_detect	1	Dépendance du périmètre conservé	Oui		alsa-lib, libc	mipc-wan, ql-netd, ql-ril-service
+libdw1	0.177-1	Non classé · conserver en attente	Non		libbz2-1.0, libc, libelf1	
+libelf1	0.177-1	Non classé · conserver en attente	Non		libc, zlib	ip-bridge, ip-full, libdw1, tc
+libev	4.25-1	Non classé · conserver en attente	Non		libc	shadowsocksr-libev-ssr-check, shadowsocksr-libev-ssr-local, shadowsocksr-libev-ssr-redir, simple-obfs-client
+libext2fs2	1.44.5-2	Non classé · conserver en attente	Non		libblkid1, libc, libcomerr0, libss2, libuuid1	e2fsprogs
+libfdisk1	2.34-1	Non classé · conserver en attente	Non		libblkid1, libc, libuuid1	cfdisk
+libfibosocket	1.0-1	Non classé · conserver en attente	Non		libc, libfiboutils	fibo-ipc-demo, goahead
+libfiboutils	1.0-1	Non classé · conserver en attente	Non		libc	libfibosocket, librawflash
+libgcc1	7.5.0-2	Dépendance du périmètre conservé	Oui			libatomic1, libc, libpthread
+libgd	2.2.5-2	Non classé · conserver en attente	Non		libc, libjpeg, libpng	vnstati
+libgmp10	6.1.2-2	Dépendance du périmètre conservé	Oui		libc	libnettle7, libruby2.6
+libiconv-full2	1.11.1-4	Dépendance du périmètre conservé	Oui		libc	iconv
+libip4tc2	1.8.3-1	Dépendance du périmètre conservé	Oui		libc, libxtables12	collectd, firewall, iptables, miniupnpd, mtk_miniupnpd
+libip6tc2	1.8.3-1	Dépendance du périmètre conservé	Oui		libc, libxtables12	firewall, iptables, miniupnpd, mtk_miniupnpd
+libipset13	7.3-1	Non classé · conserver en attente	Non		kmod-ipt-ipset, libc, libmnl0	ipset
+libiwinfo-lua	2019-10-16-07315b6f-1	Dépendance du périmètre conservé	Oui		libc, libiwinfo20181126, liblua5.1.5	luci, luci-mod-network, luci-mod-status
+libiwinfo20181126	2019-10-16-07315b6f-1	Dépendance du périmètre conservé	Oui		libc, libubus20210603, libuci20130104	collectd-mod-iwinfo, libiwinfo-lua, luci-mod-status, rpcd-mod-iwinfo
+libjpeg	9c-2	Non classé · conserver en attente	Non		libc	libgd
+libjson-c2	0.12.1-3.1	Dépendance du périmètre conservé	Oui		libc	atcid, block-mount, blockd, jshn, jsonfilter, libblobmsg-json, luci-lib-jsonc, mipc-wan, mtk_agpsd, netifd, procd, ql-netd, ql-ril-service, rpcd, uhttpd
+libjson-script	2020-05-25-66195aee-1	Dépendance du périmètre conservé	Oui		libc, libubox20191228	procd, uhttpd
+libkvcutil	1	Dépendance du périmètre conservé	Oui		libc	kvcedit, wapp
+libltdl7	2.4.6-2	Non classé · conserver en attente	Non		libc	collectd
+liblua5.1.5	5.1.5-3	Dépendance du périmètre conservé	Oui		libc	datconf-lua, libiwinfo-lua, liblucihttp-lua, libubox-lua, libubus-lua, libuci-lua, lua, luci-lib-ip, luci-lib-jsonc, luci-lib-nixio
+liblucihttp-lua	2019-07-05-a34a17d5-1	Dépendance du périmètre conservé	Oui		libc, liblua5.1.5, liblucihttp0	luci-base
+liblucihttp0	2019-07-05-a34a17d5-1	Dépendance du périmètre conservé	Oui		libc	liblucihttp-lua
+liblzma	5.2.4-5	Non classé · conserver en attente	Non		libc, libpthread	xz
+liblzo2	2.10-2	Non classé · conserver en attente	Non		libc	openvpn-openssl
+libmapd	1.0	Dépendance du périmètre conservé	Oui		libc	luci-app-wifi, mapd
+libmbedtls12	2.16.9-1	Non classé · conserver en attente	Non		libc	libcurl4
+libmicrohttpd-no-ssl	0.9.75-1	Dépendance du périmètre conservé	Oui		libc	modem_tools
+libminiupnpc	2.1.20190408-2	Non classé · conserver en attente	Non		libc	zerotier
+libmnl0	1.0.4-2	Dépendance du périmètre conservé	Oui		libc	ipset, libipset13, libnetfilter-conntrack3, libnetfilter-cthelper0, libnetfilter-cttimeout1, libnetfilter-queue1, wireguard-tools
+libmnl_gnss	1.0.0-1	Non classé · conserver en attente	Non		libc	mnld
+libmodemafectrl	1	Non classé · conserver en attente	Non	S56libmodem_afe_service	alsa-lib, libc, libmtk_audio_mixer_ctrl	audio-ctrl-service
+libmount1	2.34-1	Non classé · conserver en attente	Non		libblkid1, libc	cfdisk, lsblk
+libmtk_audio_mixer_ctrl	1	Non classé · conserver en attente	Non		alsa-lib, libc	audio-ctrl-service, libmodemafectrl
+libnandapi	1.0	Non classé · conserver en attente	Non		libc, uclibcxx	mrdump_tool
+libnatpmp	20150609-1	Non classé · conserver en attente	Non		libc	zerotier
+libncurses6	6.1-5	Non classé · conserver en attente	Non		libc, terminfo	alsa-utils, bash, cfdisk, libreadline8
+libnetfilter-conntrack3	2018-05-01-3ccae9f5-2	Dépendance du périmètre conservé	Oui		kmod-nf-conntrack-netlink, libc, libmnl0, libnfnetlink0	conntrack, dnsmasq-full
+libnetfilter-cthelper0	1.0.0-2	Non classé · conserver en attente	Non		libc, libmnl0	conntrack
+libnetfilter-cttimeout1	1.0.0-2	Non classé · conserver en attente	Non		libc, libmnl0	conntrack
+libnetfilter-queue1	2017-06-27-601abd1c-2	Non classé · conserver en attente	Non		libc, libmnl0, libnfnetlink0	conntrack
+libnettle7	3.5.1-1	Dépendance du périmètre conservé	Oui		libc, libgmp10	dnsmasq-full
+libnfnetlink0	1.0.1-3	Dépendance du périmètre conservé	Oui		libc	libnetfilter-conntrack3, libnetfilter-queue1
+libnl-tiny	0.1-5	Dépendance du périmètre conservé	Oui		libc	1905daemon, ip-bridge, ip-full, luci-lib-ip, netifd, odhcpd-ipv6only, rpcd-mod-luci, swconfig, switch
+libopenssl-afalg	1.1.1i-1	Non classé · conserver en attente	Non		kmod-crypto-user, libc, libopenssl-conf, libopenssl1.1	
+libopenssl-conf	1.1.1i-1	Dépendance du périmètre conservé	Oui		libc, libopenssl1.1	libopenssl-afalg, openssl-util
+libopenssl1.1	1.1.1i-1	Dépendance du périmètre conservé	Oui		libc	libopenssl-afalg, libopenssl-conf, libustream-openssl20150806, mnld, mtk_agpsd, openssh-keygen, openssh-server, openssh-sftp-server, openssl-util, openvpn-openssl, shadowsocksr-libev-ssr-check, shadowsocksr-libev-ssr-local, shadowsocksr-libev-ssr-redir, smartdns, wapp
+libpam	1.3.1-1	Non classé · conserver en attente	Non		libc	
+libpcap1	1.9.1-2.1	Non classé · conserver en attente	Non		libc	nping, tcpdump
+libpcre	8.43-1	Non classé · conserver en attente	Non		libc	shadowsocksr-libev-ssr-check, shadowsocksr-libev-ssr-local, shadowsocksr-libev-ssr-redir
+libpcre2	10.32-1	Non classé · conserver en attente	Non		libc	
+libpng	1.6.37-3	Non classé · conserver en attente	Non		libc, zlib	libgd
+libpthread	1.1.24-2	Dépendance du périmètre conservé	Oui		libgcc1	aee, alsa-lib, alsa-utils, alsa-utils-seq, alsa-utils-tests, boost, boost-date_time, boost-program_options, boost-system, collectd, dns2socks, goahead, iperf, ipt2socks, liblzma, libql_at, librt, libruby2.6, libsqlite3-0, libtrm, libxml2, microsocks, mipc, mnld, mtk_miniupnpd, nping, opkg, shadowsocksr-libev-ssr-check, shadowsocksr-libev-ssr-local, shadowsocksr-libev-ssr-redir, sigma_daemon, sigma_dut, simple-obfs-client, smartdns, valgrind, zerotier
+libql_at	1.0-1	Chaîne mobile à préserver	Oui		libc, libpthread, libql_mipc, libql_qlog	modem_tools
+libql_mipc	1.0-1	Chaîne mobile à préserver	Oui		libc, libql_qlog, libubox20191228, libubus20210603, mipc	libql_at
+libql_qlog	1.0-1	Chaîne mobile à préserver	Oui		libc, libuci20130104	libql_at, libql_mipc, ql-netd
+librawflash	1.0-1	Non classé · conserver en attente	Non		libc, libfiboutils	atcid
+libreadline8	8.0-1	Non classé · conserver en attente	Non		libc, libncurses6	bash
+librrd1	1.0.50-2	Non classé · conserver en attente	Non		libc, zlib	collectd-mod-rrdtool, rrdtool1
+librt	1.1.24-2	Dépendance du périmètre conservé	Oui		libpthread	alsa-lib, boost, boost-date_time, boost-program_options, boost-system, coreutils-timeout, libruby2.6, libsmartcols1, libuuid1, mnld, mtk_miniupnpd, ntpclient, sigma_daemon, sigma_dut, valgrind
+libruby2.6	2.6.6-1	Non classé · conserver en attente	Non		libc, libgmp10, libpthread, librt, zlib	ruby
+libsamplerate	0.1.9-1	Non classé · conserver en attente	Non		libc, libsndfile	audio-ctrl-service
+libsmartcols1	2.34-1	Non classé · conserver en attente	Non		libc, librt	cfdisk, lsblk
+libsndfile	1.0.26-2	Non classé · conserver en attente	Non		libc	libsamplerate
+libsodium	1.0.18-1	Non classé · conserver en attente	Non		libc	shadowsocksr-libev-ssr-check, shadowsocksr-libev-ssr-local, shadowsocksr-libev-ssr-redir
+libspeech_drv	1	Non classé · conserver en attente	Non	S55speech_daemon	libaudioparamparser, libc	audio-ctrl-service
+libsqlite3-0	3310100-1	Non classé · conserver en attente	Non		libc, libpthread, zlib	vnstat, vnstati
+libss2	1.44.5-2	Non classé · conserver en attente	Non		libc, libcomerr0	libext2fs2
+libstdcpp6	7.5.0-2	Dépendance du périmètre conservé	Oui			aee, atci_service, atcid, audio-ctrl-service, bluedroid, boost, boost-date_time, boost-program_options, boost-system, dconfig, fibocom-nw-status-app, ght-slic, libaudioparamparser, mdlogger, meta_tst, modem_tools, mtk_agpsd, mtk_netagent, nping, sensor, zerotier
+libtrm	1.0	Non classé · conserver en attente	Non		libc, libpthread	
+libubox-lua	2020-05-25-66195aee-1	Dépendance du périmètre conservé	Oui		libc, liblua5.1.5, libubox20191228	luci-app-3ginfo-lite
+libubox20191228	2020-05-25-66195aee-1	Dépendance du périmètre conservé	Oui		libc	adbd_usb, aqrd, block-mount, ccci_fsd, ccci_mdinit, cgi-io, fibocom_button_service, firewall, jshn, jsonfilter, libblobmsg-json, libjson-script, libql_mipc, libubox-lua, libubus20210603, libuci20130104, libuclient20160123, libustream-openssl20150806, log_controld, logd, meta_tst, mipc-wan, modem_tools, mtd, mtk_netagent, mtk_nvram, netifd, odhcp6c, odhcpd-ipv6only, omcproxy, opkg, procd, ql-netd, ql-ril-service, rpcd, rpcd-mod-file, rpcd-mod-iwinfo, rpcd-mod-luci, rpcd-mod-rrdns, scd, thermal_monitor, ubox, ubusd, uhttpd, urngd, usign
+libubus-lua	2021-08-09-a72457b6-2	Dépendance du périmètre conservé	Oui		libc, liblua5.1.5, libubus20210603	luci-app-3ginfo-lite, luci-base
+libubus20210603	2021-08-09-a72457b6-2	Dépendance du périmètre conservé	Oui		libc, libubox20191228	aqrd, blockd, cgi-io, dnsmasq-full, fibocom_button_service, firewall, libiwinfo20181126, libql_mipc, libubus-lua, log_controld, logd, modem_tools, mtk_netagent, netifd, odhcpd-ipv6only, omcproxy, procd, ql-netd, ql-ril-service, rpcd, rpcd-mod-file, rpcd-mod-iwinfo, rpcd-mod-luci, rpcd-mod-rrdns, thermal_monitor, ubox, ubus
+libuci-lua	2019-09-01-415f9e48-4	Non classé · conserver en attente	Non		libc, liblua5.1.5, libuci20130104	luci-app-passwall, luci-app-passwall2, luci-app-ssr-plus
+libuci20130104	2019-09-01-415f9e48-4	Dépendance du périmètre conservé	Oui		libc, libubox20191228	adbd_usb, atcid, block-mount, ccci_mdinit, fibocom-nw-status-app, firewall, ght-slic, led-controller, libaudioparamparser, libiwinfo20181126, libql_qlog, libuci-lua, log_controld, logd, mdlogger, mipc-wan, netifd, odhcpd-ipv6only, ql-netd, ql-ril-service, rpcd, swconfig, ubox, uci
+libuclient20160123	2020-06-17-51e16ebf-1	Dépendance du périmètre conservé	Oui		libc, libubox20191228	uclient-fetch
+libudns	0.4-1	Non classé · conserver en attente	Non		libc	shadowsocksr-libev-ssr-check, shadowsocksr-libev-ssr-local, shadowsocksr-libev-ssr-redir
+libunwind8	1.3.1-1	Non classé · conserver en attente	Non		libc	aee
+libustream-openssl20150806	2020-03-13-40b563b1-1	Dépendance du périmètre conservé	Oui		libc, libopenssl1.1, libubox20191228	luci-ssl-openssl
+libuuid1	2.34-1	Non classé · conserver en attente	Non		libc, librt	blkid, e2fsprogs, libblkid1, libcomerr0, libext2fs2, libfdisk1, miniupnpd
+libxml2	2.9.9-3	Non classé · conserver en attente	Non		libc, libpthread, zlib	audio-ctrl-service, dconfig, libaudioparamparser, libdb47
+libxtables12	1.8.3-1	Dépendance du périmètre conservé	Oui		libc	firewall, iptables, libip4tc2, libip6tc2, tc
+libyaml	0.2.2-1	Non classé · conserver en attente	Non		libc	lyaml, ruby-psych
+lk	1	Non classé · conserver en attente	Non		libc	
+log_controld	1	Non classé · conserver en attente	Non	S99log_controld	libblobmsg-json, libc, libubox20191228, libubus20210603, libuci20130104, ubox, ubus, ubusd, uci, uclibcxx	
+logd	2019-06-16-4df34a4d-3	Réseau et gestion à préserver	Oui	S12log	libblobmsg-json, libc, libubox20191228, libubus20210603, libuci20130104	
+lppe_service	1	Non classé · conserver en attente	Non	S53lppe_service	libc, mipc, sensor, uclibcxx	
+lsblk	2.34-1	Non classé · conserver en attente	Non		libblkid1, libc, libmount1, libsmartcols1	
+lua	5.1.5-3	Dépendance du périmètre conservé	Oui		libc, liblua5.1.5	lua-neturl, luasocket, luci-app-3ginfo-lite, luci-app-passwall, luci-app-passwall2, luci-app-ssr-plus, luci-base, lyaml
+lua-neturl	1.1-1-3	Non classé · conserver en attente	Non		libc, lua	luci-app-ssr-plus
+luasocket	3.0-rc1-20130909-3	Dépendance du périmètre conservé	Oui		libc, lua	luci-app-3ginfo-lite
+luci	git-26.164.29295-c6d4adf-1	Interface locale à conserver pour étude	Oui		libc, libiwinfo-lua, luci-app-firewall, luci-app-opkg, luci-mod-admin-full, luci-proto-ipv6, luci-proto-ppp, luci-theme-bootstrap, rpcd-mod-rrdns, uhttpd	luci-ssl-openssl
+luci-app-3ginfo-lite	1.0.75-20260713.1	Fonctions à séparer	Oui	S953ginfo_ttl, S983ginfo_sms_forward, S993ginfo_autoset	comgt, iconv, libc, libubox-lua, libubus-lua, lua, luasocket	luci-i18n-3ginfo-lite-bg, luci-i18n-3ginfo-lite-ca, luci-i18n-3ginfo-lite-cs, luci-i18n-3ginfo-lite-de, luci-i18n-3ginfo-lite-el, luci-i18n-3ginfo-lite-en, luci-i18n-3ginfo-lite-es, luci-i18n-3ginfo-lite-fr, luci-i18n-3ginfo-lite-he, luci-i18n-3ginfo-lite-hi, luci-i18n-3ginfo-lite-hu, luci-i18n-3ginfo-lite-it, luci-i18n-3ginfo-lite-ja, luci-i18n-3ginfo-lite-ko, luci-i18n-3ginfo-lite-mr, luci-i18n-3ginfo-lite-ms, luci-i18n-3ginfo-lite-no, luci-i18n-3ginfo-lite-pl, luci-i18n-3ginfo-lite-pt, luci-i18n-3ginfo-lite-pt-br, luci-i18n-3ginfo-lite-ro, luci-i18n-3ginfo-lite-ru, luci-i18n-3ginfo-lite-sk, luci-i18n-3ginfo-lite-sv, luci-i18n-3ginfo-lite-tr, luci-i18n-3ginfo-lite-uk, luci-i18n-3ginfo-lite-vi, luci-i18n-3ginfo-lite-zh-cn
+luci-app-authcode	git-26.164.29295-c6d4adf-1	Rôle à confirmer avant tout retrait	Non		libc, luci-compat	
+luci-app-ddns	2.4.9-7	Option hors socle mobile	Non		ddns-scripts, libc, luci-compat, luci-lib-ipkg, luci-mod-admin-full	luci-i18n-ddns-bg, luci-i18n-ddns-ca, luci-i18n-ddns-cs, luci-i18n-ddns-de, luci-i18n-ddns-el, luci-i18n-ddns-en, luci-i18n-ddns-es, luci-i18n-ddns-fr, luci-i18n-ddns-he, luci-i18n-ddns-hi, luci-i18n-ddns-hu, luci-i18n-ddns-it, luci-i18n-ddns-ja, luci-i18n-ddns-ko, luci-i18n-ddns-mr, luci-i18n-ddns-ms, luci-i18n-ddns-no, luci-i18n-ddns-pl, luci-i18n-ddns-pt, luci-i18n-ddns-pt-br, luci-i18n-ddns-ro, luci-i18n-ddns-ru, luci-i18n-ddns-sk, luci-i18n-ddns-sv, luci-i18n-ddns-tr, luci-i18n-ddns-uk, luci-i18n-ddns-vi, luci-i18n-ddns-zh-cn, luci-i18n-ddns-zh-tw
+luci-app-firewall	git-26.164.29295-c6d4adf-1	Interface locale à conserver pour étude	Oui		firewall, libc	luci, luci-i18n-firewall-bg, luci-i18n-firewall-ca, luci-i18n-firewall-cs, luci-i18n-firewall-de, luci-i18n-firewall-el, luci-i18n-firewall-en, luci-i18n-firewall-es, luci-i18n-firewall-fr, luci-i18n-firewall-he, luci-i18n-firewall-hi, luci-i18n-firewall-hu, luci-i18n-firewall-it, luci-i18n-firewall-ja, luci-i18n-firewall-ko, luci-i18n-firewall-mr, luci-i18n-firewall-ms, luci-i18n-firewall-no, luci-i18n-firewall-pl, luci-i18n-firewall-pt, luci-i18n-firewall-pt-br, luci-i18n-firewall-ro, luci-i18n-firewall-ru, luci-i18n-firewall-sk, luci-i18n-firewall-sv, luci-i18n-firewall-tr, luci-i18n-firewall-uk, luci-i18n-firewall-vi, luci-i18n-firewall-zh-cn, luci-i18n-firewall-zh-tw
+luci-app-nextdns	git-21.044.30835-34e0d65-1	Option hors socle mobile	Non		libc, luci-compat, nextdns	luci-i18n-nextdns-bg, luci-i18n-nextdns-ca, luci-i18n-nextdns-cs, luci-i18n-nextdns-de, luci-i18n-nextdns-el, luci-i18n-nextdns-en, luci-i18n-nextdns-es, luci-i18n-nextdns-fr, luci-i18n-nextdns-he, luci-i18n-nextdns-hi, luci-i18n-nextdns-hu, luci-i18n-nextdns-it, luci-i18n-nextdns-ja, luci-i18n-nextdns-ko, luci-i18n-nextdns-mr, luci-i18n-nextdns-ms, luci-i18n-nextdns-no, luci-i18n-nextdns-pl, luci-i18n-nextdns-pt, luci-i18n-nextdns-pt-br, luci-i18n-nextdns-ro, luci-i18n-nextdns-ru, luci-i18n-nextdns-sk, luci-i18n-nextdns-sv, luci-i18n-nextdns-tr, luci-i18n-nextdns-uk, luci-i18n-nextdns-vi, luci-i18n-nextdns-zh-cn, luci-i18n-nextdns-zh-tw
+luci-app-ntpc	git-26.164.29295-c6d4adf-1	Non classé · conserver en attente	Non		libc, luci-compat, ntpclient	luci-i18n-ntpc-bg, luci-i18n-ntpc-ca, luci-i18n-ntpc-cs, luci-i18n-ntpc-de, luci-i18n-ntpc-el, luci-i18n-ntpc-en, luci-i18n-ntpc-es, luci-i18n-ntpc-fr, luci-i18n-ntpc-he, luci-i18n-ntpc-hi, luci-i18n-ntpc-hu, luci-i18n-ntpc-it, luci-i18n-ntpc-ja, luci-i18n-ntpc-ko, luci-i18n-ntpc-mr, luci-i18n-ntpc-ms, luci-i18n-ntpc-no, luci-i18n-ntpc-pl, luci-i18n-ntpc-pt, luci-i18n-ntpc-pt-br, luci-i18n-ntpc-ro, luci-i18n-ntpc-ru, luci-i18n-ntpc-sk, luci-i18n-ntpc-sv, luci-i18n-ntpc-tr, luci-i18n-ntpc-uk, luci-i18n-ntpc-vi, luci-i18n-ntpc-zh-cn, luci-i18n-ntpc-zh-tw
+luci-app-openclash	0.46.137	Option hors socle mobile	Non	S99openclash	bash, ca-bundle, curl, dnsmasq-full, ip-full, kmod-tun, libc, ruby, ruby-yaml, unzip	
+luci-app-opkg	git-26.164.29295-c6d4adf-1	Dépendance du périmètre conservé	Oui		libc, opkg	luci, luci-i18n-opkg-bg, luci-i18n-opkg-ca, luci-i18n-opkg-cs, luci-i18n-opkg-de, luci-i18n-opkg-el, luci-i18n-opkg-en, luci-i18n-opkg-es, luci-i18n-opkg-fr, luci-i18n-opkg-he, luci-i18n-opkg-hi, luci-i18n-opkg-hu, luci-i18n-opkg-it, luci-i18n-opkg-ja, luci-i18n-opkg-ko, luci-i18n-opkg-mr, luci-i18n-opkg-ms, luci-i18n-opkg-no, luci-i18n-opkg-pl, luci-i18n-opkg-pt, luci-i18n-opkg-pt-br, luci-i18n-opkg-ro, luci-i18n-opkg-ru, luci-i18n-opkg-sk, luci-i18n-opkg-sv, luci-i18n-opkg-tr, luci-i18n-opkg-uk, luci-i18n-opkg-vi, luci-i18n-opkg-zh-cn, luci-i18n-opkg-zh-tw
+luci-app-passwall	26.7.1-1	Option hors socle mobile	Non	S99passwall, S99passwall_server	chinadns-ng, coreutils, coreutils-base64, coreutils-nohup, coreutils-timeout, curl, dns2socks, dnsmasq-full, ip-full, libc, libuci-lua, lua, luci-compat, luci-lib-jsonc, lyaml, microsocks, resolveip, tcping	luci-i18n-passwall-zh-cn
+luci-app-passwall2	26.6.16-1	Option hors socle mobile	Non	S99passwall2, S99passwall2_server	coreutils, coreutils-base64, coreutils-nohup, curl, geoview, ip-full, libc, libuci-lua, lua, luci-compat, luci-lib-jsonc, lyaml, resolveip, tcping, unzip, v2ray-geoip, v2ray-geosite	luci-i18n-passwall2-ru, luci-i18n-passwall2-zh-cn, luci-i18n-passwall2-zh-tw
+luci-app-smartdns	1.2025.47.2-2	Option hors socle mobile	Non		libc, luci-base, smartdns	luci-i18n-smartdns-de, luci-i18n-smartdns-es, luci-i18n-smartdns-zh-cn, luci-i18n-smartdns-zh-tw
+luci-app-ssr-plus	196-3	Option hors socle mobile	Non	S95shadowsocksr	chinadns-ng, coreutils, coreutils-base64, curl, dns2tcp, dnsmasq-full, ip-full, ipt2socks, jq, libc, libuci-lua, lua, lua-neturl, luci-compat, lyaml, microsocks, mosdns, naiveproxy, nping, resolveip, shadowsocks-rust-sslocal, shadowsocksr-libev-ssr-local, shadowsocksr-libev-ssr-redir, simple-obfs-client, unzip, v2ray-plugin, xz, xz-utils	luci-i18n-ssr-plus-zh-cn
+luci-app-statistics	git-26.164.29295-c6d4adf-1	Option hors socle mobile	Non	S79luci_statistics	collectd, collectd-mod-cpu, collectd-mod-interface, collectd-mod-iwinfo, collectd-mod-load, collectd-mod-memory, collectd-mod-network, collectd-mod-rrdtool, libc, luci-compat, luci-lib-iptparser, rrdtool1	luci-i18n-statistics-bg, luci-i18n-statistics-ca, luci-i18n-statistics-cs, luci-i18n-statistics-de, luci-i18n-statistics-el, luci-i18n-statistics-en, luci-i18n-statistics-es, luci-i18n-statistics-fr, luci-i18n-statistics-he, luci-i18n-statistics-hi, luci-i18n-statistics-hu, luci-i18n-statistics-it, luci-i18n-statistics-ja, luci-i18n-statistics-ko, luci-i18n-statistics-mr, luci-i18n-statistics-ms, luci-i18n-statistics-no, luci-i18n-statistics-pl, luci-i18n-statistics-pt, luci-i18n-statistics-pt-br, luci-i18n-statistics-ro, luci-i18n-statistics-ru, luci-i18n-statistics-sk, luci-i18n-statistics-sv, luci-i18n-statistics-tr, luci-i18n-statistics-uk, luci-i18n-statistics-vi, luci-i18n-statistics-zh-cn, luci-i18n-statistics-zh-tw
+luci-app-tailscale-community	git-26.122.48947-836bfcc-1	Option hors socle mobile	Non	S99tailscale-settings	ip-full, libc, luci-base, tailscale	luci-i18n-tailscale-community-es, luci-i18n-tailscale-community-zh-cn, luci-i18n-tailscale-community-zh-tw
+luci-app-uhttpd	git-26.164.29295-c6d4adf-1	Non classé · conserver en attente	Non		libc, luci-compat, uhttpd	luci-i18n-uhttpd-bg, luci-i18n-uhttpd-ca, luci-i18n-uhttpd-cs, luci-i18n-uhttpd-de, luci-i18n-uhttpd-el, luci-i18n-uhttpd-en, luci-i18n-uhttpd-es, luci-i18n-uhttpd-fr, luci-i18n-uhttpd-he, luci-i18n-uhttpd-hi, luci-i18n-uhttpd-hu, luci-i18n-uhttpd-it, luci-i18n-uhttpd-ja, luci-i18n-uhttpd-ko, luci-i18n-uhttpd-mr, luci-i18n-uhttpd-ms, luci-i18n-uhttpd-no, luci-i18n-uhttpd-pl, luci-i18n-uhttpd-pt, luci-i18n-uhttpd-pt-br, luci-i18n-uhttpd-ro, luci-i18n-uhttpd-ru, luci-i18n-uhttpd-sk, luci-i18n-uhttpd-sv, luci-i18n-uhttpd-tr, luci-i18n-uhttpd-uk, luci-i18n-uhttpd-vi, luci-i18n-uhttpd-zh-cn, luci-i18n-uhttpd-zh-tw
+luci-app-upnp	git-26.164.29295-c6d4adf-1	Option hors socle mobile	Non		libc, luci-compat, miniupnpd	luci-i18n-upnp-bg, luci-i18n-upnp-ca, luci-i18n-upnp-cs, luci-i18n-upnp-de, luci-i18n-upnp-el, luci-i18n-upnp-en, luci-i18n-upnp-es, luci-i18n-upnp-fr, luci-i18n-upnp-he, luci-i18n-upnp-hi, luci-i18n-upnp-hu, luci-i18n-upnp-it, luci-i18n-upnp-ja, luci-i18n-upnp-ko, luci-i18n-upnp-mr, luci-i18n-upnp-ms, luci-i18n-upnp-no, luci-i18n-upnp-pl, luci-i18n-upnp-pt, luci-i18n-upnp-pt-br, luci-i18n-upnp-ro, luci-i18n-upnp-ru, luci-i18n-upnp-sk, luci-i18n-upnp-sv, luci-i18n-upnp-tr, luci-i18n-upnp-uk, luci-i18n-upnp-vi, luci-i18n-upnp-zh-cn, luci-i18n-upnp-zh-tw
+luci-app-wifi	git-26.164.29295-c6d4adf-1	Wi-Fi à préserver	Oui		datconf-lua, libc, libmapd	luci-i18n-wifi-bg, luci-i18n-wifi-ca, luci-i18n-wifi-cs, luci-i18n-wifi-de, luci-i18n-wifi-el, luci-i18n-wifi-en, luci-i18n-wifi-es, luci-i18n-wifi-fr, luci-i18n-wifi-he, luci-i18n-wifi-hi, luci-i18n-wifi-hu, luci-i18n-wifi-it, luci-i18n-wifi-ja, luci-i18n-wifi-ko, luci-i18n-wifi-mr, luci-i18n-wifi-ms, luci-i18n-wifi-no, luci-i18n-wifi-pl, luci-i18n-wifi-pt, luci-i18n-wifi-pt-br, luci-i18n-wifi-ro, luci-i18n-wifi-ru, luci-i18n-wifi-sk, luci-i18n-wifi-sv, luci-i18n-wifi-tr, luci-i18n-wifi-uk, luci-i18n-wifi-vi, luci-i18n-wifi-zh-cn, luci-i18n-wifi-zh-tw
+luci-app-wireguard	git-26.164.29295-c6d4adf-1	Option hors socle mobile	Non		kmod-wireguard, libc, luci-proto-wireguard, wireguard-tools	luci-i18n-wireguard-bg, luci-i18n-wireguard-ca, luci-i18n-wireguard-cs, luci-i18n-wireguard-de, luci-i18n-wireguard-el, luci-i18n-wireguard-en, luci-i18n-wireguard-es, luci-i18n-wireguard-fr, luci-i18n-wireguard-he, luci-i18n-wireguard-hi, luci-i18n-wireguard-hu, luci-i18n-wireguard-it, luci-i18n-wireguard-ja, luci-i18n-wireguard-ko, luci-i18n-wireguard-mr, luci-i18n-wireguard-ms, luci-i18n-wireguard-no, luci-i18n-wireguard-pl, luci-i18n-wireguard-pt, luci-i18n-wireguard-pt-br, luci-i18n-wireguard-ro, luci-i18n-wireguard-ru, luci-i18n-wireguard-sk, luci-i18n-wireguard-sv, luci-i18n-wireguard-tr, luci-i18n-wireguard-uk, luci-i18n-wireguard-vi, luci-i18n-wireguard-zh-cn, luci-i18n-wireguard-zh-tw
+luci-base	git-26.164.29295-c6d4adf-1	Interface locale à conserver pour étude	Oui	S80ucitrack	cgi-io, libc, liblucihttp-lua, libubus-lua, lua, luci-lib-ip, luci-lib-jsonc, luci-lib-nixio, rpcd, rpcd-mod-file, rpcd-mod-luci	luci-app-smartdns, luci-app-tailscale-community, luci-compat, luci-i18n-base-bg, luci-i18n-base-ca, luci-i18n-base-cs, luci-i18n-base-de, luci-i18n-base-el, luci-i18n-base-en, luci-i18n-base-es, luci-i18n-base-fr, luci-i18n-base-he, luci-i18n-base-hi, luci-i18n-base-hu, luci-i18n-base-it, luci-i18n-base-ja, luci-i18n-base-ko, luci-i18n-base-mr, luci-i18n-base-ms, luci-i18n-base-no, luci-i18n-base-pl, luci-i18n-base-pt, luci-i18n-base-pt-br, luci-i18n-base-ro, luci-i18n-base-ru, luci-i18n-base-sk, luci-i18n-base-sv, luci-i18n-base-tr, luci-i18n-base-uk, luci-i18n-base-vi, luci-i18n-base-zh-cn, luci-i18n-base-zh-tw, luci-lib-ipkg, luci-lib-iptparser, luci-mod-admin-full, luci-mod-network, luci-mod-status, luci-mod-system
+luci-compat	git-26.164.29295-c6d4adf-1	Non classé · conserver en attente	Non		libc, luci-base	luci-app-authcode, luci-app-ddns, luci-app-nextdns, luci-app-ntpc, luci-app-passwall, luci-app-passwall2, luci-app-ssr-plus, luci-app-statistics, luci-app-uhttpd, luci-app-upnp
+luci-i18n-3ginfo-lite-bg	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-ca	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-cs	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-de	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-el	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-en	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-es	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-fr	1.0.75-20260713.1	Interface locale à conserver pour étude	Oui		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-he	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-hi	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-hu	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-it	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-ja	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-ko	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-mr	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-ms	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-no	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-pl	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-pt	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-pt-br	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-ro	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-ru	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-sk	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-sv	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-tr	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-uk	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-vi	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-3ginfo-lite-zh-cn	1.0.75-20260713.1	Traduction facultative selon les langues retenues	Non		libc, luci-app-3ginfo-lite	
+luci-i18n-base-bg	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-ca	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-cs	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-de	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-el	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-en	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-es	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-fr	git-26.164.29295-c6d4adf-1	Interface locale à conserver pour étude	Oui		libc, luci-base	
+luci-i18n-base-he	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-hi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-hu	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-it	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-ja	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-ko	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-mr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-ms	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-no	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-pl	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-pt	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-pt-br	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-ro	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-ru	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-sk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-sv	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-tr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-uk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-vi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-zh-cn	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-base-zh-tw	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-base	
+luci-i18n-ddns-bg	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-ca	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-cs	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-de	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-el	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-en	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-es	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-fr	2.4.9-7	Traduction française à conserver si module retenu	Non		libc, luci-app-ddns	
+luci-i18n-ddns-he	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-hi	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-hu	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-it	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-ja	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-ko	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-mr	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-ms	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-no	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-pl	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-pt	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-pt-br	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-ro	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-ru	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-sk	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-sv	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-tr	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-uk	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-vi	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-zh-cn	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-ddns-zh-tw	2.4.9-7	Traduction facultative selon les langues retenues	Non		libc, luci-app-ddns	
+luci-i18n-firewall-bg	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-ca	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-cs	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-de	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-el	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-en	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-es	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-fr	git-26.164.29295-c6d4adf-1	Traduction française à conserver si module retenu	Non		libc, luci-app-firewall	
+luci-i18n-firewall-he	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-hi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-hu	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-it	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-ja	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-ko	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-mr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-ms	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-no	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-pl	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-pt	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-pt-br	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-ro	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-ru	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-sk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-sv	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-tr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-uk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-vi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-zh-cn	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-firewall-zh-tw	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-firewall	
+luci-i18n-nextdns-bg	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-ca	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-cs	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-de	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-el	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-en	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-es	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-fr	git-21.044.30835-34e0d65-1	Traduction française à conserver si module retenu	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-he	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-hi	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-hu	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-it	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-ja	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-ko	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-mr	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-ms	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-no	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-pl	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-pt	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-pt-br	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-ro	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-ru	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-sk	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-sv	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-tr	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-uk	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-vi	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-zh-cn	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-nextdns-zh-tw	git-21.044.30835-34e0d65-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-nextdns	
+luci-i18n-ntpc-bg	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-ca	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-cs	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-de	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-el	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-en	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-es	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-fr	git-26.164.29295-c6d4adf-1	Traduction française à conserver si module retenu	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-he	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-hi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-hu	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-it	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-ja	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-ko	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-mr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-ms	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-no	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-pl	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-pt	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-pt-br	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-ro	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-ru	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-sk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-sv	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-tr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-uk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-vi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-zh-cn	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-ntpc-zh-tw	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-ntpc	
+luci-i18n-opkg-bg	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-ca	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-cs	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-de	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-el	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-en	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-es	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-fr	git-26.164.29295-c6d4adf-1	Traduction française à conserver si module retenu	Non		libc, luci-app-opkg	
+luci-i18n-opkg-he	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-hi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-hu	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-it	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-ja	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-ko	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-mr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-ms	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-no	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-pl	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-pt	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-pt-br	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-ro	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-ru	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-sk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-sv	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-tr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-uk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-vi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-zh-cn	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-opkg-zh-tw	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-opkg	
+luci-i18n-passwall-zh-cn	26.7.1-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-passwall	
+luci-i18n-passwall2-ru	26.6.16-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-passwall2	
+luci-i18n-passwall2-zh-cn	26.6.16-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-passwall2	
+luci-i18n-passwall2-zh-tw	26.6.16-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-passwall2	
+luci-i18n-smartdns-de	1.2025.47.2-2	Traduction facultative selon les langues retenues	Non		libc, luci-app-smartdns	
+luci-i18n-smartdns-es	1.2025.47.2-2	Traduction facultative selon les langues retenues	Non		libc, luci-app-smartdns	
+luci-i18n-smartdns-zh-cn	1.2025.47.2-2	Traduction facultative selon les langues retenues	Non		libc, luci-app-smartdns	
+luci-i18n-smartdns-zh-tw	1.2025.47.2-2	Traduction facultative selon les langues retenues	Non		libc, luci-app-smartdns	
+luci-i18n-ssr-plus-zh-cn	196-3	Traduction facultative selon les langues retenues	Non		libc, luci-app-ssr-plus	
+luci-i18n-statistics-bg	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-ca	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-cs	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-de	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-el	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-en	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-es	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-fr	git-26.164.29295-c6d4adf-1	Traduction française à conserver si module retenu	Non		libc, luci-app-statistics	
+luci-i18n-statistics-he	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-hi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-hu	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-it	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-ja	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-ko	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-mr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-ms	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-no	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-pl	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-pt	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-pt-br	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-ro	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-ru	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-sk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-sv	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-tr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-uk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-vi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-zh-cn	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-statistics-zh-tw	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-statistics	
+luci-i18n-tailscale-community-es	git-26.122.48947-836bfcc-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-tailscale-community	
+luci-i18n-tailscale-community-zh-cn	git-26.122.48947-836bfcc-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-tailscale-community	
+luci-i18n-tailscale-community-zh-tw	git-26.122.48947-836bfcc-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-tailscale-community	
+luci-i18n-uhttpd-bg	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-ca	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-cs	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-de	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-el	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-en	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-es	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-fr	git-26.164.29295-c6d4adf-1	Traduction française à conserver si module retenu	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-he	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-hi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-hu	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-it	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-ja	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-ko	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-mr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-ms	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-no	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-pl	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-pt	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-pt-br	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-ro	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-ru	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-sk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-sv	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-tr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-uk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-vi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-zh-cn	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-uhttpd-zh-tw	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-uhttpd	
+luci-i18n-upnp-bg	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-ca	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-cs	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-de	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-el	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-en	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-es	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-fr	git-26.164.29295-c6d4adf-1	Traduction française à conserver si module retenu	Non		libc, luci-app-upnp	
+luci-i18n-upnp-he	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-hi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-hu	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-it	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-ja	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-ko	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-mr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-ms	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-no	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-pl	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-pt	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-pt-br	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-ro	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-ru	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-sk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-sv	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-tr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-uk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-vi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-zh-cn	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-upnp-zh-tw	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-upnp	
+luci-i18n-wifi-bg	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-ca	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-cs	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-de	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-el	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-en	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-es	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-fr	git-26.164.29295-c6d4adf-1	Traduction française à conserver si module retenu	Non		libc, luci-app-wifi	
+luci-i18n-wifi-he	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-hi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-hu	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-it	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-ja	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-ko	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-mr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-ms	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-no	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-pl	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-pt	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-pt-br	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-ro	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-ru	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-sk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-sv	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-tr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-uk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-vi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-zh-cn	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wifi-zh-tw	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wifi	
+luci-i18n-wireguard-bg	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-ca	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-cs	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-de	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-el	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-en	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-es	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-fr	git-26.164.29295-c6d4adf-1	Traduction française à conserver si module retenu	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-he	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-hi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-hu	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-it	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-ja	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-ko	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-mr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-ms	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-no	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-pl	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-pt	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-pt-br	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-ro	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-ru	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-sk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-sv	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-tr	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-uk	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-vi	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-zh-cn	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-i18n-wireguard-zh-tw	git-26.164.29295-c6d4adf-1	Traduction facultative selon les langues retenues	Non		libc, luci-app-wireguard	
+luci-lib-ip	git-26.164.29295-c6d4adf-1	Dépendance du périmètre conservé	Oui		libc, liblua5.1.5, libnl-tiny	luci-base
+luci-lib-ipkg	git-26.164.29295-c6d4adf-1	Non classé · conserver en attente	Non		libc, luci-base	luci-app-ddns
+luci-lib-iptparser	git-26.164.29295-c6d4adf-1	Non classé · conserver en attente	Non		libc, luci-base	luci-app-statistics
+luci-lib-json	git-26.164.29295-c6d4adf-1	Non classé · conserver en attente	Non		libc	luci-mod-rpc
+luci-lib-jsonc	git-26.164.29295-c6d4adf-1	Dépendance du périmètre conservé	Oui		libc, libjson-c2, liblua5.1.5	luci-app-passwall, luci-app-passwall2, luci-base
+luci-lib-nixio	git-26.164.29295-c6d4adf-1	Dépendance du périmètre conservé	Oui		libc, liblua5.1.5	luci-base
+luci-mod-admin-full	git-26.164.29295-c6d4adf-1	Dépendance du périmètre conservé	Oui		libc, luci-base, luci-mod-network, luci-mod-status, luci-mod-system	luci, luci-app-ddns
+luci-mod-network	git-26.164.29295-c6d4adf-1	Interface locale à conserver pour étude	Oui		libc, libiwinfo-lua, luci-base, rpcd-mod-iwinfo	luci-mod-admin-full
+luci-mod-rpc	git-26.164.29295-c6d4adf-1	Rôle à confirmer avant tout retrait	Non		libc, luci-lib-json	
+luci-mod-status	git-26.164.29295-c6d4adf-1	Interface locale à conserver pour étude	Oui		libc, libiwinfo-lua, libiwinfo20181126, luci-base	luci-mod-admin-full
+luci-mod-system	git-26.164.29295-c6d4adf-1	Interface locale à conserver pour étude	Oui		libc, luci-base	luci-mod-admin-full
+luci-proto-ipv6	git-26.164.29295-c6d4adf-1	Dépendance du périmètre conservé	Oui		libc	luci
+luci-proto-mipc	1.0-1	Interface locale à conserver pour étude	Oui		libc	
+luci-proto-ppp	git-26.164.29295-c6d4adf-1	Dépendance du périmètre conservé	Oui		libc	luci
+luci-proto-wireguard	git-26.164.29295-c6d4adf-1	Option hors socle mobile	Non		kmod-wireguard, libc, wireguard-tools	luci-app-wireguard
+luci-ssl-openssl	git-26.164.29295-c6d4adf-1	Interface locale à conserver pour étude	Oui		libc, libustream-openssl20150806, luci, openssl-util	
+luci-theme-argon	2.4.3-20250722	Option hors socle mobile	Non		jsonfilter, libc, uclient-fetch	
+luci-theme-bootstrap	git-26.164.29295-c6d4adf-1	Interface locale à conserver pour étude	Oui		libc	luci
+lyaml	6.2.7-2	Non classé · conserver en attente	Non		libc, libyaml, lua	luci-app-passwall, luci-app-passwall2, luci-app-ssr-plus
+mapd	1.0	Non classé · conserver en attente	Non		1905daemon, libc, libmapd, wapp	
+mcf_cmd	1.0-1	Rôle à confirmer avant tout retrait	Non		libc, mipc	
+mcupm	1.0	Non classé · conserver en attente	Non		libc	
+mddb_installer	1	Non classé · conserver en attente	Non		libc	
+mdlogger	1.0-1	Rôle à confirmer avant tout retrait	Non	S98mdlogger	libc, libccci, libstdcpp6, libuci20130104, mipc, uci	
+medmcu	1	Non classé · conserver en attente	Non		libc	
+meta_tst	1	Rôle à confirmer avant tout retrait	Non	S98meta_tst	libc, libccci, libdipc, libstdcpp6, libubox20191228, mipc, mtk_nvram	
+microsocks	1.0.4-1	Non classé · conserver en attente	Non		libc, libpthread	luci-app-passwall, luci-app-ssr-plus
+mii_mgr	1	Non classé · conserver en attente	Non		libc	
+miniupnpd	2.1.20200510-2	Option hors socle mobile	Non	S94miniupnpd	ip6tables, iptables, libc, libcap, libip4tc2, libip6tc2, libuuid1	luci-app-upnp
+mipc	1.0	Chaîne mobile à préserver	Oui		libc, libpthread, uclibcxx	atci_service, atcid, fibocom-nw-status-app, ght-slic, led-controller, libql_mipc, lppe_service, mcf_cmd, mdlogger, meta_tst, mipc-wan, modem_tools, mtk_agpsd, mtk_netagent, ql-netd, ql-ril-service, scd, thermal_core
+mipc-wan	1.0-1	Chaîne mobile à préserver	Oui	S99fibo_rndis.init, S99mipc_wan.init, S99telnetd	coreutils-timeout, libc, libdtmf_detect, libjson-c2, libubox20191228, libuci20130104, mipc	
+mnld	1.0.0-1	Non classé · conserver en attente	Non	S53mnld	libc, libcurl4, libmnl_gnss, libopenssl1.1, libpthread, librt, zlib	
+modem_tools	1.0-1	Fonctions à séparer	Oui	S99modem-webapi	cJSON, libblobmsg-json, libc, libmicrohttpd-no-ssl, libql_at, libstdcpp6, libubox20191228, libubus20210603, mipc, ql-netd, ql-ril-service, uci	
+mosdns	5.3.3-1	Non classé · conserver en attente	Non		ca-bundle, libc	luci-app-ssr-plus
+mrdump_tool	1.0-1	Non classé · conserver en attente	Non		libc, libnandapi, zlib	
+mtd	24	Non classé · conserver en attente	Non		libc, libubox20191228	
+mtk_agpsd	1.0-1	Rôle à confirmer avant tout retrait	Non	S54mtk_agpsd	libc, libcares, libjson-c2, libopenssl1.1, libstdcpp6, mipc	
+mtk_miniupnpd	1.0	Rôle à confirmer avant tout retrait	Non		ip6tables, libc, libip4tc2, libip6tc2, libpthread, librt	
+mtk_netagent	1.0-1	Chaîne mobile à préserver	Oui	S22mtk_netagent	libc, libstdcpp6, libubox20191228, libubus20210603, mipc, uci	
+mtk_nvram	1.0-1	Matériel et démarrage à préserver	Oui	S001nvram_daemon	libc, libubox20191228	ccci_fsd, meta_tst
+mtk_phonecall_ioplugin	1	Non classé · conserver en attente	Non		alsa-lib, audio-ctrl-service, libc	
+naiveproxy	110.0.5481.100-1-1	Non classé · conserver en attente	Non		libatomic1, libc	luci-app-ssr-plus
+netifd	2021-01-09-753c351b-1	Réseau et gestion à préserver	Oui		jshn, libc, libjson-c2, libnl-tiny, libubox20191228, libubus20210603, libuci20130104, ubus, ubusd	base-files
+nextdns	1.10.1-2	Non classé · conserver en attente	Non		ca-bundle, libc	luci-app-nextdns
+nping	7.70-1	Non classé · conserver en attente	Non		libc, libpcap1, libpthread, libstdcpp6	luci-app-ssr-plus
+ntpclient	2015_365-2	Non classé · conserver en attente	Non		libc, librt	luci-app-ntpc
+odhcp6c	2021-01-09-64e1b4e7-16	Réseau et gestion à préserver	Oui		libc, libubox20191228	
+odhcpd-ipv6only	2020-05-03-49e4949c-3	Réseau et gestion à préserver	Oui	S35odhcpd	libc, libnl-tiny, libubox20191228, libubus20210603, libuci20130104	
+omcproxy	2018-12-14-722151f0-9	Non classé · conserver en attente	Non	S99omcproxy	libc, libubox20191228, libubus20210603	
+openssh-keygen	8.0p1-1	Rôle à confirmer avant tout retrait	Non		libc, libopenssl1.1, zlib	openssh-server
+openssh-server	8.0p1-1	Rôle à confirmer avant tout retrait	Non	S50sshd	libc, libopenssl1.1, openssh-keygen, zlib	
+openssh-sftp-server	8.0p1-1	Rôle à confirmer avant tout retrait	Non		libc, libopenssl1.1, zlib	
+openssl-util	1.1.1i-1	Dépendance du périmètre conservé	Oui		libc, libopenssl-conf, libopenssl1.1	ddns-scripts_route53-v1, luci-ssl-openssl, openvpn-easy-rsa
+openvpn-easy-rsa	3.0.4-1	Non classé · conserver en attente	Non		libc, openssl-util	
+openvpn-openssl	2.4.7-2	Option hors socle mobile	Non	S90openvpn	kmod-tun, libc, liblzo2, libopenssl1.1	
+openwrt-keyring	2019-07-25-8080ef34-1	Dépendance du périmètre conservé	Oui		libc	base-files
+opkg	2021-01-31-c5dccea9-1	Dépendance du périmètre conservé	Oui		libc, libpthread, libubox20191228, uclient-fetch	luci-app-opkg
+ppp	2.4.7.git-2019-05-25-3	Non classé · conserver en attente	Non		kmod-ppp, libc	
+ppp-mod-pppoe	2.4.7.git-2019-05-25-3	Non classé · conserver en attente	Non		kmod-pppoe, libc	
+ppp-mod-pppol2tp	2.4.7.git-2019-05-25-3	Non classé · conserver en attente	Non		kmod-pppol2tp, libc	xl2tpd
+ppp-mod-pptp	2.4.7.git-2019-05-25-3	Non classé · conserver en attente	Non		kmod-mppe, kmod-pptp, libc, resolveip	
+preloader	1	Non classé · conserver en attente	Non		libc	
+procd	2020-03-07-09b9bd82-1	Matériel et démarrage à préserver	Oui		libblobmsg-json, libc, libjson-c2, libjson-script, libubox20191228, libubus20210603, ubox, ubus, ubusd	base-files
+ptgen	1.0	Non classé · conserver en attente	Non		libc	
+ql-netd	1.0-1	Chaîne mobile à préserver	Oui	S85ql_netd.init	libc, libdtmf_detect, libjson-c2, libql_qlog, libubox20191228, libubus20210603, libuci20130104, mipc, uci	led-controller, modem_tools
+ql-ril-service	1.0-1	Chaîne mobile à préserver	Oui	S85ql_ril_service	libc, libdtmf_detect, libjson-c2, libubox20191228, libubus20210603, libuci20130104, mipc, uci	led-controller, modem_tools
+qos-scripts	1.3.1-2	Non classé · conserver en attente	Non	S50qos	iptables, iptables-mod-conntrack-extra, iptables-mod-ipopt, kmod-ifb, kmod-sched-connmark, kmod-sched-core, libc, tc	
+regs	1	Non classé · conserver en attente	Non		libc	
+resolveip	2	Non classé · conserver en attente	Non		libc	ds-lite, gre, luci-app-passwall, luci-app-passwall2, luci-app-ssr-plus, ppp-mod-pptp, xl2tpd
+rpcd	2020-05-26-67c8a3fd-3	Interface locale à conserver pour étude	Oui	S12rpcd	libblobmsg-json, libc, libjson-c2, libubox20191228, libubus20210603, libuci20130104	luci-base, rpcd-mod-file, rpcd-mod-iwinfo, rpcd-mod-luci, rpcd-mod-rrdns
+rpcd-mod-file	2020-05-26-67c8a3fd-3	Dépendance du périmètre conservé	Oui		libc, libubox20191228, libubus20210603, rpcd	luci-base
+rpcd-mod-iwinfo	2020-05-26-67c8a3fd-3	Dépendance du périmètre conservé	Oui		libc, libiwinfo20181126, libubox20191228, libubus20210603, rpcd	luci-mod-network
+rpcd-mod-luci	20201107	Interface locale à conserver pour étude	Oui		libc, libnl-tiny, libubox20191228, libubus20210603, rpcd	luci-base
+rpcd-mod-rrdns	20170710	Dépendance du périmètre conservé	Oui		libc, libubox20191228, libubus20210603, rpcd	luci
+rrdtool1	1.0.50-2	Non classé · conserver en attente	Non		libc, librrd1	luci-app-statistics
+ruby	2.6.6-1	Non classé · conserver en attente	Non		libc, libruby2.6	luci-app-openclash, ruby-bigdecimal, ruby-date, ruby-dbm, ruby-digest, ruby-enc, ruby-pstore, ruby-psych, ruby-stringio, ruby-strscan, ruby-yaml
+ruby-bigdecimal	2.6.6-1	Non classé · conserver en attente	Non		libc, ruby	ruby-psych
+ruby-date	2.6.6-1	Non classé · conserver en attente	Non		libc, ruby	ruby-psych
+ruby-dbm	2.6.6-1	Non classé · conserver en attente	Non		libc, libdb47, ruby	ruby-yaml
+ruby-digest	2.6.6-1	Non classé · conserver en attente	Non		libc, ruby	ruby-pstore
+ruby-enc	2.6.6-1	Non classé · conserver en attente	Non		libc, ruby	ruby-pstore, ruby-psych
+ruby-pstore	2.6.6-1	Non classé · conserver en attente	Non		libc, ruby, ruby-digest, ruby-enc	ruby-yaml
+ruby-psych	2.6.6-1	Non classé · conserver en attente	Non		libc, libyaml, ruby, ruby-bigdecimal, ruby-date, ruby-enc, ruby-stringio, ruby-strscan	ruby-yaml
+ruby-stringio	2.6.6-1	Non classé · conserver en attente	Non		libc, ruby	ruby-psych
+ruby-strscan	2.6.6-1	Non classé · conserver en attente	Non		libc, ruby	ruby-psych
+ruby-yaml	2.6.6-1	Non classé · conserver en attente	Non		libc, ruby, ruby-dbm, ruby-pstore, ruby-psych	luci-app-openclash
+scd	1.0-1	Non classé · conserver en attente	Non	S53scd	libc, libubox20191228, mipc	
+sensor	2.0	Non classé · conserver en attente	Non		libc, libstdcpp6	lppe_service
+shadowsocks-rust-sslocal	1.23.4-1	Non classé · conserver en attente	Non		libc	luci-app-ssr-plus
+shadowsocksr-libev-ssr-check	2.5.6-9	Non classé · conserver en attente	Non		libc, libev, libopenssl1.1, libpcre, libpthread, libsodium, libudns, zlib	
+shadowsocksr-libev-ssr-local	2.5.6-9	Non classé · conserver en attente	Non		libc, libev, libopenssl1.1, libpcre, libpthread, libsodium, libudns, zlib	luci-app-ssr-plus
+shadowsocksr-libev-ssr-redir	2.5.6-9	Non classé · conserver en attente	Non		libc, libev, libopenssl1.1, libpcre, libpthread, libsodium, libudns, zlib	luci-app-ssr-plus
+sigma_daemon	1	Essais à écarter après validation	Non		libc, libpthread, librt	
+sigma_dut	1	Essais à écarter après validation	Non	S90wfa_dut	libc, libpthread, librt	
+simple-obfs-client	0.0.5-1	Non classé · conserver en attente	Non		libc, libev, libpthread	luci-app-ssr-plus
+sing-box	1.11.5-1	Non classé · conserver en attente	Non		ca-bundle, kmod-inet-diag, kmod-netlink-diag, kmod-tun, libc	
+slic_loopback	1.0-1	Rôle à confirmer avant tout retrait	Non	S94slic_loopback	libc	
+smartdns	Release36.1-5	Option hors socle mobile	Non	S99smartdns	libc, libopenssl1.1, libpthread	luci-app-smartdns
+smartmontools	7.0-3	Non classé · conserver en attente	Non		libc, uclibcxx	
+sms-tool	2024-07-25-fce2b931-1	Non classé · conserver en attente	Non		libc	
+spi-test	1.0-1	Non classé · conserver en attente	Non		libc	
+spmfw	1	Non classé · conserver en attente	Non		libc	
+sspm	1.0	Non classé · conserver en attente	Non		libc	
+strace	5.0-1	Non classé · conserver en attente	Non		libc	
+swconfig	12	Non classé · conserver en attente	Non		libc, libnl-tiny, libuci20130104	
+switch	1	Non classé · conserver en attente	Non		libc, libnl-tiny	
+tailscale	1.98.2-1	Option hors socle mobile	Non	S80tailscale	ca-bundle, kmod-tun, libc	luci-app-tailscale-community
+tc	5.0.0-2.1	Non classé · conserver en attente	Non		kmod-sched-core, libc, libcap, libelf1, libxtables12	qos-scripts
+tcpdump	4.9.3-2	Non classé · conserver en attente	Non		libc, libpcap1	
+tcping	0.3-1	Non classé · conserver en attente	Non		libc	luci-app-passwall, luci-app-passwall2
+terminfo	6.1-5	Non classé · conserver en attente	Non		libc	libncurses6
+thermal_core	1.0-1	Matériel et démarrage à préserver	Oui	S99thermal_core	libc, mipc	
+thermal_monitor	1	Matériel et démarrage à préserver	Oui	S00thermal_monitor	libc, libubox20191228, libubus20210603	
+trace-cmd	v2.6.1-1	Non classé · conserver en attente	Non		libc	
+trace-cmd-extra	v2.6.1-1	Non classé · conserver en attente	Non		libc	
+ubi-utils	2.1.1-1	Dépendance du périmètre conservé	Oui		libc	base-files, fstools
+ubox	2019-06-16-4df34a4d-3	Réseau et gestion à préserver	Oui		libc, libubox20191228, libubus20210603, libuci20130104, ubus, ubusd	adbd_usb, block-mount, fstools, log_controld, procd
+ubus	2021-08-09-a72457b6-2	Réseau et gestion à préserver	Oui		libblobmsg-json, libc, libubus20210603, ubusd	log_controld, netifd, procd, ubox
+ubusd	2021-08-09-a72457b6-2	Réseau et gestion à préserver	Oui		libblobmsg-json, libc, libubox20191228	log_controld, netifd, procd, ubox, ubus
+uci	2019-09-01-415f9e48-4	Réseau et gestion à préserver	Oui		libc, libuci20130104	adbd_usb, ccci_mdinit, led-controller, libaudioparamparser, log_controld, mdlogger, modem_tools, mtk_netagent, ql-netd, ql-ril-service
+uclibcxx	0.2.5-3	Dépendance du périmètre conservé	Oui		libc	iperf, lbs_em, libnandapi, log_controld, lppe_service, mipc, smartmontools
+uclient-fetch	2020-06-17-51e16ebf-1	Dépendance du périmètre conservé	Oui		libc, libuclient20160123	luci-theme-argon, opkg
+uhttpd	2020-10-01-3abcc891-1	Interface locale à conserver pour étude	Oui	S50uhttpd	libblobmsg-json, libc, libjson-c2, libjson-script, libubox20191228	luci, luci-app-uhttpd
+unzip	6.0-8	Non classé · conserver en attente	Non		libc	luci-app-openclash, luci-app-passwall2, luci-app-ssr-plus
+urandom-seed	1.0-1	Non classé · conserver en attente	Non	S99urandom_seed	getrandom, libc	
+urngd	2020-01-21-c7f7b6b6-1	Non classé · conserver en attente	Non	S00urngd	libc, libubox20191228	
+usb_init	1	Non classé · conserver en attente	Non	S30usb.init	libc	
+usign	2020-05-23-f1f65026-1	Dépendance du périmètre conservé	Oui		libc, libubox20191228	base-files
+v2ray-geoip	202402220038	Non classé · conserver en attente	Non		libc	luci-app-passwall2
+v2ray-geosite	20240221053250	Non classé · conserver en attente	Non		libc	luci-app-passwall2
+v2ray-plugin	5.17.0-1	Non classé · conserver en attente	Non		ca-bundle, libc	luci-app-ssr-plus
+valgrind	3.15.0-1	Non classé · conserver en attente	Non		libc, libpthread, librt	
+vendor_info	1	Non classé · conserver en attente	Non		libc	
+vnstat	2.6-2	Option hors socle mobile	Non	S99vnstat	libc, libsqlite3-0	vnstati
+vnstati	2.6-2	Option hors socle mobile	Non		libc, libgd, libsqlite3-0, vnstat	
+vpnbypass	1.3.1-7	Option hors socle mobile	Non	S94vpnbypass	ipset, iptables, libc	
+wapp	1.0	Non classé · conserver en attente	Non		libc, libkvcutil, libopenssl1.1	1905daemon, mapd
+wireguard-tools	1.0.20191226-1	Option hors socle mobile	Non		ip-full, libc, libmnl0	luci-app-wireguard, luci-proto-wireguard
+wireless-tools	29-6	Non classé · conserver en attente	Non		libc	
+wps_button_service	1.0-1	Non classé · conserver en attente	Non		libc	
+xl2tpd	1.3.15-2	Non classé · conserver en attente	Non	S60xl2tpd	libc, ppp-mod-pppol2tp, resolveip	
+xray-core	25.12.2-strx_ws_0.1.5	Option hors socle mobile	Non		ca-bundle, libc	
+xxd	8.1-6	Non classé · conserver en attente	Non		libc	
+xz	5.2.4-5	Non classé · conserver en attente	Non		libc, liblzma, xz-utils	luci-app-ssr-plus
+xz-utils	5.2.4-5	Non classé · conserver en attente	Non		libc	luci-app-ssr-plus, xz
+zerotier	1.6.3-1	Option hors socle mobile	Non	S90zerotier	ip-full, kmod-tun, libc, libminiupnpc, libnatpmp, libpthread, libstdcpp6	
+zlib	1.2.11-3	Non classé · conserver en attente	Non		libc	aee, bluedroid, collectd, gdbserver, libelf1, libpng, librrd1, libruby2.6, libsqlite3-0, libxml2, mnld, mrdump_tool, openssh-keygen, openssh-server, openssh-sftp-server, shadowsocksr-libev-ssr-check, shadowsocksr-libev-ssr-local, shadowsocksr-libev-ssr-redir
+zoneinfo-africa	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-asia	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-atlantic	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-australia-nz	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-core	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-europe	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-india	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-northamerica	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-pacific	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-poles	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-simple	2020c-1	Non classé · conserver en attente	Non		libc	
+zoneinfo-southamerica	2020c-1	Non classé · conserver en attente	Non		libc	

@@ -1,0 +1,18 @@
+OK empreinte du modèle
+OK identité hôte fixée avant SSH
+OK lecture SSH IPv6 limitée au rapport RAM
+OK interface française reçue depuis la RAM identique au modèle
+OK mesures reçues
+OK mesures validées sans identifiant privé
+OK rejet des rapports incomplets, du serveur web, du stockage accessible en écriture et des changements de session
+OK clé hôte divergente refusée
+OK clé client témoin refusée, seul publickey annoncé
+OK commande non prévue refusée
+temoin: OK
+[   65.988897] ramsys: time limit reached, restarting
+[   67.000521] sysrq: Resetting
+SIMULATION_OK
+OK temporisation, réinitialisation virtuelle et disque témoin inchangé
+OK dossier des identités temporaires supprimé
+Rendu natif validé
+Rendu natif validé

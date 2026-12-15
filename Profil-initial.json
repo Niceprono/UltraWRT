@@ -1,0 +1,7 @@
+{
+  "format": "ultrawrt-atelier-v1",
+  "mode": "etude",
+  "cible": "telstra,meteor2",
+  "options": ["wireguard", "wifi", "sqm", "adblock", "stats", "bands", "sms"],
+  "activation": []
+}

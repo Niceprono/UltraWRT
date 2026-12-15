@@ -1,0 +1,3 @@
+luci-i18n-base-fr
+luci-i18n-firewall-fr
+luci-i18n-upnp-fr

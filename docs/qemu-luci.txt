@@ -1,0 +1,24 @@
+SOURCE_OK
+ROOT_LOCKED
+UW_KERNEL 6.12.118 aarch64
+UW_LUCI fr
+UW_PROCESS procd
+UW_PROCESS ubusd
+UW_PROCESS rpcd
+UW_PROCESS uhttpd
+UW_UBUS session
+UW_UBUS system
+UW_UBUS telstra-cell
+UW_READY
+LOGIN 403 html 2830 form True fr True
+VUE 200 exacte True
+ANONYME_REFUSE True
+SESSION_OK
+ACL_STATUS_SEUL True
+ACL status autorise
+ACL set_mode non accorde
+ACL reconnect non accorde
+ACL band_steer non accorde
+STATUT True
+LOGIN_WEB 200 cookie True formulaire_absent True
+PAGE_PRIVEE 200 vue_chargee True formulaire_absent True

@@ -1,0 +1,56 @@
+system.tgz: OK
+UW_BOOT 4.19.190
+ramsys: timer started (60s)
+ramsys: disconnecting the old system
+ramsys: storage locked (1 devices), nothing from it is connected
+ramsys: old firewall rules cleared and checked
+ramsys: starting (automatic restart in 60s)
+UW_RAM tmpfs
+UW_DISK_RO 1
+UW_VERSION 25.12.6
+UW_LINKS eth0 eth1
+UW_IP6 1
+UW_OTHER_ADDR 0 0
+UW_DEFAULTS 0 0
+UW_FW -P INPUT DROP -P INPUT DROP
+UW_FORWARD 0 0
+UW_PROCESS procd
+UW_PROCESS netifd
+UW_PROCESS dropbear
+UW_SSH6 1
+UW_FORBIDDEN 0
+UW_ROOT_LOCK 1
+UW_KEYS_ONLY off off
+UW_IPV6_VALID 1
+UW_IPV6_SSH_RULE 1
+UW_READY
+QEMU_EXIT 0
+temoin: OK
+UW_BOOT 4.19.190
+ramsys: timer started (60s)
+ramsys: disconnecting the old system
+ramsys: storage locked (1 devices), nothing from it is connected
+ramsys: old firewall rules cleared and checked
+ramsys: starting (automatic restart in 60s)
+UW_RAM tmpfs
+UW_DISK_RO 1
+UW_VERSION 25.12.6
+UW_LINKS eth0 eth1
+UW_IP6 1
+UW_OTHER_ADDR 0 0
+UW_DEFAULTS 0 0
+UW_FW -P INPUT DROP -P INPUT DROP
+UW_FORWARD 0 0
+UW_PROCESS procd
+UW_PROCESS netifd
+UW_PROCESS dropbear
+UW_SSH6 1
+UW_FORBIDDEN 0
+UW_ROOT_LOCK 1
+UW_KEYS_ONLY off off
+UW_IPV6_VALID 1
+UW_IPV6_SSH_RULE 1
+UW_READY
+[   61.072257] ramsys: time limit reached, restarting
+[   62.084837] sysrq: Resetting
+SIMULATION_OK

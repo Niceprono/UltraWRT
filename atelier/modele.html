@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-HASHCODE'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UltraWRT · Atelier local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f7;color:#102e3d;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}header{background:#102c3a;color:white}.wrap{max-width:1120px;margin:auto;padding:0 28px}.row,nav,.mark,.act,.badge{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row{justify-content:space-between}header .row{min-height:76px}.mark{font-size:25px;font-weight:750;letter-spacing:-1px;gap:9px}.mark span{color:#5ae4c0}.mark svg{width:34px}.device{color:#d3e0e6;font-size:14px}.badge{font-size:13px;font-weight:600;gap:7px;color:#a0eadb;background:#1c424c;border:1px solid #31565f;border-radius:22px;padding:5px 11px}.badge:before{content:'';width:7px;height:7px;background:#58e7bb;border-radius:50%}
+button,select,input{font:inherit;color:inherit;border:1px solid #bfcfd4;background:white;border-radius:9px;padding:10px 14px}button,select,label{cursor:pointer}button{font-weight:600;font-size:14px}button:hover{background:#e8f5f3}button:focus-visible,input:focus-visible,select:focus-visible,label:has(:focus-visible){outline:3px solid #ee952c;outline-offset:3px}.main{background:#006e62;color:white;border-color:#006e62}.main:hover{background:#005247}nav{gap:24px;border-bottom:1px solid #cddade;margin-bottom:26px}nav button{background:none;border:0;border-radius:0;border-bottom:3px solid transparent;padding:20px 0 14px;color:#4f666f;font-size:15px}nav .on{color:#006d62;border-color:#008777}h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,36px);letter-spacing:-1.3px;line-height:1.15}h2{font-size:20px;letter-spacing:-.5px}h3{font-size:17px;letter-spacing:-.3px}p{color:#4d6470;margin-top:7px}small{color:#566f7a}.hero{background:linear-gradient(112deg,#113648,#0b4c51);border-radius:20px;position:relative;overflow:hidden;padding:30px 32px;color:white;isolation:isolate}.hero p{color:#d1e8e7;max-width:580px;margin:12px 0 22px}.hero .art{position:absolute;right:0;top:50%;width:36%;transform:translateY(-50%);z-index:-1}.hero .main{background:#76efd2;color:#103838;border:none}.hero .main:hover{background:white}.eyebrow{letter-spacing:1.7px;font-size:11px;font-weight:700;color:#77ecd2;margin-bottom:10px;text-transform:uppercase}.tiles,.grid{display:grid;gap:16px;margin:16px 0 24px;grid-template-columns:repeat(3,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}article,.item,.box{background:#fff;border:1px solid #dce5e8;border-radius:15px;padding:20px;min-width:0}article b{display:block;font-size:22px;margin:4px 0 2px;letter-spacing:-.6px}article p,.item p,.box p{font-size:14px}.tag{font-size:12px;font-weight:650;border-radius:6px;color:#125e5a;background:#e3f6f0;padding:4px 9px;display:inline-block}.amber{background:#fff0d9;color:#834912}.bl{background:#eaf0fa;color:#38578b}.item{display:flex;flex-direction:column;gap:6px}.item:has(:checked){border-color:#078269;box-shadow:inset 0 0 0 1px #078269}.item p{margin-top:0}.item small{margin-top:auto;padding-top:6px}input[type=checkbox]{appearance:none;padding:0;width:38px;height:23px;margin:0;border-radius:18px;background:#dce6ea;position:relative;flex:none;cursor:pointer}input[type=checkbox]:checked{background:#007462;border-color:#007462}input[type=checkbox]:before{content:'';position:absolute;top:2px;left:2px;height:17px;width:17px;background:white;box-shadow:0 1px 3px #1234;border-radius:50%}input[type=checkbox]:checked:before{left:17px}.act{gap:8px}.tools{margin-top:19px}.tools input,.tools select{max-width:100%;font-size:14px}.bar{position:sticky;bottom:10px;z-index:2;background:#fff;border-radius:14px;padding:13px 16px;border:1px solid #ccdce2;box-shadow:0 6px 26px #102d391c}.info{background:#e4f2f3;border-radius:12px;padding:15px 18px;font-size:14px;margin-top:16px;color:#264f58}dl{margin:12px 0 0}dl div{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid #e7edef;padding:10px 0;font-size:14px}dt{color:#516875}dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:485px;overflow:auto;margin-top:14px}.list code{overflow-wrap:anywhere;border-radius:6px;padding:9px;background:white;color:#244a59;font-size:13px}footer{padding:24px 0 30px;color:#56707c;font-size:13px}#msg{color:#055d55;font-weight:600}#msg:empty{display:none}[hidden]{display:none!important}.space{margin:20px 0 10px}
+@media(max-width:900px){.hero p{max-width:65%}.tiles{grid-template-columns:1fr 1fr}.tiles article:last-child{grid-column:1/-1}.device{display:none}.hero .art{width:38%}}
+@media(max-width:680px){.wrap{padding:0 15px}.grid,.tiles{grid-template-columns:1fr;gap:10px}.hero{padding:22px}.hero .art{display:none}.hero p{max-width:none}.row{gap:9px}nav{gap:0;justify-content:space-between;margin-bottom:18px}nav button{font-size:13px;padding:16px 0 11px}.mark{font-size:21px}.mark svg{width:28px}.badge{font-size:11px}.tools{align-items:stretch}.tools input,.tools select{width:100%}.bar{position:static}.list{grid-template-columns:repeat(2,minmax(0,1fr))}.box,article,.item{padding:16px}header .row{min-height:64px}button{padding:9px 11px}.item h3{font-size:16px}.act{gap:7px}}
+#language{font-family:inherit;font-size:14px;font-weight:600;background:#183e4e;color:white;border:1px solid #71909c;border-radius:8px;padding:7px 10px;cursor:pointer}#language option{background:white;color:#102e3d}#language:focus-visible{outline:3px solid #ffba54;outline-offset:2px}@media(max-width:540px){header .ligne,header .row{padding-top:10px;padding-bottom:10px}header .pastille,header .badge{display:none}}
+</style></head>
+<body><header><div class="wrap row"><div class="mark"><svg viewBox="0 0 36 36" fill="none" stroke="#69eecc" stroke-width="4" stroke-linecap="round"><path d="M5 7v13a13 13 0 0 0 26 0V7M12 11v9a6 6 0 0 0 12 0v-9"/><circle cx="18" cy="10" r="2.5" fill="#fff" stroke="none"/></svg><div>Ultra<span>WRT</span></div></div><div class="device">Arcadyan AW1000 Ultra</div><span class="badge">Atelier hors ligne</span><select id="language" aria-label="Langue / Language"><option lang="fr" value="fr">Français</option><option lang="en" value="en">English</option></select></div></header>
+<main class="wrap"><nav aria-label="Rubriques"><button data-to="home">Aperçu</button><button data-to="options">Options</button><button data-to="mobile">Radio 5G</button><button data-to="stock">Inventaire</button></nav>
+<section id="home"><div class="hero"><svg class="art" viewBox="0 0 400 310" fill="none" aria-hidden="true"><g stroke="#58d4ba" opacity=".25"><circle cx="210" cy="156" r="90"/><circle cx="210" cy="156" r="128"/><circle cx="210" cy="156" r="167"/><circle cx="210" cy="156" r="210"/></g><g stroke-linecap="round" stroke="#82fada" stroke-width="6"><path d="M166 104q44-37 88 0M179 119q31-25 62 0M194 135q16-14 32 0"/><circle cx="210" cy="150" r="3" fill="white"/><path d="M210 163v43m-24 0h48" stroke="white"/></g><g fill="#88ffde"><circle cx="82" cy="156" r="4"/><circle cx="326" cy="102" r="4"/><circle cx="275" cy="218" r="4"/></g></svg><div class="eyebrow">AW1000 Ultra · MediaTek MT6890</div><h1>Ton profil UltraWRT</h1><p>Choisis les fonctions à garder pour la prochaine version. Le profil reste sur cet appareil. Aucune modification du modem.</p><button class="main" data-to="options">Choisir mes options →</button></div>
+<div class="tiles"><article><small>Cible initiale</small><b>OpenWrt 25.12.6</b><p>Linux 6.12.118 · owrt15</p></article><article><small>Fonctions retenues</small><b id="count"></b><p>Pour étude, sans activation</p></article><article><small>Inventaire vendeur</small><b id="stockcount"></b><p>Emplacement B · relevé sauvegardé</p></article></div>
+<div class="box"><div class="row"><h2>État au 14 décembre 2026</h2><span class="tag amber">Avant installation</span></div><dl><div><dt>Modem lors du relevé</dt><dd>OpenWrt 19.07.7 · B</dd></div><div><dt>Sauvegardes</dt><dd>56 fichiers vérifiés par SHA-256</dd></div><div><dt>Copie de travail ext4</dt><dd>405 fichiers inchangés</dd></div><div><dt>Retour au système initial</dt><dd>À valider sur cet appareil</dd></div></dl><p>Le journal de la partition de données contenait des erreurs. Seule une copie de travail a été corrigée.</p></div></section>
+<section id="options" hidden><h1>Options à conserver</h1><p>Un choix ajoute une fonction au profil de travail. Aucune installation ni activation. Exporte le profil pour le retrouver après fermeture.</p>
+<div class="tools row"><div class="act"><input type="search" id="q" placeholder="Rechercher une option" aria-label="Rechercher une option"><select id="cat" aria-label="Filtrer par catégorie"><option value="">Toutes les catégories</option></select></div><div class="act"><button id="all">Tout retenir</button><button id="reset">Sélection initiale</button></div></div>
+<div class="info"><b>Socle</b> · fonction prévue dans le portage, parfois à configurer. <b>Catalogue</b> · interface et traduction repérées chez OpenWrt. <b>À étudier</b> · intégration à vérifier. Les dépendances restent à tester.</div>
+<div id="choices" class="grid"></div>
+<div class="bar row"><strong id="chosen" aria-live="polite"></strong><div class="act"><button id="load">Importer</button><input hidden id="file" type="file" accept=".json,application/json"><button class="main" id="save">Exporter le profil</button></div><div id="msg" role="status"></div></div></section>
+<section id="mobile" hidden><h1>Réseau mobile</h1><p>Relevé du 14 décembre 2026. Aucun accès direct au modem depuis cet atelier.</p>
+<div class="box space"><h2>Identification radio</h2><dl><div><dt>Modèle annoncé par commande AT</dt><dd>FG360-NA</dd></div><div><dt>Marquage dans le micrologiciel</dt><dd>FG360-EAU-05</dd></div><div><dt>Variante physique</dt><dd>Non confirmée</dd></div></dl><p>On conserve les données radio d’origine dans tous les profils.</p></div>
+<div class="row space"><h2>Aperçu de la page LuCI</h2><select aria-label="Relevé ou simulation" id="demo"><option value="real">Relevé partiel · sans SIM</option><option value="lte">Exemple fictif · 4G</option><option value="nr">Exemple fictif · 5G NSA</option></select></div><p id="legend"></p><div id="cards" class="grid"></div><div class="info">Le RSRP mesure la puissance reçue, le RSRQ la qualité et le SINR le rapport signal/bruit et interférences. Un tiret indique une valeur indisponible.</div></section>
+<section id="stock" hidden><h1>Inventaire vendeur</h1><p>Paquets présents sur B lors de la sauvegarde. Leur présence ne prouve ni leur activité ni leur compatibilité avec le nouveau noyau.</p><div class="tools row"><input type="search" placeholder="Ex. tailscale, vpn, sms…" id="filter" aria-label="Chercher parmi les paquets"><strong id="total" aria-live="polite"></strong></div><div class="list" id="results"></div></section>
+<footer class="row"><span>UltraWRT · Atelier 0.1 · 14 décembre 2026</span><span>Sans connexion au modem ni au cloud</span></footer></main>
+<script>
+FORMATEUR
+const ui=ultraLang(navigator.language), t=ui.t;
+const english=TRANSLATIONS;
+function label(fr){
+ return ui.code==='en' && Object.prototype.hasOwnProperty.call(english,fr) ? english[fr] : fr;
+}
+const options=OPTIONS, inventory=INVENTORY;
+const $=id=>document.getElementById(id),initial=['wireguard','wifi','sqm','adblock','stats','bands','sms'];
+let selected=new Set(initial);
+const txt=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el;};
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function go(id){
+ for(const s of document.querySelectorAll('main section'))s.hidden=s.id!==id;
+ for(const b of document.querySelectorAll('nav button')){b.classList.toggle('on',b.dataset.to===id);if(b.dataset.to===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}
+ window.scrollTo(0,0);
+}
+document.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>go(b.dataset.to));
+for(const g of new Set(options.map(x=>x[2])))$('cat').append(new Option(g,g));
+function update(){
+ $('chosen').textContent=selected.size+' / '+options.length+t(' retenues',' selected');
+ $('count').textContent=selected.size+t(' sur ',' of ')+options.length;
+ $('msg').textContent='';
+}
+function draw(){
+ const box=$('choices');box.textContent='';
+ for(const [id,frTitle,group,level,frInfo,packages] of options){
+  const title=label(frTitle),info=label(frInfo);
+  if(($('cat').value&&group!==$('cat').value)||!norm([title,info,label(group),frTitle,frInfo,group,packages.join(' ')].join(' ')).includes(norm($('q').value.trim())))continue;
+  const el=document.createElement('label'),head=document.createElement('div'),cb=document.createElement('input');
+  el.className='item';head.className='row';cb.type='checkbox';cb.checked=selected.has(id);cb.setAttribute('aria-label',title);
+  cb.onchange=()=>{if(cb.checked)selected.add(id);else selected.delete(id);update();};
+  head.append(txt('h3',title),cb);
+  const meta=txt('small',label(group)+'   ·   '+label(level));el.append(head,txt('p',info),meta);box.append(el);
+ }
+ if(!box.children.length)box.append(txt('p',t('Aucune option trouvée. Modifie la recherche ou la catégorie.','No features found. Try a different search or category.')));
+ update();
+}
+function choose(ids){selected=new Set(ids);$('cat').value='';$('q').value='';draw();}
+$('q').oninput=draw;$('cat').onchange=draw;$('all').onclick=()=>choose(options.map(x=>x[0]));$('reset').onclick=()=>choose(initial);
+function profile(){return {format:'ultrawrt-atelier-v1',mode:'etude',cible:'telstra,meteor2',options:options.filter(x=>selected.has(x[0])).map(x=>x[0]),activation:[]};}
+function readProfile(p){
+ if(!p||p.format!=='ultrawrt-atelier-v1'||p.cible!=='telstra,meteor2'||p.mode!=='etude'||!Array.isArray(p.activation)||p.activation.length||!Array.isArray(p.options)||p.options.length>options.length||new Set(p.options).size!==p.options.length||!p.options.every(id=>options.some(o=>o[0]===id)))throw Error();
+ choose(p.options);
+}
+$('save').onclick=()=>{
+ const a=document.createElement('a');const u=URL.createObjectURL(new Blob([JSON.stringify(profile(),null,2)],{type:'application/json'}));a.href=u;a.download='UltraWRT-profil.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),3000);
+};
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{if(f.size>16384)throw Error();readProfile(JSON.parse(await f.text()));$('msg').textContent=t('Sélection importée.','Selection imported.');}catch{$('msg').textContent=t('Profil non reconnu. Sélection conservée.','Invalid profile. Current selection kept.');} e.target.value='';
+};
+function radio(){
+ let sample=$('demo').value,is5=sample==='nr',real=sample==='real';
+ let data={modem:{firmware:'81107.7000.00.08.01.27',sim:'NOT INSERTED'}};
+ if(!real)data={modem:{sim:'READY',antenna:'internal'},network:{operator:t('Opérateur fictif','Demo carrier'),registration:'home network',tech:is5?'5G NSA (4G + 5G)':'4G (LTE)',mode:is5?19:3},wan:{up:true,uptime:4980,rx_bytes:843055320,tx_bytes:19700284},lte:{band:'B3',rsrp:-88,rsrq:-10,sinr:13},nr:is5?{band:'n78',rsrp:-93,rsrq:-11,sinr:18}:null,temps:{soc_max:52,md_rf:41}};
+ $('legend').textContent=real?t('Seules les informations connues lors du diagnostic sont affichées.','Only information available at the time of capture is shown.'):t('Simulation uniquement. Ces mesures ne proviennent pas de ton modem.','Simulated readings. These values do not come from your modem.');
+ $('cards').textContent='';
+ for(const [title,rows] of fiche(data,ui)){const el=document.createElement('article'),dl=document.createElement('dl');for(const [k,v] of rows){const row=document.createElement('div');row.append(txt('dt',k),txt('dd',v));dl.append(row);}el.append(txt('h3',title),dl);$('cards').append(el);}
+}
+$('demo').onchange=radio;
+function stock(){const r=inventory.filter(p=>p.toLowerCase().includes($('filter').value.toLowerCase().trim()));$('total').textContent=r.length+t(' sur ',' of ')+inventory.length;$('results').replaceChildren(...r.map(p=>txt('code',p)));}
+$('filter').oninput=stock;
+// Retenir les textes du modèle avant le premier rendu, jamais les données du modem.
+const staticLabels=[];
+for(const el of document.querySelectorAll('title,header *,main *')){
+ for(const node of el.childNodes){
+  if(node.nodeType===3 && Object.prototype.hasOwnProperty.call(english,node.data)){
+   const fr=node.data;
+   staticLabels.push(()=>{node.data=label(fr);});
+  }
+ }
+ for(const attr of ['aria-label','placeholder']){
+  const fr=el.getAttribute(attr);
+  if(fr) staticLabels.push(()=>el.setAttribute(attr,label(fr)));
+ }
+}
+function translate(){
+ document.documentElement.lang=ui.code;
+ $('language').value=ui.code;
+ staticLabels.forEach(apply=>apply());
+ $('stockcount').textContent=inventory.length+t(' paquets',' packages');
+ draw();radio();stock();
+}
+$('language').onchange=()=>{ui.set($('language').value);translate();};
+translate();go('home');
+</script></body></html>

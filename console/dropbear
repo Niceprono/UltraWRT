@@ -1,0 +1,13 @@
+config dropbear main
+ option enable '1'
+ option PasswordAuth 'off'
+ option RootPasswordAuth 'off'
+ option GatewayPorts 'off'
+ option LocalPortForward 'off'
+ option RemotePortForward 'off'
+ option DirectInterface 'lan'
+ option Port '22'
+ option IdleTimeout '15'
+ option MaxAuthTries '2'
+ option ForceCommand '/ram/report'
+ list keyfile '/etc/dropbear/dropbear_ed25519_host_key'

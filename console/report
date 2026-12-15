@@ -1,0 +1,36 @@
+#!/bin/sh
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+case "$SSH_ORIGINAL_COMMAND" in
+  etat|interface|mesures) ;;
+  *) echo 'REFUS_COMMANDE'; exit 1 ;;
+esac
+[ ! -t 0 ] || exit 1
+[ "$(awk '$2=="/"{v=$3} END{print v}' /proc/mounts)" = tmpfs ] || exit 2
+grep -q "^DISTRIB_RELEASE='25.12.6'" /etc/openwrt_release || exit 2
+[ "$(uname -r)" = 4.19.190 ] || exit 2
+if [ "$SSH_ORIGINAL_COMMAND" = interface ]; then exec cat /ram/interface.html; fi
+echo 'ULTRAWRT_RAM_1'
+printf 'SESSION '; sha256sum /proc/sys/kernel/random/boot_id | cut -c1-64
+echo 'RACINE tmpfs'
+awk '$1~/^\/dev\/(mmc|vd|sd|loop)/ || $3~/^(squashfs|ext4|overlay)$/ {n++} END{print "MONTAGES",n+0}' /proc/mounts
+disks=0; rw=0
+for d in /sys/class/block/*; do
+ case "${d##*/}" in ram*|zram*) continue;; loop*) [ "$(cat "$d/size")" = 0 ] && continue;; esac
+ disks=$((disks+1))
+ [ "$(cat "$d/ro")" = 1 ] || rw=$((rw+1))
+done
+echo "DISQUES $disks"
+echo "NON_PROTEGES $rw"
+if ubus call system watchdog 2>/dev/null | grep -q '"running"'; then echo 'SURVEILLANCE active'; else echo 'SURVEILLANCE inconnue'; fi
+if grep -qx '0' /proc/sys/net/ipv4/ip_forward && grep -qx '0' /proc/sys/net/ipv6/conf/all/forwarding; then echo 'TRANSFERT non'; else echo 'TRANSFERT inconnu'; fi
+if iptables -S INPUT | grep -qx -- '-P INPUT DROP' && ip6tables -S INPUT | grep -qx -- '-P INPUT DROP'; then echo 'FILTRAGE actif';else echo 'FILTRAGE inconnu';fi
+if [ "$SSH_ORIGINAL_COMMAND" = mesures ]; then
+ awk '/^MemTotal:/{print "TOTAL",$2} /^MemAvailable:/{print "DISPONIBLE",$2}' /proc/meminfo
+ awk -F. '{print "DUREE",$1}' /proc/uptime
+ awk '{print "CHARGE",$1}' /proc/loadavg
+ printf 'RECEPTION '; cat /sys/class/net/br-lan/statistics/rx_bytes
+ printf 'EMISSION '; cat /sys/class/net/br-lan/statistics/tx_bytes
+ printf 'LIEN '; cat /sys/class/net/br-lan/carrier
+ awk '$2 ~ /:(0050|01BB)$/ && $4=="0A"{n++} END{print "WEB",n+0}' /proc/net/tcp /proc/net/tcp6
+fi
+echo 'FIN'

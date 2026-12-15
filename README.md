@@ -1,0 +1,109 @@
+# UltraWRT
+
+[English](README.en.md) · [GPL v2](LICENSE) · [Résultats des essais](docs/Essais.md) · [Sécurité et confidentialité](SECURITY.md) · [Crédits et licences](NOTICE.md)
+
+UltraWRT propose une interface locale en français et en anglais pour l’**Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). On peut explorer les paquets, essayer la console hors ligne et consulter l’état du réseau mobile dans LuCI.
+
+> **Matériel expérimental.** Ce dépôt fournit des sources, des correctifs et des comptes rendus. Aucune image prête à flasher n’est distribuée. Le modèle AW1000 sans la mention Ultra utilise une autre plateforme. Une écriture sur une mauvaise partition peut empêcher le démarrage.
+
+## Pourquoi UltraWRT ?
+
+J’ai commencé à regarder de plus près le logiciel de mon AW1000 Ultra après avoir lu un avis sur la fiche du produit. Un acheteur signalait des problèmes de démarrage et de verrouillage de cellule. Un détail m’a surtout interpellé. D’après lui, on pouvait accéder à l’API du modem sans s’authentifier. Avant d’y mettre ma carte SIM, je voulais savoir ce qu’il en était sur mon exemplaire.
+
+J’ai donc relié le modem à un ordinateur par Ethernet, sans SIM ni connexion Internet. Sur le système livré, j’ai constaté que le service Web du modem était en écoute. Ce constat seul ne permet de dire ni si l’API exigeait une authentification ni si elle était accessible depuis Internet. J’ai aussi relevé que Telnet était actif et documenté séparément [sa configuration au démarrage](docs/Constat-Telnet.md).
+
+C’est ainsi qu’est né UltraWRT. Je voulais pouvoir consulter l’état de la 5G en français, choisir quels services activer et comprendre chaque modification du système. Je partage les sources, les résultats et les limites des essais pour que d’autres propriétaires puissent les vérifier sur leur matériel et contribuer au projet.
+
+## Changer de langue
+
+Choisir **Français** ou **English** dans l’en-tête de l’atelier et de la console, ou à côté du bouton d’actualisation de la vue mobile UltraWRT dans LuCI. La sélection conserve le profil, la simulation et les dernières mesures. Elle ne modifie aucun réglage radio.
+
+Au premier affichage, les pages locales suivent la langue du navigateur et la vue mobile suit celle de LuCI. Si la langue n’est pas prise en charge, l’affichage revient au français. Seul le code de langue est mémorisé lorsque le navigateur autorise le stockage local. Les fichiers ouverts séparément et les sessions privées peuvent avoir des préférences distinctes. Le reste des menus LuCI dépend des traductions du système.
+
+## Ce qui a été testé
+
+Le [bilan du 15 décembre 2026](docs/Essais.md) documente **OpenWrt 25.12.6 et Linux 6.12.122** sur un exemplaire, après une première installation en 6.12.118. L’emplacement A héberge le nouveau système. Les observations initiales sur le système vendeur figurent dans la [comparaison avant installation](docs/UltraWRT-comparaison-AB.md).
+
+- **Vérifié sur cet appareil** — démarrage, détection des deux radios Wi-Fi, dialogue avec le modem et retour sur l’emplacement B.
+- **À confirmer** — connexion cellulaire avec SIM, Wi-Fi chiffré en usage réel et liaison Ethernet à 2,5 Gbit/s. La récupération après une interruption d’écriture reste incertaine.
+
+## Améliorations de sécurité
+
+Les [essais sur un AW1000 Ultra](docs/Essais.md) concernent **UltraWRT sur l’emplacement A**. L’emplacement B conserve le [système livré](docs/UltraWRT-comparaison-AB.md) pour le secours. Un retour sur B rétablit aussi ses anciens services, dont Telnet.
+
+### Corrections vérifiées sur cet appareil
+
+| Contrôle | Résultat |
+| --- | --- |
+| Telnet | Le [service actif sur le système livré](docs/Constat-Telnet.md) était absent lors du premier essai sur A. |
+| SSH | Dropbear acceptait uniquement les clés Ed25519 sur le réseau local `br-lan`. L’authentification par mot de passe était désactivée. |
+| Administration LuCI | Le serveur web écoutait uniquement sur `127.0.0.1:80`. L’accès depuis l’ordinateur a été vérifié par tunnel SSH. |
+
+Ces trois contrôles datent de l’installation initiale sous Linux 6.12.118. **Ils restent à répéter sous 6.12.122.** Sur cette version, le [correctif du noyau](integration/UltraWRT-6.12.122.patch) traite l’avertissement FORTIFY lié au message d’horloge CCCI. Aucun avertissement FORTIFY n’est apparu au démarrage testé.
+
+### Signalements et vérifications restantes
+
+| Sujet | État et prochaine vérification |
+| --- | --- |
+| API du modem · TCP 10240 | Sur le système livré, le service était en écoute. L’absence d’authentification signalée par un acheteur reste à confirmer. Sur A, vérifier si le service est présent et, le cas échéant, ses restrictions d’accès. |
+| Wi-Fi · CVE-2025-20654 | Les pilotes signés `mt76` et `mt7915e` se chargent sous 6.12.122. Vérifier si les composants concernés par la CVE sont présents avant de conclure sur son applicabilité. |
+| Blocage au démarrage | Le [script de compilation amont](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/openwrt612/build-in-container.sh) vérifie l’absence de fichiers `fibo*`, dont `fibo_rndis.init`. Le système a démarré sur A. Il reste à tester la page **Système → Démarrage** de LuCI, où le blocage a été signalé. |
+| Liste des processus | Vérifier que **État → Processus** affiche et actualise la liste dans LuCI. |
+| Verrouillage de cellule (*Cell Lock*) | Cette fonction reste à développer. La [vue mobile](integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json) consulte l’état du modem en lecture seule. La sélection d’une bande ne verrouille pas une cellule. |
+
+## Essayer sur Mac sans modem
+
+Dans le menu **Code** de GitHub, choisir **Download ZIP** puis décompresser l’archive. Ouvrir les deux pages par double-clic ou depuis le Terminal dans le dossier obtenu.
+
+```sh
+open Atelier.html
+open console/Apercu.html
+```
+
+- **Atelier** permet de rechercher parmi 864 paquets, d’examiner les options et d’exporter un profil d’étude. Les scénarios LTE et 5G sont simulés. Choisir une option n’active aucun service.
+- **Console** affiche un relevé enregistré sous QEMU. L’aperçu fonctionne hors ligne, sans SSH ni mot de passe.
+- **LuCI** propose une vue cellulaire en français et en anglais. Les [droits de la vue](integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json) se limitent à la lecture de l’état.
+
+## Documentation technique
+
+Consulter le [guide de déploiement Linux 6.12](docs/Deploiement-612.md), l’[outil d’essai IPv6 sur l’emplacement A](integration/slotA-ipv6-trial.sh), le [bilan des essais](docs/Essais.md), la [comparaison des emplacements A et B](docs/UltraWRT-comparaison-AB.md), le [constat Telnet](docs/Constat-Telnet.md) et l’[étude des composants 5G](docs/UltraWRT-etude-5G.md). Ces documents concernent un exemplaire. L’origine de chaque modification du micrologiciel vendeur reste incertaine.
+
+## Vérifier une copie locale
+
+Depuis la racine du dépôt, avec Python 3 et Node.js. Le manifeste couvre tous les fichiers versionnés sauf lui-même. Il permet de repérer une différence avec la copie publiée.
+
+```sh
+shasum -a 256 -c SHA256SUMS
+python3 -I tests/verifier.py
+node integration/test-luci.cjs
+node tests/publication.cjs
+```
+
+Le dernier contrôle vérifie le contenu du dossier destiné à la publication, y compris les fichiers absents du manifeste. Il ignore le répertoire Git et ne contrôle donc ni les auteurs ni les anciens commits. Voir les [précautions de publication](SECURITY.md).
+
+Après une modification des modèles ou des fonctions partagées, exécuter `python3 -I atelier/assembler.py` puis `(cd console && python3 -I page.py)` pour reconstruire les trois pages avec leurs empreintes de script. Les tests comparent les pages produites aux pages du dépôt et vérifient les contrôles sur les rapports reçus.
+
+## Crédits et intégration au portage de dpusta
+
+Merci à [dpusta](https://github.com/dpusta/telstra-5g-modem-2) pour le portage sur MT6890 et aux communautés [OpenWrt](https://openwrt.org/) et [LuCI](https://github.com/openwrt/luci). Les [crédits et licences](NOTICE.md) précisent les sources et les modifications d’UltraWRT.
+
+Les fichiers LuCI adaptés s’appuient sur le [portage de dpusta à la révision étudiée](https://github.com/dpusta/telstra-5g-modem-2/tree/0138e998ad8baaece079ea65aef85bb8138628c6). Voir la [licence GPL-2.0 du projet amont](docs/LICENCE-AMONT.txt) et les [versions et empreintes retenues](integration/references.json).
+
+Avec une copie de cette révision dans le dossier voisin `telstra-5g-modem-2`, ces commandes vérifient six sources et préparent un correctif dans un répertoire temporaire. La dernière commande contrôle son application sans modifier la copie amont.
+
+```sh
+projet="$PWD"
+source_amont="$PWD/../telstra-5g-modem-2"
+essai="$(mktemp -d)" && (
+  cd "$essai" &&
+  python3 -I "$projet/integration/preparer.py" "$source_amont" &&
+  git -C "$source_amont" apply --check "$essai/interface-fr.patch" &&
+  printf '%s\n' "$essai"
+)
+```
+
+Les options figurent dans `selection.json` pour évaluation. Le correctif concerne la page, le menu, les droits et les traductions. Aucun déploiement automatique.
+
+## Confidentialité
+
+Conserver hors du dépôt les sauvegardes de partitions et de LuCI, données radio, configurations personnelles, clés, journaux bruts et images de démarrage. Examiner le contenu de chaque ajout, même si son nom passe les filtres de `.gitignore`.

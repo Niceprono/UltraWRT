@@ -1,0 +1,16 @@
+[
+["wireguard","WireGuard","VPN et accès","Socle","Tunnel privé pour joindre le réseau de la maison. Les outils sont prévus dans le portage. Aucun tunnel créé.",["wireguard-tools","luci-proto-wireguard"]],
+["openvpn","OpenVPN","VPN et accès","Catalogue","Pour les fournisseurs utilisant des profils OpenVPN. Vérifier les dépendances du pilote TUN.",["luci-app-openvpn","luci-i18n-openvpn-fr"]],
+["tailscale","Tailscale","VPN et accès","À étudier","Coordination externe par défaut. Le constructeur de dpusta exclut ce paquet. Gardé comme piste séparée.",[]],
+["pbr","Routage par appareil","VPN et accès","Catalogue","Choisir quels appareils passent par un VPN. À valider avec le pare-feu et le réseau mobile.",["luci-app-pbr","luci-i18n-pbr-fr"]],
+["wifi","Wi-Fi et réseau invité","Réseau","Socle","Pilotes Wi-Fi prévus. La création d’un réseau invité isolé demandera des règles de pare-feu.",[]],
+["sqm","Priorité au trafic","Réseau","Catalogue","SQM aide à limiter les temps de réponse pendant les téléchargements. Vérifier les modules du noyau.",["luci-app-sqm","luci-i18n-sqm-fr"]],
+["upnp","UPnP","Réseau","Socle","Permet aux appareils de demander des ouvertures de ports. À laisser inactif sans besoin précis.",["luci-app-upnp","luci-i18n-upnp-fr"]],
+["ddns","DNS dynamique","Réseau","Catalogue","Publier une adresse auprès d’un fournisseur. Peut être inutile derrière le partage d’adresse de l’opérateur.",["luci-app-ddns","luci-i18n-ddns-fr"]],
+["adblock","Filtrage des publicités","Confidentialité","Catalogue","Filtrage DNS local. Les listes de blocage demandent des mises à jour externes.",["luci-app-adblock","luci-i18n-adblock-fr"]],
+["doh","DNS chiffré","Confidentialité","Catalogue","Chiffrer les requêtes DNS vers un résolveur choisi. Ne change pas le DNS du Mac.",["luci-app-https-dns-proxy","luci-i18n-https-dns-proxy-fr"]],
+["stats","Statistiques locales","Suivi et 5G","Catalogue","Suivre le trafic et les températures. Prévoir un historique limité en mémoire.",["luci-app-statistics","luci-i18n-statistics-fr"]],
+["bands","Sélection des bandes","Suivi et 5G","Socle","Le portage propose une préférence LTE. L’interface affiche uniquement son état.",[]],
+["sms","SMS en local","Suivi et 5G","À étudier","Lecture locale envisagée. Compatibilité à vérifier avec MIPC. Aucun transfert de messages.",[]],
+["proxy","Proxys et profils avancés","VPN et accès","À étudier","Conserver le choix du logiciel pour plus tard. Les binaires du vendeur restent dans la sauvegarde.",[]]
+]
