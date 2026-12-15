@@ -10,7 +10,7 @@ Ce guide décrit les étapes prévues sur **Arcadyan AW1000 Ultra (MediaTek MT68
 
 ## 1. Prérequis (conservés hors du dépôt)
 
-Prévoir Bash, Git, Python 3, Docker, OpenSSH et `shasum`. Utiliser un nouveau dossier privé pour chaque sauvegarde. Garder le même terminal pour tout le guide. Sous macOS, y lancer d’abord `bash` : le shell par défaut, `zsh`, refuse les commentaires `#` collés avec une commande. Définir ensuite les chemins :
+Prévoir Bash, Git, Python 3, Docker, OpenSSH, OpenSSL et `shasum`. Utiliser un nouveau dossier privé pour chaque sauvegarde. Garder le même terminal pour tout le guide. Sous macOS, y lancer d’abord `bash` : le shell par défaut, `zsh`, refuse les commentaires `#` collés avec une commande. Définir ensuite les chemins :
 
 ```sh
 export PRIV=/chemin/prive                        # dossier privé hors Git, chemin court et sans espace
