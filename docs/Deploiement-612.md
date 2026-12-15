@@ -10,7 +10,11 @@ Ce guide décrit les étapes prévues sur **Arcadyan AW1000 Ultra (MediaTek MT68
 
 ## 1. Prérequis (conservés hors du dépôt)
 
-Prévoir Bash, Git, Python 3, Docker, OpenSSH, OpenSSL et `shasum`. Utiliser un nouveau dossier privé pour chaque sauvegarde. Garder le même terminal pour tout le guide. Sous macOS, y lancer d’abord `bash` : le shell par défaut, `zsh`, refuse les commentaires `#` collés avec une commande. Définir ensuite les chemins :
+Prévoir Bash, Git, Python 3, Docker, OpenSSH, OpenSSL et `shasum`. Utiliser un nouveau dossier privé pour chaque sauvegarde. Garder le même terminal pour tout le guide. Sous macOS, y lancer d’abord `bash` : le shell par défaut, `zsh`, refuse les commentaires `#` collés avec une commande.
+
+> **Compatibilité OS.** Les essais matériels ont été menés sous **macOS** ; les scripts sont prévus pour **macOS et Linux**. Sous **Windows**, les outils hors ligne et tests fonctionnent nativement et la construction des images est réalisable dans **WSL 2 + Docker Desktop**, mais la sauvegarde SSH et le flash en IPv6 link-local ne sont pas pris en charge sous Windows natif ni WSL 2 (passer par une clé USB Linux Live : voir [§7 · Procédure pour Windows](#7-procédure-pour-windows-wsl-2--clé-usb-linux-live)).
+
+Définir ensuite les chemins :
 
 ```sh
 export PRIV=/chemin/prive                        # dossier privé hors Git, chemin court et sans espace
@@ -324,3 +328,57 @@ Lorsque la version du noyau change (`CONFIG_MODULE_SIG_FORCE=y`), les trois modu
 - **Wi-Fi 5 GHz (`radio0`) :** conserver `HE80` pour exploiter les 4×4 chaînes MT7915 (le passage en `HE160` réduit la carte en 2×2), et activer WPA2/WPA3 sur les deux radios avant de les activer.
 - **Carte SIM / 5G :** vérifier l’enregistrement et le trafic dans LuCI (**Réseau → Cellulaire**) ou via `ubus call telstra-cell status`.
 - **Confidentialité :** ne jamais commiter de sauvegardes, journaux bruts, clés, adresses MAC/IPv6 personnelles ou images construites.
+
+---
+
+## 7. Procédure pour Windows (WSL 2 + clé USB Linux Live)
+
+> **Statut.** Cette variante n’a pas été testée de bout en bout sur matériel. Ne jamais exécuter le flash (`slotA-ipv6-trial.sh`) depuis PowerShell, Git Bash (pas de sockets SSH `ControlMaster` ni de découverte IPv6 link-local compatible) ni depuis WSL 2 (le réseau NAT virtuel bloque `fe80::…%IFACE`).
+
+### 7.1 Essai hors ligne et vérifications (Windows natif)
+
+`Atelier.html` et `console/Apercu.html` s’ouvrent directement dans un navigateur. Depuis PowerShell à la racine du dépôt (avec Python 3 et Node.js 18+) :
+
+```powershell
+python -I tests/verifier.py
+node integration/test-luci.cjs
+node tests/publication.cjs
+```
+
+### 7.2 Sauvegarde eMMC initiale depuis une clé USB Linux Live
+
+Avant de construire `rootfs_a` et `boot_a`, il faut vos propres copies `p41_rootfs_b.img` et `p39_boot_b.img` (ainsi que la sauvegarde complète des 51 partitions).
+
+1. Démarrer le PC Windows sur une **clé USB Linux Live** (Ubuntu ou Debian Live) et garder le Wi-Fi coupé pendant les opérations sur le câble Ethernet.
+2. Brancher uniquement le modem sur le port Ethernet du PC, repérer son interface (ex. `eth0` ou `enp...`) et **désactiver IPv4** dessus pour rester en IPv6 link-local isolé :
+   ```sh
+   export IFACE=eth0   # adapter au nom affiché par : ip -br link
+   # Si NetworkManager gère l’interface :
+   nmcli dev set "$IFACE" managed no 2>/dev/null || true
+   sudo ip -4 addr flush dev "$IFACE"
+   sudo ip link set "$IFACE" up
+   ```
+3. Monter un support privé (disque ou clé USB en `ext4` avec au moins **20 Go libres**, pour conserver `chmod 600`/`700`), définir `PRIV` dessus, puis exécuter exactement les étapes **§1.1, §1.2 et §1.3** (découverte `fe80::…`, `modem-b.known_hosts`, sauvegarde vérifiée des 51 partitions + `boot0`/`boot1` + GPT).
+
+### 7.3 Construction hors ligne des images sous Windows (WSL 2 + Docker Desktop)
+
+Une fois `p41_rootfs_b.img`, `p39_boot_b.img` et `$PRIV/hsm_test_keys` disponibles :
+
+1. Installer **WSL 2 (Ubuntu)** (`wsl --install -d Ubuntu` dans PowerShell administrateur) et **Docker Desktop** avec l’intégration WSL 2 activée (Docker Desktop fournit l’émulation `linux/arm64` via QEMU ; la compilation est plus lente sur x86-64 que sur Apple Silicon).
+2. Dans le terminal **Ubuntu (WSL 2)**, installer les prérequis (`perl` fournit `shasum`) :
+   ```sh
+   sudo apt update && sudo apt install -y git python3 openssh-client openssl perl
+   ```
+3. **Travailler dans le système de fichiers Linux de WSL (`$HOME/...`), jamais sous `/mnt/c/...`** (pour préserver les permissions `chmod 600`/`700`, les fins de ligne LF et les performances Docker) :
+   ```sh
+   export PRIV="$HOME/ultrawrt-priv"
+   export ULTRAWRT_DIR="$HOME/UltraWRT"
+   export DPUSTA_DIR="$HOME/telstra-5g-modem-2"
+   mkdir -p "$PRIV" && chmod 700 "$PRIV"
+   ```
+   Copier `p41_rootfs_b.img`, `p39_boot_b.img`, `admin_ed25519(.pub)` et `hsm_test_keys` dans `$PRIV`, cloner ce dépôt dans `$ULTRAWRT_DIR` (`git clone -c core.autocrlf=false ...`), puis suivre intégralement les **§2.1, §2.2** (et **§5** pour Linux 6.12.122).
+4. Recopier les fichiers produits (`boot-A.img`, `boot-A.img.sha256`, `racine-A.img`, `racine-A.img.sha256`, `hote-a.known_hosts`, `dropbear_ed25519_host_key`) sur votre support privé `ext4` et vérifier les empreintes SHA-256 après copie.
+
+### 7.4 Essai unique (`TRIES=1`) et engagement depuis Linux Live
+
+Redémarrer le PC sur la **clé USB Linux Live**, isoler de nouveau l’interface Ethernet en IPv6 link-local (§7.2), monter le support privé `$PRIV` (`chmod 600` sur les clés si nécessaire) et exécuter exactement les étapes **§3 et §4** avec `./integration/slotA-ipv6-trial.sh` (`status`, `DRYRUN=1`, `kernel`, `prepare`, `trial`, `verify-a`, `luci-tunnel`, `commit`).

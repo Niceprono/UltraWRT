@@ -70,7 +70,7 @@ Consulter le [guide de déploiement Linux 6.12](docs/Deploiement-612.md), le [sc
 
 ## Vérifier une copie locale
 
-Depuis la racine du dépôt, avec Python 3 et Node.js (sous Linux, `sha256sum -c SHA256SUMS` remplace `shasum -a 256 -c SHA256SUMS`). Le manifeste couvre tous les fichiers versionnés sauf lui-même. Il permet de repérer une différence avec la copie publiée.
+Depuis la racine du dépôt, avec Python 3 et Node.js (sous Linux, `sha256sum -c SHA256SUMS` remplace `shasum -a 256 -c SHA256SUMS` ; sous Windows PowerShell, remplacer `python3` par `python` et vérifier le manifeste depuis WSL ou `Get-FileHash`). Le manifeste couvre tous les fichiers versionnés sauf lui-même. Il permet de repérer une différence avec la copie publiée.
 
 ```sh
 shasum -a 256 -c SHA256SUMS
