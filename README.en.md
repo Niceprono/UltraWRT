@@ -4,6 +4,8 @@
 
 UltraWRT is an independent project for the **Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). It adds a bilingual cellular status view to LuCI and includes offline tools for exploring the software and reviewing test results.
 
+**Windows x64 · alpha** — [Download](https://github.com/Niceprono/UltraWRT/releases/tag/windows-v0.1.0-alpha.1) · [English guide](windows/README.en.md) · [Source](windows/). Unsigned executable, hardware validation pending. Start by reading device versions. Only A is an installation target. B remains the fallback.
+
 ## Why UltraWRT?
 
 I started looking into the software on my AW1000 Ultra after reading a review on the product listing. A buyer reported problems with startup and cell locking. One claim in particular caught my attention. The reviewer said the modem’s web API could be accessed without signing in. Before inserting my SIM, I wanted to find out whether that applied to my unit.

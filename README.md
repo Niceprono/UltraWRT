@@ -4,6 +4,8 @@
 
 UltraWRT propose une interface locale en français et en anglais pour l’**Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). On peut explorer les paquets, essayer la console hors ligne et consulter l’état du réseau mobile dans LuCI.
 
+**Windows x64 · alpha** — [Téléchargement](https://github.com/Niceprono/UltraWRT/releases/tag/windows-v0.1.0-alpha.1) · [Tutoriel en français](windows/README.md) · [Code source](windows/). Exécutable non signé, essais sur matériel en attente. Commencer par la lecture des versions. Seul A est prévu pour l’installation. B reste le secours.
+
 > **Matériel expérimental.** Ce dépôt fournit des sources, des correctifs et des comptes rendus. Aucune image prête à flasher n’est distribuée. Le modèle AW1000 sans la mention Ultra utilise une autre plateforme. Une écriture sur une mauvaise partition peut empêcher le démarrage.
 
 ## Pourquoi UltraWRT ?
