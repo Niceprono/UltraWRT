@@ -1,8 +1,10 @@
-# UltraWRT pour Mac · 0.1 alpha 2
+# UltraWRT pour Mac · 0.1 alpha 3
 
-[English](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-alpha.2/macos/README.en.md) · [Téléchargements](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [Code source](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.2/macos)
+[English](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-alpha.3/macos/README.en.md) · [Téléchargements](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3) · [Code source](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.3/macos)
 
-L’alpha 2 inclut les sources du nouveau dashboard LuCI pour les compilations privées. Ouvrir l’application ne met pas le modem à jour. Le noyau par défaut reste 6.12.118. La version 6.12.122 nécessite un kit signé vérifié séparément.
+**Alpha 3** · L’[assistant A/B](../docs/Alpha-3.md) nécessite un lot privé préparé avec Desktop. Le téléchargement ne déclenche aucune installation. L’[essai matériel de 4e984ffc](../docs/Essais.md#dashboard-4e984ffc) a suivi la procédure manuelle.
+
+L’alpha 3 inclut les sources du nouveau dashboard LuCI pour les compilations privées. Ouvrir l’application ne met pas le modem à jour. Le noyau par défaut reste 6.12.118. La version 6.12.122 nécessite un kit signé vérifié séparément.
 
 > **Version expérimentale pour l’Arcadyan AW1000 Ultra MT6890 uniquement.** Applications sans notarisation Apple. Installation sur modem depuis ces applications encore à valider. Une écriture interrompue peut empêcher le modem de démarrer. Pour une première évaluation, limitez-vous à la lecture des versions.
 
@@ -12,8 +14,8 @@ Dans le menu Pomme, ouvrez **À propos de ce Mac**. Vérifiez que vous disposez 
 
 | Indication sur le Mac | Archive |
 | --- | --- |
-| Puce Apple de série M | [Apple Silicon](https://github.com/Niceprono/UltraWRT/releases/download/desktop-v0.1.0-alpha.2/UltraWRT-macOS-Apple-Silicon.zip) |
-| Processeur Intel | [Intel](https://github.com/Niceprono/UltraWRT/releases/download/desktop-v0.1.0-alpha.2/UltraWRT-macOS-Intel.zip) |
+| Puce Apple de série M | [Apple Silicon](https://github.com/Niceprono/UltraWRT/releases/download/desktop-v0.1.0-alpha.3/UltraWRT-macOS-Apple-Silicon.zip) |
+| Processeur Intel | [Intel](https://github.com/Niceprono/UltraWRT/releases/download/desktop-v0.1.0-alpha.3/UltraWRT-macOS-Intel.zip) |
 
 Les empreintes des archives figurent dans `SHA256SUMS.txt` sur la page de la préversion. Décompressez le ZIP dans le Finder puis ouvrez **UltraWRT.app**. Python est inclus. La détection ne nécessite ni terminal ni Docker.
 

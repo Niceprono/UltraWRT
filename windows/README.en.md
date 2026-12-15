@@ -1,8 +1,10 @@
-# UltraWRT · Windows guide · 0.1 alpha 2
+# UltraWRT · Windows guide · 0.1 alpha 3
 
-[Français](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-alpha.2/windows/README.md) · [Source](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.2/windows) · [GitHub Releases](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2)
+[Français](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-alpha.3/windows/README.md) · [Source](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.3/windows) · [GitHub Releases](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3)
 
-Alpha 2 includes the updated LuCI dashboard sources for private builds. Opening the desktop app does not update the modem. The default kernel is 6.12.118. The optional 6.12.122 build needs a separately verified signed kit.
+**Alpha 3** · The [A/B assistant](../docs/Alpha-3.md) requires a prepared private Desktop bundle. Downloading an update does not authorize installation. The [4e984ffc hardware test](../docs/Essais.md#dashboard-4e984ffc) used a separate manual process.
+
+Alpha 3 includes the updated LuCI dashboard sources for private builds. Opening the desktop app does not update the modem. The default kernel is 6.12.118. The optional 6.12.122 build needs a separately verified signed kit.
 
 > **Unsigned prototype, not tested on hardware.** Start with version inspection. This application can write to the device and may brick it. Do not use it on a device you cannot afford to lose. Testing does not guarantee recovery. No telemetry. Never share the private folder.
 

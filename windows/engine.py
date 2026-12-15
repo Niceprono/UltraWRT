@@ -284,7 +284,14 @@ def preflight(d):
     set -e
     set -o pipefail || exit 1
     for app in blockdev dd mktemp zcat head hexdump sha256sum sync df awk reboot; do
-        command -v "$app" >/dev/null || exit 1
+        if [ "$app" = blockdev ] && ! command -v blockdev >/dev/null; then
+            grep -qw bootslot=b /proc/cmdline || exit 1
+            for n in 1 26 28; do
+                test "$(cat /sys/class/block/mmcblk0p$n/ro)" = 0 || exit 1
+            done
+        else
+            command -v "$app" >/dev/null || exit 1
+        fi
     done
     awk '$5=="/tmp" {n++; if (/ - tmpfs /) mem++} END {exit !(n==1 && mem==1)}' /proc/self/mountinfo || exit 1
     echo ready
@@ -317,15 +324,16 @@ def switch(d,before,new):
     d.run("""set -e
 p=/dev/mmcblk0p1
 f=$(mktemp /tmp/uw.XXXXXX)
-trap 'rm -f "$f"; blockdev --setro "$p" || true' EXIT
+trap 'rm -f "$f"; if command -v blockdev >/dev/null; then blockdev --setro "$p" || true; fi' EXIT
 printf '%s' > "$f"
 test "$(hexdump -v -e '1/1 "%%02x"' "$f")" = %s
-blockdev --setrw "$p"
+if command -v blockdev >/dev/null; then blockdev --setrw "$p"; fi
+test "$(cat /sys/class/block/${p##*/}/ro)" = 0
 dd if="$f" of="$p" bs=1 seek=2056 count=8 conv=notrunc,fsync
 sync
-blockdev --setro "$p" """%(payload,new[16:]))
+if command -v blockdev >/dev/null; then blockdev --setro "$p"; fi """%(payload,new[16:]))
     check(d.misc()==new,'État non confirmé, ne pas redémarrer|State unconfirmed, do not reboot')
-def deploy(d,folder,write,log,cancel,manifest=None):
+def deploy(d,folder,write,log,cancel,manifest=None,*,previous=None):
     check(type(write) is bool,'Mode invalide|Invalid mode')
     check(not write or (isinstance(manifest,str) and re.fullmatch('[0-9a-f]{64}',manifest)),
           'Simulation requise|Simulation required')
@@ -339,7 +347,16 @@ def deploy(d,folder,write,log,cancel,manifest=None):
     bound(d,folder,False)
     with (folder/'p41.img').open('rb') as f:
         check(hashlib.sha256(f.read(107885248)).hexdigest()==STOCK,'Version B différente|B version mismatch')
-    check(b['files']['p26']==b['files']['p39'] and b['files']['p27']==b['files']['p40'],'A diffère du système B|A differs from stock B')
+    if previous is None:
+        check(b['files']['p26']==b['files']['p39'] and b['files']['p27']==b['files']['p40'],
+              'A diffère du système B|A differs from stock B')
+    else:
+        check(state==ORIG and type(previous) is tuple and len(previous)==3
+              and all(re.fullmatch('[0-9a-f]{64}',h) for h in previous)
+              and previous==tuple(b['files'][n] for n in ('p26','p28','p27'))
+              and previous==tuple(d.sha(n) for n in ('p26','p28','p27'))
+              and m.get('previous') and m.get('sequence',0)>0,
+              'Ancien A ou sauvegarde modifié|Previous A or backup changed')
     for n,f in [('26','boot-A.img'),('28','racine-A.img')]:
         check(d.sha('p'+n) in (b['files']['p'+n],m[f]),'A a changé|Slot A changed')
     for n,f in [('26','boot-A.img'),('28','racine-A.img')]:
@@ -366,11 +383,12 @@ def deploy(d,folder,write,log,cancel,manifest=None):
                     d.run("""set -e
 set -o pipefail
 p=/dev/mmcblk0p%s
-trap 'blockdev --setro "$p" || true' EXIT
-blockdev --setrw "$p"
+trap 'if command -v blockdev >/dev/null; then blockdev --setro "$p" || true; fi' EXIT
+if command -v blockdev >/dev/null; then blockdev --setrw "$p"; fi
+test "$(cat /sys/class/block/${p##*/}/ro)" = 0
 zcat %s | dd of="$p" bs=1M conv=fsync
 sync
-blockdev --setro "$p"
+if command -v blockdev >/dev/null; then blockdev --setro "$p"; fi
 echo 3 > /proc/sys/vm/drop_caches"""%(n,path))
                     check(d.sha('p'+n)==m[f],'Relecture incorrecte|Read-back failed')
                     bound(d,folder,False)
@@ -385,19 +403,22 @@ echo 3 > /proc/sys/vm/drop_caches"""%(n,path))
         inactive(d)
         switch(d,state,TRIAL)
         d.run('sync; (sleep 3; reboot) >/dev/null 2>&1 </dev/null &')
-def finish(d,folder,back):
+def finish(d,folder,back,*,expected=None):
     check(type(back) is bool,'Mode invalide|Invalid mode')
     state=d.guard(True) if back else d.health()
     preflight(d)
     bound(d,folder,True)
     if not back:
         check(state in (TRIAL,USED),'Essai A requis|Trial A required')
-        m=images(folder)
+        m=images(folder,expected) if expected is not None else images(folder)
         version=m.get('kernel','6.12.118')
         check(version in ('6.12.118','6.12.122') and
               re.fullmatch(re.escape(version)+r'([-+][a-zA-Z0-9._+-]+)?',d.run('uname -r')),
               'Version démarrée différente|Running kernel mismatch')
         check(d.sha('p26')==m['boot-A.img'],'Image de démarrage différente|Boot image mismatch')
+    if expected is not None:
+        check(not back and state==USED and digest(folder/'images.json')==expected,
+              'Essai ou manifeste différent|Trial or manifest changed')
     switch(d,state,ORIG if back else ACTIVE)
     if back:d.run('sync; (sleep 3; reboot) >/dev/null 2>&1 </dev/null &')
 class Tunnel(socketserver.ThreadingTCPServer):

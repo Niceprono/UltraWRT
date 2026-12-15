@@ -1,5 +1,15 @@
 # Ce que les essais ont établi
 
+## Dashboard 4e984ffc
+
+Le 16 décembre 2026, un AW1000 Ultra Meteor2 a redémarré automatiquement sur A avec la version privée `612-21-uw4e984ffc`, OpenWrt 25.12.6 et Linux 6.12.122. La clé d’hôte attendue a été reconnue après 40 secondes. Le sélecteur et les trois partitions de secours B avaient les mêmes empreintes intégrales avant et après ce redémarrage. Aucun essai de panne forcée.
+
+Les neuf onglets de LuCI ont été contrôlés après authentification aux formats ordinateur et téléphone. L’onglet Système indiquait A, la version lue dans `/rom` et les deux témoins présents. L’actualisation manuelle et la reprise du suivi ont réussi. Une erreur de lecture `uci/get` est apparue sur la page de connexion et à la déconnexion. Aucune exception JavaScript pendant le parcours authentifié.
+
+Le test a utilisé un lot privé et une installation manuelle depuis B. L’image de démarrage sur A était déjà conforme. Seule l’image racine de A a été remplacée avant l’essai unique et la validation. Cette expérience ne valide ni l’installation automatique par Desktop, ni le retour après panne, ni les performances mobiles. Les données mobiles étaient déconnectées. La réception LTE et NR et le verrouillage de cellule restent à essayer avec une SIM active.
+
+Le suffixe `4e984ffc` identifie le correctif du dashboard testé. La version publique Desktop contient les sources nécessaires aux compilations privées. Elle ne contient aucune image de l’appareil ni clé d’hôte.
+
 ## Dashboard ba97d44d
 
 Le 15 décembre 2026, un AW1000 Ultra Meteor2 sans SIM a redémarré automatiquement sur A après validation de l’essai unique. La version privée `612-20-uwba97d44d` utilise OpenWrt 25.12.6 et Linux 6.12.122. Le suffixe correspond aux huit premiers caractères du SHA-256 du correctif local du dashboard. L’alpha 2 renomme ensuite un compteur JavaScript local pour éviter un faux positif du contrôle de publication.

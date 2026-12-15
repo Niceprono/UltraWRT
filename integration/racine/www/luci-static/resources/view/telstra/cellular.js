@@ -992,9 +992,13 @@ return view.extend({
           ['network/dhcp',t('DHCP et réservations IP','DHCP and IP reservations')],['network/dns','DNS'],
           ['network/firewall',t('Pare-feu','Firewall')],['network/firewall/forwards',t('Redirections','Port forwarding')],
           ['status/overview',t('Baux et clients','Leases and clients')]])];
+      const marker = value => value === true ? t('Présent','Present') :
+        value === false ? t('Absent','Absent') : missing;
       return [
-        grid(block(t('Versions et démarrage','Versions and boot'),rows([['OpenWrt',clean(sys.release)],['Linux',clean(sys.kernel)],
+        grid(block(t('Versions et démarrage','Versions and boot'),rows([['UltraWRT',clean(sys.image)],['OpenWrt',clean(sys.release)],['Linux',clean(sys.kernel)],
           [t('Emplacement actif','Active slot'),['A','B'].includes(sys.slot) ? sys.slot : missing],
+          [t('Témoin bootguard','Bootguard marker'),marker(sys.bootguard)],
+          [t('Témoin plateforme','Platform marker'),marker(sys.platform)],
           ['RAM',mb(sys.memory_total)],[t('Stockage /overlay','Storage /overlay'),mb(sys.storage_total)]])),
           block(g[5][0],rows(g[5][1]))),
         hardware(sys,snapshot.temps),

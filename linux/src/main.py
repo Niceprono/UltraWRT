@@ -4,6 +4,11 @@ from PySide6.QtCore import Qt, Signal, QThread, QUrl, QTimer, QLockFile
 from PySide6.QtGui import QIcon,QDesktopServices,QPixmap,QPainter,QColor,QPen
 from PySide6.QtWidgets import *
 import sys
+if not getattr(sys, 'frozen', False) and not (Path(__file__).parent/'desktop').is_dir():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from desktop.assistant_ui import Assistant
+from desktop.alpha3 import Refused
+
 def logo():
     pm=QPixmap(128,128);pm.fill(Qt.transparent)
     p=QPainter(pm);p.setRenderHint(QPainter.Antialiasing)
@@ -18,7 +23,7 @@ class Worker(QThread):
     result=Signal(object,str)
     def run(self):
         try: self.result.emit(self.fn(self.report.emit),'')
-        except Stop as e:self.result.emit(None,str(e))
+        except (Stop, Refused) as e:self.result.emit(None,str(e))
         except paramiko.AuthenticationException:self.result.emit(None,'Authentification refusée. Vérifiez la clé ou le mot de passe.|Authentication failed. Check the key or password.')
         except (FileNotFoundError,FileExistsError) as e:self.result.emit(None,('Fichier absent ou déjà présent|Missing or existing file')+' • '+Path(e.filename or '').name)
         except Exception as e:self.result.emit(None,type(e).__name__+' • '+('Vérifiez le dossier, les droits et la connexion.|Check folder, permissions and connection.'))
@@ -52,22 +57,24 @@ class Window(QMainWindow):
     def init(self):
         old=self.centralWidget()
         if old: self.takeCentralWidget().deleteLater()
-        self.labels=['Connexion|Connection','Sauvegarde|Backup','Images|Images','Installation|Installation','Démarrage|Startup','Aide|Help']
+        self.labels=['Connexion|Connection','Sauvegarde|Backup','Images|Images','Installation|Installation','Démarrage|Startup','Aide|Help','Assistant A/B|A/B assistant']
         side=self.box(False,6);side.setObjectName('side');side.setFixedWidth(222);side.setAttribute(Qt.WA_StyledBackground);side.layout().setContentsMargins(16,25,16,22)
         icon=QLabel();icon.setPixmap(logo().scaled(42,42,Qt.KeepAspectRatio,Qt.SmoothTransformation))
         self.add(side,self.row(icon,self.label('UltraWRT','brand'),None),self.label('AW1000 ULTRA     /     5G','model'))
         side.layout().addSpacing(30)
         self.nav=[]
         for i,l in enumerate(self.labels):
-            b=self.btn(('0%d    '%(i+1) if i<5 else '?      ')+l.split('|')[self.en],lambda i=i:self.go(i),'nav')
-            b.setCheckable(True);self.nav.append(b);self.add(side,b)
+            b=self.btn(('0%d    '%(i+1) if i<5 else ('?      ' if i==5 else '06    '))+l.split('|')[self.en],lambda i=i:self.go(i),'nav')
+            b.setCheckable(True);self.nav.append(b)
+        for index in (0,1,2,3,4,6,5):
+            self.add(side,self.nav[index])
         self.lang=self.btn('English' if not self.en else 'Français',self.language,'lang')
-        self.add(side,None,self.label('Linux    ·    0.1  ALPHA 2','model'),self.lang)
+        self.add(side,None,self.label('Linux    ·    0.1  ALPHA 3','model'),self.lang)
         main=self.box(False,14);main.layout().setContentsMargins(26,22,26,20)
-        self.path=QLineEdit();self.path.setReadOnly(True);self.path.setPlaceholderText(self.tr2('Dossier privé sur le PC|Private folder on this PC'))
+        self.path=QLineEdit();self.path.setReadOnly(True);self.path.setPlaceholderText(self.tr2('Dossier privé de l’appareil|Private device folder'))
         self.stack=QStackedWidget();self.title=self.label('','title')
         self.pages=[]
-        for i in range(6):
+        for i in range(len(self.labels)):
             s=QScrollArea();s.setWidgetResizable(True);s.setFrameShape(QFrame.NoFrame)
             page=self.box();self.pages.append(page);s.setWidget(page);self.stack.addWidget(s)
         self.status=self.label('En attente  •  Aucune écriture automatique|Idle  •  No automatic writes','status')
@@ -97,7 +104,7 @@ class Window(QMainWindow):
                               self.tr2('Linux 6.12.122 · kit local signé|Linux 6.12.122 · signed local kit')])
         self.sdk=QLineEdit();self.sdk.setReadOnly(True);self.sdk.setPlaceholderText('hsm_test_keys')
         self.add(self.pages[2],self.label('Construction expérimentale depuis votre sauvegarde. La première compilation peut prendre plusieurs heures.|Experimental build from your backup. The first build may take several hours.'),
-            self.card(self.label('OpenWrt 25.12.6','lead'),self.kernel,self.label('Git, Docker, Internet et clés SDK compatibles requis. Débranchez le modem pour cette étape. Les sources dpusta sont téléchargées puis exécutées localement.|Requires Git, Docker, Internet and matching SDK keys. Disconnect the modem for this step. Downloads and runs dpusta sources locally.'),self.row(self.btn('Vérifier les outils|Check tools',lambda:self.act('pre')),self.btn('Guide Linux|Linux guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.2/linux'))),self.row(self.sdk,self.btn('Clés SDK|SDK keys',self.choose_sdk)),self.btn('Construire et signer|Build and sign',lambda:self.act('build'),'primary')),
+            self.card(self.label('OpenWrt 25.12.6','lead'),self.kernel,self.label('Git, Docker, Internet et clés SDK compatibles requis. Débranchez le modem pour cette étape. Les sources dpusta sont téléchargées puis exécutées localement.|Requires Git, Docker, Internet and matching SDK keys. Disconnect the modem for this step. Downloads and runs dpusta sources locally.'),self.row(self.btn('Vérifier les outils|Check tools',lambda:self.act('pre')),self.btn('Guide Linux|Linux guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.3/linux'))),self.row(self.sdk,self.btn('Clés SDK|SDK keys',self.choose_sdk)),self.btn('Construire et signer|Build and sign',lambda:self.act('build'),'primary')),
             self.card(self.label('boot-A.img    +    racine-A.img','lead'),self.btn('Contrôler les images locales|Check local images',lambda:self.act('images'))),None)
         self.target=QComboBox();self.target.addItems([self.tr2('A    •    Installation UltraWRT|A    •    Install UltraWRT'),self.tr2('B    •    Système d’origine|B    •    Stock system')])
         self.explain=self.label('')
@@ -111,16 +118,20 @@ class Window(QMainWindow):
             self.card(self.label('A    /    UltraWRT','lead'),self.label('Premier accès LuCI sur A · définissez un mot de passe unique avec passwd via SSH. SSH reste limité aux clés.|First LuCI login on A · set a unique password using passwd over SSH. SSH remains key-only.'),self.btn('Vérifier le noyau, les radios et le secours|Check kernel, radios and recovery',lambda:self.act('health')),self.btn('Tableau de bord par SSH|Dashboard over SSH',lambda:self.act('luci')),self.btn('Conserver A au démarrage|Keep A as the default',lambda:self.act('commit'),'primary')),
             self.card(self.label('B    /    Système d’origine|B    /    Original system','lead'),self.btn('Réactiver B et redémarrer|Reactivate B and restart',lambda:self.act('back'),'danger')),None)
         self.add(self.pages[5],self.card(self.label('Arcadyan AW1000 Ultra   /   MT6890','lead'),self.label('Alpha non validée sur matériel. Utilisez une liaison Ethernet directe et isolée. Comparez la clé SSH avant de saisir le mot de passe. Le dossier privé contient des secrets. Conservez-le sur un disque chiffré. Ne le partagez jamais.|Alpha, untested on hardware. Use an isolated direct Ethernet link. Check the SSH key before entering a password. The private folder contains secrets. Keep it on an encrypted drive and never share it.'),
-            self.btn('Guide du projet|Project guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.2/linux')),
+            self.btn('Guide du projet|Project guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.3/linux')),
             self.btn('Atelier hors ligne|Offline workshop',lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(RES/'Atelier.html'))))),
             self.card(self.label('Linux   •   Docker','lead'),self.label('La détection Ethernet utilise iproute2 et ping. La construction nécessite Docker avec émulation ARM64. Lancez UltraWRT sans sudo.|Ethernet discovery uses iproute2 and ping. Builds require Docker with ARM64 emulation. Run UltraWRT without sudo.'),
             self.row(self.btn('Docker',lambda:self.link('https://docs.docker.com/engine/install/')))),None)
+        self.assistant=Assistant(self)
         self.go(0);self.reset_pin()
     def link(self,u):QDesktopServices.openUrl(QUrl(u))
     def go(self,i):
+        if i!=6:self.assistant.invalidate();self.assistant.access.setText('')
         self.stack.setCurrentIndex(i);self.title.setText(self.tr2(self.labels[i]))
         for j,b in enumerate(self.nav):b.setChecked(i==j)
     def reset_pin(self,*args):
+        self.assistant.invalidate()
+        self.assistant.b_password_field.clear()
         self.confirmed=None;self.checked=None;self.healthy=None
         self.pin.setText('SHA256   —');self.trust.setChecked(False);self.pw.clear()
         a=self.mode.currentIndex()==1
@@ -128,10 +139,12 @@ class Window(QMainWindow):
         self.info.setText(self.tr2('Versions disponibles après connexion SSH.|Versions available after SSH login.'))
         self.select_target()
     def select_target(self,*args):
+        if hasattr(self,"assistant"):self.assistant.invalidate()
         a=self.target.currentIndex()==0
         self.explain.setText(self.tr2('p26 + p28   •   32 + 256 Mio. Effectuez la simulation avant l’écriture. B reste intact, récupération incertaine.|p26 + p28   •   32 + 256 MiB. Run the simulation before writing. B is preserved. Recovery is not guaranteed.' if a else 'p39 + p41   •   B est protégé. L’image actuelle requiert p28. Utilisez Démarrage pour revenir sur B.|p39 + p41   •   B is protected. This image requires p28. Use Startup to return to B.'))
         self.test.setEnabled(a);self.write.setEnabled(a and bool(self.checked))
     def language(self):
+        self.assistant.cancel()
         i=self.stack.currentIndex();folder=self.path.text();sdk=self.sdk.text();kernel=self.kernel.currentIndex()
         self.en=not self.en;self.init();self.path.setText(folder);self.sdk.setText(sdk);self.kernel.setCurrentIndex(kernel);self.go(i)
     def browse(self):
@@ -278,7 +291,7 @@ class Window(QMainWindow):
             self.bar.setRange(0,100);self.bar.setValue(0 if error else 100)
             if error:
                 self.msg(error)
-                if op in ('install','commit','back'):
+                if op in ('install','commit','back') or (op=='alpha3' and self.alpha3_progress['changed']):
                     self.checked=None;self.select_target()
                     QMessageBox.critical(self,'UltraWRT',self.tr2('État incertain. Ne pas redémarrer ni débrancher. Vérifiez le modem avant toute autre action.|State unknown. Do not reboot or unplug. Check the modem before proceeding.'))
             else:self.msg('Terminé|Done');done(obj)
@@ -286,6 +299,7 @@ class Window(QMainWindow):
         self.job.report.connect(update,Qt.QueuedConnection);self.job.result.connect(end,Qt.QueuedConnection);self.job.start()
     def closeEvent(self,e):
         if self.busy:e.ignore();return
+        self.assistant.cancel()
         if self.tunnel:self.tunnel.close()
         e.accept()
 STYLE="""
@@ -306,6 +320,7 @@ QPushButton#nav:hover,#lang{background:#163c46;color:white;border:none}
 QPushButton#nav:checked{background:#173d47;color:#5befd5}
 #primary{background:#086c64;color:white;border:none;padding:10px} #primary:hover{background:#045a50}
 #danger{background:#a23e27;color:white;border:none;padding:10px}
+QComboBox::drop-down{border:none;width:22px}
 QPushButton:disabled,#danger:disabled,#primary:disabled{background:#e3ebeb;color:#758f94}
 QProgressBar{border:none;background:#dbe8e7;border-radius:2px} QProgressBar::chunk{background:#0b9f84}
 QCheckBox{spacing:9px} QScrollBar:vertical{width:9px;background:#edf3f3} QScrollBar::handle:vertical{background:#afc9c9;border-radius:4px;min-height:36px}
@@ -318,8 +333,9 @@ if __name__=='__main__':
     if not lock.tryLock(0):sys.exit(1)
     w=Window()
     if '--self-test' in sys.argv:
+        if w.assistant.run.isEnabled() or w.assistant.timer.isActive():sys.exit(5)
         for locale in range(2):
-            for i in range(6):
+            for i in range(len(w.labels)):
                 w.go(i)
                 if w.grab().isNull():sys.exit(2)
             w.language()

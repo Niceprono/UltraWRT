@@ -1,8 +1,10 @@
-# UltraWRT · Guide Windows · 0.1 alpha 2
+# UltraWRT · Guide Windows · 0.1 alpha 3
 
-[English](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-alpha.2/windows/README.en.md) · [Source](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.2/windows) · [GitHub Releases](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2)
+[English](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-alpha.3/windows/README.en.md) · [Source](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.3/windows) · [GitHub Releases](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3)
 
-L’alpha 2 inclut les sources du nouveau dashboard LuCI pour les compilations privées. Ouvrir l’application ne met pas le modem à jour. Le noyau par défaut reste 6.12.118. La version 6.12.122 nécessite un kit signé vérifié séparément.
+**Alpha 3** · L’[assistant A/B](../docs/Alpha-3.md) nécessite un lot privé préparé avec Desktop. Le téléchargement ne déclenche aucune installation. L’[essai matériel de 4e984ffc](../docs/Essais.md#dashboard-4e984ffc) a suivi la procédure manuelle.
+
+L’alpha 3 inclut les sources du nouveau dashboard LuCI pour les compilations privées. Ouvrir l’application ne met pas le modem à jour. Le noyau par défaut reste 6.12.118. La version 6.12.122 nécessite un kit signé vérifié séparément.
 
 > **Prototype non signé et non testé sur modem.** Commencer par la lecture des versions. Ne pas utiliser pour flasher un appareil dont la perte serait problématique. Le programme peut réellement écrire sur le modem. L’autotest ne garantit ni le démarrage ni la récupération. Pas de télémétrie. Ne jamais partager le dossier privé.
 

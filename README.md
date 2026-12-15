@@ -4,9 +4,11 @@
 
 UltraWRT propose une interface locale en français et en anglais pour l’**Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). On peut explorer les paquets, essayer la console hors ligne et consulter l’état du réseau mobile dans LuCI.
 
+**[Desktop 0.1.0 Alpha 3](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3)** · [Assistant A/B](docs/Alpha-3.md). Installez un lot privé préparé ou récupérez une mise à jour signée et chiffrée depuis un dépôt GitHub privé. Le téléchargement laisse l’installation désarmée. L’installation par Desktop reste expérimentale.
+
 ## Dashboard 4G et 5G · essai sur AW1000 Ultra
 
-Le [test sans SIM](docs/Essais.md#dashboard-ba97d44d) a confirmé le démarrage automatique sur A et le fonctionnement des neuf onglets. Les trois partitions de secours B ont conservé les mêmes empreintes. Les mesures LTE et NR en réseau et le verrouillage de cellule restent à valider avec une SIM active.
+Le [test de 4e984ffc sur un AW1000 Ultra](docs/Essais.md#dashboard-4e984ffc) confirme le démarrage automatique sur A, les neuf onglets et les empreintes inchangées du secours B. L’onglet Système affiche la version active et les deux témoins de démarrage. Les mesures LTE et NR et le verrouillage de cellule restent à tester avec une SIM active.
 
 Dans **LuCI → Réseau → UltraWRT**, neuf sections regroupent le suivi du modem, les graphiques, l’export CSV et un assistant de placement. Les réglages avancés restent dans LuCI classique. Le service de lecture et le dépôt d’un essai utilisent des droits distincts. Le diagnostic et les essais radio temporaires sont séparés. Le drainage CCMNI est déjà dans le portage épinglé. Aucun gain de latence sur appareil n’est établi.
 
@@ -17,15 +19,15 @@ L’onglet [Captures](docs/Dashboard.md) compare les dessertes 4G et 5G des fich
 - [Architecture](docs/Architecture.md) · [CCMNI et GRO](docs/CCMNI.md) · [Mesures](docs/Performance.md) · [Compilation et signatures](docs/Build.md)
 - [Comparaison avec BYTE](docs/Competitive-analysis.md) · [Prochaines priorités](docs/Roadmap.md)
 
-**Les téléchargements ci-dessous sont les anciennes versions alpha.** Les contrôles supplémentaires et le choix d’un kit signé 6.12.122 sont disponibles dans les sources de cette branche. Aucun kit public de confiance n’est fourni.
+## Téléchargements Desktop · Alpha 3
 
-L’alpha 2 inclut les sources LuCI pour les compilations privées. Elle ne contient aucune image à flasher. Le noyau par défaut reste 6.12.118. Le kit 6.12.122 signé est optionnel et doit être vérifié séparément.
+L’alpha 3 inclut les sources LuCI pour les compilations privées. Elle ne contient aucune image à flasher. Le noyau par défaut reste 6.12.118. Le kit 6.12.122 signé est optionnel et doit être vérifié séparément.
 
-**Windows x64 · alpha 2** — [Téléchargement](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [Tutoriel en français](windows/README.md) · [Code source](windows/). Exécutable non signé, essais sur matériel en attente. Commencer par la lecture des versions. Seul A est prévu pour l’installation. B reste le secours.
+**Windows x64 · alpha 3** — [Téléchargement](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3) · [Tutoriel en français](windows/README.md) · [Code source](windows/). Exécutable non signé, essais sur matériel en attente. Commencer par la lecture des versions. Seul A est prévu pour l’installation. B reste le secours.
 
-**Mac · alpha 2** — [Apple Silicon et Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [Tutoriel en français](macos/README.md) · [Code source](macos/). macOS 14 ou ultérieur. Applications sans notarisation Apple. Installation par application à valider sur modem.
+**Mac · alpha 3** — [Apple Silicon et Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3) · [Tutoriel en français](macos/README.md) · [Code source](macos/). macOS 14 ou ultérieur. Applications sans notarisation Apple. Installation par application à valider sur modem.
 
-**Linux x86-64 · alpha 2** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [Tutoriel en français](linux/README.md) · [Sources](linux/). Première alpha lancée sous Debian 13 en machine virtuelle. Essais sur modem en attente.
+**Linux x86-64 · alpha 3** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3) · [Tutoriel en français](linux/README.md) · [Sources](linux/). Première alpha lancée sous Debian 13 en machine virtuelle. Essais sur modem en attente.
 
 > **Matériel expérimental.** Ce dépôt fournit des sources, des correctifs et des comptes rendus. Aucune image prête à flasher n’est distribuée. Le modèle AW1000 sans la mention Ultra utilise une autre plateforme. Une écriture sur une mauvaise partition peut empêcher le démarrage.
 
