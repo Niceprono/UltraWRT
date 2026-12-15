@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=UltraWRT
+Comment=Inspect and back up an Arcadyan AW1000 Ultra
+Comment[fr]=Inspecter et sauvegarder un Arcadyan AW1000 Ultra
+Exec=UltraWRT
+Icon=ultrawrt
+Terminal=false
+Categories=Network;Utility;

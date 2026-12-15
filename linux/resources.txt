@@ -1,0 +1,17 @@
+Atelier.html
+Profil-initial.json
+integration/durcir-rootfs.sh
+integration/index-fr.json
+integration/options.json
+integration/preparer.py
+integration/racine/usr/share/luci/menu.d/luci-app-telstra-cell.json
+integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json
+integration/racine/www/luci-static/resources/view/telstra/cellular.js
+integration/references.json
+integration/selection-initiale.json
+integration/slotA-ipv6-trial.sh
+integration/socle-dpusta.txt
+integration/test-luci.cjs
+integration/tests_radio.py
+integration/traductions.txt
+integration/UltraWRT-6.12.122.patch

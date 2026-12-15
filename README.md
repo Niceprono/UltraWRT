@@ -8,6 +8,8 @@ UltraWRT propose une interface locale en français et en anglais pour l’**Arca
 
 **Mac · alpha** — [Apple Silicon et Intel](https://github.com/Niceprono/UltraWRT/releases/tag/macos-v0.1.0-alpha.1) · [Tutoriel en français](macos/README.md) · [Code source](macos/). macOS 14 ou ultérieur. Applications sans notarisation Apple, non testées sur Mac ni sur modem.
 
+**Linux x86-64 · alpha** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/linux-v0.1.0-alpha.1) · [Tutoriel en français](linux/README.md) · [Sources](linux/). Ouverture vérifiée sous Debian 13 en machine virtuelle. Essais sur modem en attente.
+
 > **Matériel expérimental.** Ce dépôt fournit des sources, des correctifs et des comptes rendus. Aucune image prête à flasher n’est distribuée. Le modèle AW1000 sans la mention Ultra utilise une autre plateforme. Une écriture sur une mauvaise partition peut empêcher le démarrage.
 
 ## Pourquoi UltraWRT ?
