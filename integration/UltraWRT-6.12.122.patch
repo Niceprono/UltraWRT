@@ -1177,6 +1177,15 @@
  extern const char *ld_md_errno_to_str(int errno);
 --- a/kernel-port/backport/drivers/misc/mediatek/ccmni/ccmni.c
 +++ b/kernel-port/backport/drivers/misc/mediatek/ccmni/ccmni.c
+@@ -375,7 +375,7 @@
+ }
+ 
+ static void ccmni_make_etherframe(int md_id, struct net_device *dev,
+-	void *_eth_hdr, unsigned char *mac_addr, unsigned int packet_type)
++	void *_eth_hdr, const unsigned char *mac_addr, unsigned int packet_type)
+ {
+ 	struct ethhdr *eth_hdr = _eth_hdr;
+ 	static unsigned char dest_mac[6] = {
 @@ -2293,7 +2293,7 @@
  		 * packets is count by qdisc in net device layer
  		 */
@@ -1199,7 +1208,14 @@
  				  ack_qdisc->qstats.drops,
 --- a/kernel-port/backport/drivers/misc/mediatek/eccci/port/port_ipc.c
 +++ b/kernel-port/backport/drivers/misc/mediatek/eccci/port/port_ipc.c
-@@ -9,6 +9,7 @@
+@@ -3,12 +3,14 @@
+  * Copyright (C) 2016 MediaTek Inc.
+  */
+ #include <linux/cdev.h>
++#include "port_proxy.h"
+ #include <linux/device.h>
+ #include <linux/fs.h>
+ #include <linux/uaccess.h>
  #include <linux/wait.h>
  #include <linux/module.h>
  #include <linux/kthread.h>
@@ -1207,7 +1223,7 @@
  #include <linux/poll.h>
  #include <linux/bitops.h>
  #include "mt-plat/mtk_ccci_common.h"
-@@ -466,11 +467,13 @@
+@@ -466,11 +468,13 @@
  
  int send_new_time_to_md(int md_id, int tz)
  {
@@ -1224,7 +1240,7 @@
  	do_gettimeofday(&tv);
  
  	timeinfo[0] = tv.tv_sec;
-@@ -482,16 +485,13 @@
+@@ -482,16 +486,13 @@
  	in_ilm.dest_mod_id = MD_MOD_CCCIIPC;
  	in_ilm.sap_id = 0;
  	in_ilm.msg_id = IPC_MSG_ID_CCCIIPC_CLIB_TIME_REQ;
@@ -1285,3 +1301,195 @@
  for d in /src/linux-$V /k/linux-$V; do [ -f "$d/Makefile" ] && { echo "$d"; exit 0; }; done
  cd /k
  [ -f linux-$V.tar.xz ] || curl -fsSLO "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$V.tar.xz" >&2
+--- a/kernel-port/backport/drivers/misc/mediatek/ccci_util/ccci_util_dummy.c
++++ b/kernel-port/backport/drivers/misc/mediatek/ccci_util/ccci_util_dummy.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <linux/cdev.h>
++#include "mt-plat/mtk_ccci_common.h"
+ #include <linux/device.h>
+ #include <linux/fs.h>
+ #include <linux/uaccess.h>
+--- a/kernel-port/backport/drivers/misc/mediatek/ccci_util/ccci_util_ld_md_errno.c
++++ b/kernel-port/backport/drivers/misc/mediatek/ccci_util/ccci_util_ld_md_errno.c
+@@ -2,6 +2,7 @@
+ /*
+  * Copyright (C) 2016 MediaTek Inc.
+  */
++#include "ccci_util_lib_main.h"
+ 
+ enum {
+ 	Success = 0,
+--- a/kernel-port/backport/drivers/misc/mediatek/ccci_util/ccci_util_lib_sys.c
++++ b/kernel-port/backport/drivers/misc/mediatek/ccci_util/ccci_util_lib_sys.c
+@@ -5,6 +5,7 @@
+ 
+ //#include <mt-plat/sync_write.h>
+ #include "mt-plat/mtk_ccci_common.h"
++#include "ccci_util_lib_main.h"
+ #include <linux/slab.h>
+ #include <linux/kobject.h>
+ #include "ccci_util_log.h"
+@@ -231,17 +232,13 @@
+  */
+ int __attribute__((weak)) ccci_get_plat_ft_inf(char buf[], int size)
+ {
+-	return (ssize_t)snprintf(buf, size, "ft_inf_ver:1");
++	return scnprintf(buf, size, "ft_inf_ver:1");
+ }
+ 
+ static ssize_t ccci_ft_inf_show(char *buf)
+ {
+-	if (ccci_get_plat_ft_inf) {
+-		CCCI_UTIL_INF_MSG("using platform setting\n");
+-		return (ssize_t)ccci_get_plat_ft_inf(buf, 4095);
+-	}
+-	/* Enter here means using default setting */
+-	return (ssize_t)ccci_get_plat_ft_inf(buf, 4095);
++	/* The weak default is available when there is no platform override. */
++	return ccci_get_plat_ft_inf(buf, 4095);
+ }
+ 
+ CCCI_ATTR(ft_info, 0444, &ccci_ft_inf_show, NULL);
+--- a/kernel-port/backport/drivers/misc/mediatek/ccci_util/ccci_util_lib_sys.h
++++ b/kernel-port/backport/drivers/misc/mediatek/ccci_util/ccci_util_lib_sys.h
+@@ -4,4 +4,5 @@
+  */
+ 
+ 
++int ccci_get_plat_ft_inf(char buf[], int size);
+ int get_dump_buf_usage(char buf[], int size);
+--- a/kernel-port/backport/drivers/misc/mediatek/ccci_util/ccci_util_lib_time.c
++++ b/kernel-port/backport/drivers/misc/mediatek/ccci_util/ccci_util_lib_time.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <linux/module.h>
++#include "ccci_util_lib_main.h"
+ #include <linux/device.h>
+ #include <linux/spinlock.h>
+ #include "mt-plat/mtk_ccci_common.h"
+--- a/kernel-port/backport/drivers/misc/mediatek/eccci/fsm/ccci_fsm_ioctl.c
++++ b/kernel-port/backport/drivers/misc/mediatek/eccci/fsm/ccci_fsm_ioctl.c
+@@ -75,15 +75,12 @@
+ 
+ 	case CCCI_IOC_DL_TRAFFIC_CONTROL:
+ 		if (copy_from_user(&data, (void __user *)arg,
+-				sizeof(unsigned int)))
++				sizeof(unsigned int))) {
+ 			CCCI_ERROR_LOG(md_id, FSM,
+ 				"CCCI_IOC_DL_TRAFFIC_CONTROL: copy_from_user fail\n");
+-		if (data == 1)
+-			;/* turn off downlink queue */
+-		else if (data == 0)
+-			;/* turn on donwlink queue */
+-		else
+-			;
++			return -EFAULT;
++		}
++		/* Legacy compatibility only. This driver does not toggle the queue. */
+ 		ret = 0;
+ 		break;
+ #ifdef CONFIG_MTK_SIM_LOCK_POWER_ON_WRITE_PROTECT
+--- a/kernel-port/backport/drivers/misc/mediatek/eccci/fsm/mdee_dumper_v2.c
++++ b/kernel-port/backport/drivers/misc/mediatek/eccci/fsm/mdee_dumper_v2.c
+@@ -477,7 +477,7 @@
+ 		 */
+ 		ee_type = ee_type - MD_EX_CC_INVALID_EXCEPTION
+ 					+ MD_EX_PL_FATALE_TOTAL;
+-		/* Fall through */
++		fallthrough;
+ 	case MD_EX_PL_UNDEF:
+ 		/* Fall through */
+ 	case MD_EX_PL_SWI:
+--- a/kernel-port/backport/drivers/misc/mediatek/eccci/fsm/mdee_dumper_v3.c
++++ b/kernel-port/backport/drivers/misc/mediatek/eccci/fsm/mdee_dumper_v3.c
+@@ -258,7 +258,7 @@
+ 		 * the former EE info will be printed out
+ 		 */
+ 		db_opt |= DB_OPT_FTRACE;
+-		/* fall through */
++		fallthrough;
+ 	case MD_EE_CASE_WDT:
+ 		strncpy(ex_info, mdee_more_inf_str[dumper->more_info],
+ 			EE_BUF_LEN_UMOLY);
+--- a/kernel-port/backport/drivers/misc/mediatek/eccci/fsm/mdee_dumper_v5.c
++++ b/kernel-port/backport/drivers/misc/mediatek/eccci/fsm/mdee_dumper_v5.c
+@@ -258,7 +258,7 @@
+ 		 * the former EE info will be printed out
+ 		 */
+ 		db_opt |= DB_OPT_FTRACE;
+-		/* fall through */
++		fallthrough;
+ 	case MD_EE_CASE_WDT:
+ 		strncpy(ex_info, mdee_more_inf_str[dumper->more_info],
+ 			EE_BUF_LEN_UMOLY);
+--- a/kernel-port/backport/drivers/misc/mediatek/eccci/port/port_cfg.c
++++ b/kernel-port/backport/drivers/misc/mediatek/eccci/port/port_cfg.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include "ccci_config.h"
++#include "port_proxy.h"
+ #include "ccci_hif.h"
+ #include "port_cfg.h"
+ #ifdef CONFIG_MTK_CCB
+--- a/kernel-port/backport/drivers/misc/mediatek/eccci/port/port_net.c
++++ b/kernel-port/backport/drivers/misc/mediatek/eccci/port/port_net.c
+@@ -3,6 +3,7 @@
+  * Copyright (C) 2016 MediaTek Inc.
+  */
+ #include <linux/netdevice.h>
++#include "port_proxy.h"
+ #include <linux/etherdevice.h>
+ #include <linux/ip.h>
+ #include <linux/tcp.h>
+--- a/kernel-port/backport/drivers/pci/controller/pcie-mediatek-gen3.c
++++ b/kernel-port/backport/drivers/pci/controller/pcie-mediatek-gen3.c
+@@ -222,9 +222,6 @@
+ 	DECLARE_BITMAP(msi_irq_in_use, PCIE_MSI_IRQS_NUM);
+ };
+ 
+-/*begin: modify pcie_loopback_test,by laizhenhao,2021.06.25*/
+-static struct mtk_pcie_port port_tmp[4];
+-/*end: modify pcie_loopback_test,by laizhenhao,2021.06.25*/
+ 
+ static int mtk_pcie_config_read(struct pci_bus *bus, unsigned int devfn,
+ 				    int where, int size, u32 *val)
+@@ -1020,25 +1017,6 @@
+ 	pm_runtime_disable(port->dev);
+ }
+ 
+-/*begin: modify pcie_loopback_test,by laizhenhao,2021.06.25*/
+-void power_on_pcie(int slot)
+-{
+-  if(NULL != &port_tmp[slot]){
+-      pr_err("pci_host_num=%d,port=%p\n",slot,&port_tmp[slot]);
+-      mtk_pcie_power_up(&port_tmp[slot]);
+-  }
+-}
+-void power_off_pcie(int slot)
+-{
+-  if(NULL != &port_tmp[slot]){
+-      pr_err("pci_host_num=%d,port=%p\n",slot,&port_tmp[slot]);
+-      mtk_pcie_power_down(&port_tmp[slot]);
+-  }
+-}
+-
+-EXPORT_SYMBOL(power_on_pcie);
+-EXPORT_SYMBOL(power_off_pcie);
+-/*end: modify pcie_loopback_test,by laizhenhao,2021.06.25*/
+ 
+ 
+ static int mtk_pcie_setup(struct mtk_pcie_port *port)
+@@ -1072,9 +1050,6 @@
+ 	port->port_num = of_get_pci_domain_nr(dev->of_node);
+ 	if (port->port_num >= 0)
+ 		dev_info(dev, "host bridge domain number %d\n", port->port_num);
+-/*begin: modify pcie_loopback_test,by laizhenhao,2021.06.25*/
+-    memcpy(&port_tmp[port->port_num],port,sizeof(port));
+-/*end: modify pcie_loopback_test,by laizhenhao,2021.06.25*/
+ 
+ 	err = mtk_pcie_get_chipid(port);
+ 	if (err) {

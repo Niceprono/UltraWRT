@@ -1,10 +1,12 @@
 # UltraWRT Desktop · Linux build and verification
 
+**Current development branch.** Build from a clean checkout of the branch to include the new checks and optional signed 6.12.122 kit. Alpha 2 includes these checks. Alpha 1 predates them. The original 6.12.118 path remains the default. The optional build asks for a local kit, a separately authenticated OpenSSH allowed_signers file and the expected full UltraWRT Git revision. See [kernel verification](../docs/Build.md).
+
 Target: x86-64 GNU/Linux with glibc 2.34 or newer, X11 or XWayland. The alpha was packaged with squashfs-tools 4.7.5. It includes the [AppImage type 2 runtime](https://github.com/AppImage/type2-runtime/tree/fedfad5), [CPython 3.13.18](https://github.com/astral-sh/python-build-standalone/releases/tag/20261211), PySide6 Essentials 6.8.3 and Paramiko. See wheels.sha256 for the exact distributions. The desktop application code is GPL-2.0-only. Bundled software retains its own licenses. See LICENSE and NOTICE.md at the source root.
 
 ## Build
 
-Use a clean checkout of linux-v0.1.0-alpha.1 or extract UltraWRT-Linux-sources.zip. From the linux directory, with Python 3.11 or later and a recent mksquashfs supporting tar input, run the following commands. Use a fresh output directory outside the checkout. No device or credentials are needed.
+Use a clean checkout. From the linux directory, with Python 3.11 or later and a recent mksquashfs supporting tar input, run the following commands. Use a fresh output directory outside the checkout. No device or credentials are needed.
 
     python3 build.py ../../linux-dist
     ../../linux-dist/UltraWRT-x86_64.AppImage --self-test

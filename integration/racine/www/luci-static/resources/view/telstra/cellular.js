@@ -1,6 +1,8 @@
 'use strict';
 'require view';
 'require rpc';
+'require poll';
+'require ui';
 
 var statusMobile = rpc.declare({object:'telstra-cell',method:'status'});
 
@@ -51,60 +53,1039 @@ function fiche(s,ui) {
   ];
 }
 // Fin du formateur commun.
-function etiquette(valeur) {return document.createTextNode(String(valeur));}
-function tableau(s,ui) {
-  return E('div',{style:'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:1rem'},fiche(s,ui).map(function(g) {
-    return E('section',{'class':'cbi-section'},[
-      E('h3',{},[etiquette(g[0])]),
-      E('table',{'class':'table'},g[1].map(function(r) {
-        return E('tr',{'class':'tr'},[E('th',{'class':'th',style:'text-align:left'},[etiquette(r[0])]),
-          E('td',{'class':'td',style:'overflow-wrap:anywhere'},[etiquette(r[1])])]);
-      }))
-    ]);
-  }));
+
+// Keep the shared formatter above independent from LuCI and the DOM.
+const missing = '—';
+const limit = 180, windowSize = 6;
+const signals = ['sinr', 'rsrp', 'rsrq'];
+const valid = (v, low, high) => Number.isFinite(v) && low <= v && v <= high;
+const counter = v => Number.isSafeInteger(v) && v >= 0;
+const clean = x => typeof x === 'string' && x.trim()
+  ? x.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 64) : missing;
+
+function radioSample(x = {}) {
+  const ranges = {sinr: [-60, 80], rsrp: [-170, -20], rsrq: [-60, 20], rssi: [-170, 0]};
+  const r = {band: clean(x.band), pci: counter(x.pci) ? x.pci : null};
+  for (const key in ranges)
+    r[key] = valid(x[key], ...ranges[key]) ? x[key] : null;
+  return r;
 }
-return view.extend({
-  render:function() {
-    var ui=ultraLang(document.documentElement && document.documentElement.lang), t=ui.t;
-    var lang=E('select',{'class':'cbi-input-select','aria-label':'Langue / Language'},[
-      E('option',{value:'fr',lang:'fr'},['Français']), E('option',{value:'en',lang:'en'},['English'])
-    ]);
-    lang.value=ui.code;
-    var title=E('h2'), help=E('p'), panel=E('div'), info=E('p',{role:'status'});
-    var button=E('button',{type:'button','class':'cbi-button cbi-button-action'});
-    var page=E('div',{},[title,help,button,lang,info,panel]);
-    var snapshot=null, lastRead=null;
-    function paint() {
-      page.lang=ui.code;
-      title.textContent=t('UltraWRT · Réseau mobile','UltraWRT · Mobile network');
-      help.textContent=t('Consultation locale. Un tiret indique une mesure indisponible. Les bandes peuvent être estimées par le modem.',
-        'Local read-only view. A dash means no reading is available. The modem may estimate the bands.');
-      button.textContent=t('Actualiser','Refresh');
-      panel.textContent='';
-      if (button.disabled) info.textContent=t('Lecture du modem…','Reading modem…');
-      else if (!snapshot) info.textContent=t('Lecture indisponible. Vérifiez le service cellulaire et les droits de consultation.',
-        'Reading unavailable. Check the cellular service and read permissions.');
-      else {
-        panel.appendChild(tableau(snapshot,ui));
-        info.textContent=t('Dernière lecture à ','Last read at ')+lastRead.toLocaleTimeString(ui.locale);
+
+// Do not store raw RPC responses, operator names, SIMs or addresses in history.
+function sample(s, prev, now, clock) {
+  const w = s.wan, sys = s.system || {};
+  const p = {now, clock, device: clean(w.device), up: w.up, uptime: w.uptime,
+    lte: radioSample(s.lte || {}), nr: radioSample(s.nr || {}),
+    rx: w.rx_bytes, tx: w.tx_bytes, total: sys.cpu_total, idle: sys.cpu_idle};
+  if (!prev) return p;
+  const dt = (clock - prev.clock) / 1000;
+  // Missed polls, browser suspend, clock jumps and counter resets break the line.
+  if (dt < 1 || dt > 30 || now <= prev.now || Math.abs(now - prev.now - dt * 1000) > 2000) return p;
+  p.adjacent = true;
+  function delta(k) {
+    return counter(p[k]) && counter(prev[k]) && p[k] >= prev[k] ? p[k] - prev[k] : null;
+  }
+  const total = delta('total'), idle = delta('idle');
+  if (total > 0 && idle !== null && idle <= total) p.cpu = 100 * (1 - idle / total);
+  if (p.up !== true || prev.up !== true || p.device === missing || p.device !== prev.device ||
+      delta('uptime') === null || Math.abs(delta('uptime') - dt) > 3) return p;
+  for (const key of ['rx','tx']) {
+    const bytes = delta(key);
+    if (bytes !== null) {
+      p[key + 'Delta'] = bytes;
+      p[key + 'Rate'] = bytes * 8 / (dt * 1e6);
+    }
+  }
+  return p;
+}
+
+function placement(samples, radio, start) {
+  const recent = [];
+  for (let i = samples.length - 1; i >= 0 && recent.length < windowSize; i--) {
+    const p = samples[i], v = p[radio];
+    if (p.clock < start || !signals.every(k => Number.isFinite(v[k]))) break;
+    if (recent.length && (recent[0].band !== v.band || recent[0].pci !== v.pci)) break;
+    recent.push(v);
+    if (!p.adjacent) break;
+  }
+  const out = {radio, count: recent.length};
+  if (out.count) {
+    const mean = fn => recent.reduce((sum, x) => sum + fn(x), 0) / recent.length;
+    for (const key of signals) out[key] = mean(x => x[key]);
+    if (out.count >= 3) out.spread = Math.sqrt(mean(x => (x.sinr - out.sinr) ** 2));
+  }
+  return out;
+}
+
+function csv(samples) {
+  const columns = ['utc','wan_up','rx_mbps','tx_mbps','rx_delta_bytes','tx_delta_bytes','cpu_pct'];
+  for (const key of ['lte','nr']) columns.push(key + '_sinr_db', key + '_rsrp_dbm', key + '_rsrq_db');
+  return [columns.join(','), ...samples.map(p => {
+    const values = [p.up === true ? 1 : p.up === false ? 0 : null,
+      p.rxRate, p.txRate, p.rxDelta, p.txDelta, p.cpu,
+      ...signals.map(k => p.lte[k]), ...signals.map(k => p.nr[k])];
+    return [new Date(p.now).toISOString(), ...values.map(v => Number.isFinite(v) ? v : '')].join(',');
+  })].join('\r\n') + '\r\n';
+}
+
+// Offline only. Accept complete inline MIPC ECELL or CAINFO indications, never requests,
+// command responses, arbitrary logs or external/indirect data references.
+const captureLimit = 1024 * 1024;
+function decodeEcell(buffer) {
+  const view = new DataView(buffer), frames = [], aliases = new Map();
+  const u16 = i => view.getUint16(i,true), u32 = i => view.getUint32(i,true);
+  const requireField = ok => { if (!ok) throw new Error('ECELL'); };
+  requireField(view.byteLength > 0 && view.byteLength <= captureLimit);
+  for (let start=0; start<view.byteLength;) {
+    requireField(frames.length<128 && start+16<=view.byteLength);
+    const kind=u16(start+10);
+    requireField((kind===0x4410 || kind===0x440b) && kind===u16(10));
+    const end=start+16+u16(start+14), fields=new Map();
+    requireField(end<=view.byteLength && end%8===0);
+    for (let i=start+16; i<end;) {
+      const tag=u16(i)&0x7fff, length=u16(i+2);
+      const stride=Math.ceil((length+4)/8)*8;
+      requireField(length>0 && i+stride<=end && !fields.has(tag));
+      fields.set(tag,{offset:i+4,length});
+      i+=stride;
+    }
+    // A tag has meaning only within its message. CAINFO describes component
+    // carriers, not neighbour identities. Keep the two file formats separate.
+    if (kind===0x440b) {
+      requireField([...fields.keys()].every(tag=>tag>=0x100 && tag<=0x107));
+      const carriers={};
+      let total=0;
+      for (const [i,rat] of ['lte','lteUp','nr','nrUp'].entries()) {
+        const count=fields.get(0x100+i), list=fields.get(0x104+i);
+        if (!count && !list) continue;
+        requireField(count?.length===1);
+        const n=view.getUint8(count.offset);
+        total+=n;
+        requireField(total<=64 && n*24===(list?.length||0));
+        if (i%2) continue;
+        const rows=carriers[rat]=[];
+        for (let k=0;k<n;k++) {
+          const p=list.offset+24*k, band=u16(p+8), pci=u16(p+10), channel=u32(p+12);
+          requireField(band>0 && band<1000 && pci<=(i?1007:503) && channel<=(i?3279165:262143));
+          rows.push({band:(i?'n':'B')+band,pci,channel});
+        }
+      }
+      requireField(carriers.lte || carriers.nr);
+      frames.push({carriers});
+      start=end;
+      continue;
+    }
+    const frame={};
+    // Retain only the count for UMTS. Its PSC is not an LTE/NR PCI.
+    if (fields.has(0x102) || fields.has(0x103)) {
+      const count=fields.get(0x102);
+      requireField(count?.length===4);
+      const n=u32(count.offset);
+      requireField(n<=20 && n*156===(fields.get(0x103)?.length||0));
+      frame.umts=n;
+    }
+    for (const [rat,tag,width,channelAt,bandAt] of [['lte',0x106,180,12,52],['nr',0x10a,184,20,56]]) {
+      const count=fields.get(tag), list=fields.get(tag+1), nr=rat==='nr';
+      if (!count && !list) continue;
+      requireField(count && count.length===4);
+      const n=u32(count.offset);
+      requireField(n<=20 && n*width===(list?.length || 0));
+      const cells=frame[rat]=[];
+      for (let k=0;k<n;k++) {
+        const p=list.offset+k*width;
+        const channel=u32(p+channelAt), pci=u32(p+16), band=u32(p+bandAt);
+        requireField(channel<=(nr?3279165:262143) && pci<=(nr?1007:503));
+        // Identity stays inside this call. Keep both 32-bit words of an NR CID.
+        const plmn=String.fromCharCode(...new Uint8Array(buffer,p+1,7)).replace(/\0+$/,'');
+        const lo=u32(p+8), hi=nr?u32(p+12):0;
+        let alias=null;
+        if (/^[0-9]{5,6}$/.test(plmn) && (lo || hi) && !(lo===0xffffffff && (!nr || hi===0xffffffff))) {
+          const key=[rat,plmn,hi,lo].join('/');
+          if (!aliases.has(key)) aliases.set(key,'C'+String(aliases.size+1).padStart(2,'0'));
+          alias=aliases.get(key);
+        }
+        cells.push({alias,channel,pci,state:view.getUint8(p),
+          band:band>0 && band<1000 ? (nr?'n':'B')+band : null});
       }
     }
-    function actualiser() {
-      if (button.disabled) return;
-      button.disabled=true;
-      snapshot=null;
-      paint();
-      return Promise.resolve().then(function(){return statusMobile();}).then(function(s) {
-        if (!s || !s.modem || !s.network || !s.wan || s.error) return;
-        snapshot=s;
-        lastRead=new Date();
-      }).catch(function(){snapshot=null;})
-        .finally(function(){button.disabled=false;paint();});
+    const total=(frame.lte?.length||0)+(frame.nr?.length||0);
+    requireField((frame.lte || frame.nr || frame.umts!=null) && total+(frame.umts||0)<=20 && !fields.has(0x10c));
+    frames.push(frame);
+    start=end;
+  }
+  return frames;
+}
+
+// A PCI, an unidentified serving cell, or a gap cannot establish a change.
+function captureSummary(frames) {
+  const seen=new Map(), changes=[], serving=[];
+  for (const [i,f] of frames.entries()) {
+    const row={};
+    for (const key of ['lte','nr']) {
+      const cells=f[key]||[], active=cells.filter(c=>c.state===1);
+      for (const alias of new Set(cells.map(c=>c.alias).filter(Boolean)))
+        seen.set(alias,(seen.get(alias)||0)+1);
+      const before=serving[i-1]?.[key]?.alias;
+      const alias=active.length===1 ? active[0].alias : null;
+      const changed=Boolean(before && alias && before!==alias);
+      if (changed && changes.at(-1)!==i) changes.push(i);
+      row[key]={alias,changed,multiple:active.length>1};
     }
-    lang.addEventListener('change',function(){ui.set(lang.value);paint();});
-    button.addEventListener('click',actualiser);
-    actualiser();
+    serving.push(row);
+  }
+  return {seen,changes,serving};
+}
+
+const placesKey = 'ultrawrt.places.v1';
+function readPlaces() {
+  try {
+    const raw = localStorage.getItem(placesKey);
+    if (!raw || raw.length > 4096) return [];
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list)) return [];
+    return list.filter(x => x && typeof x.name === 'string' && x.name.length <= 32 &&
+      ['lte','nr'].includes(x.radio) && Number.isInteger(x.count) && valid(x.count,3,windowSize) &&
+      valid(x.spread,0,80) && signals.every(k => Number.isFinite(radioSample(x)[k]))).slice(0, 12);
+  } catch (e) { return []; }
+}
+
+const css = `
+.uw {
+  --paper:#fff; --base:#f2f5f7; --ink:#122639; --muted:#516477; --rule:#d7e0e6;
+  --teal:#006956; --wash:#def3ea; --blue:#2257ae; --amber:#91420a;
+  container-type:inline-size; color-scheme:light; padding:clamp(12px,2vw,24px);
+  font:14px/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  color:var(--ink); background:var(--base); overflow-wrap:anywhere; border-radius:14px;
+}
+.uw.uw-dark {
+  --paper:#162734; --base:#0e1c28; --ink:#f3f6fc; --muted:#b1c4d1; --rule:#365061;
+  --teal:#6bedd2; --wash:#174439; --blue:#9bc1ff; --amber:#ffc187; color-scheme:dark;
+}
+.uw *, .uw *::before, .uw *::after { min-width:0; box-sizing:border-box }
+.uw :is(p,h2,h3,strong,button,input,select,a,nav) {
+  font:inherit; margin:0; padding:0; color:inherit; line-height:inherit; text-shadow:none;
+  border:0; background:none; box-shadow:none; letter-spacing:normal; text-transform:none;
+}
+.uw :is(button,input,select,a) {
+  width:auto; height:auto; max-width:100%; cursor:pointer; min-height:40px;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:normal;
+  border:1px solid var(--rule); border-radius:8px; padding:8px 12px; background:var(--paper);
+  font-weight:600; text-decoration:none; color:var(--ink); font-size:13px;
+}
+.uw input { cursor:text; font-size:16px; font-weight:400; width:100% }
+.uw input::placeholder { color:var(--muted); opacity:1 }
+.uw select { appearance:auto; padding-inline:8px }
+.uw :is(button,a):hover { border-color:var(--teal); background:var(--wash); color:var(--teal) }
+.uw :is(button,input,select,a):focus-visible { outline:3px solid var(--blue); outline-offset:2px }
+.uw button:disabled { opacity:.6; cursor:default }
+.uw button[aria-pressed=true] { background:var(--wash); color:var(--teal); border-color:currentColor }
+.uw .uw-flex { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.uw .uw-split { justify-content:space-between }
+.uw .uw-word { font-size:21px; font-weight:750; letter-spacing:-.8px }
+.uw .uw-muted, .uw p { color:var(--muted); font-size:13px }
+.uw .uw-top { margin-bottom:16px }
+.uw .uw-nav { background:none; margin:0 0 16px; border-bottom:1px solid var(--rule); gap:2px }
+.uw .uw-nav button { flex:auto; border:none; padding:8px; background:none; color:var(--muted); border-radius:6px 6px 0 0 }
+.uw .uw-nav button:hover, .uw .uw-nav button[aria-current=page] {
+  background:var(--paper); box-shadow:inset 0 -3px var(--teal); color:var(--teal);
+}
+.uw .uw-panel, .uw .uw-grid { display:grid; gap:12px; grid-template-columns:minmax(0,1fr) }
+.uw .uw-block {
+  border-radius:12px; background:var(--paper); border:1px solid var(--rule);
+  padding:clamp(14px,2.5cqi,24px); display:flex; flex-direction:column; gap:14px;
+}
+.uw h2 { font-size:20px; line-height:1.2; font-weight:700; letter-spacing:-.45px }
+.uw h3 { font-size:15px; font-weight:700 }
+.uw .uw-row { border-top:1px solid var(--rule); padding:9px 0; font-size:13px; gap:4px 10px }
+.uw .uw-row:last-child { padding-bottom:0 }
+.uw .uw-row > :last-child { font-weight:600; margin-inline-start:auto }
+.uw .uw-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr)); gap:14px }
+.uw .uw-number { margin-top:2px; font-size:19px; font-weight:650; display:block; letter-spacing:-.5px }
+.uw .uw-teal { color:var(--teal) }
+.uw .uw-blue { color:var(--blue) }
+.uw .uw-warn { color:var(--amber) }
+.uw .uw-hero { font-weight:650; font-size:clamp(20px,4cqi,30px); line-height:1.2; letter-spacing:-.7px }
+.uw .uw-chart { width:100%; display:block; height:104px; overflow:visible; color:var(--muted) }
+.uw .uw-plot { margin-block:auto }
+.uw .uw-bar { height:7px; background:var(--rule); border-radius:5px; overflow:hidden; margin-top:7px }
+.uw .uw-bar > div { background:var(--teal); height:100% }
+.uw .uw-stamp { margin-bottom:14px }
+.uw .uw-foot { margin-top:14px }
+.uw .uw-choices a { justify-content:space-between; text-align:left }
+.uw .uw-choices { display:grid; gap:8px }
+.uw .uw-bands { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(68px,100%),1fr)); gap:8px }
+.uw .uw-bands button { padding:10px 4px; font-variant-numeric:tabular-nums }
+.uw .uw-bands + .uw-flex { margin-top:auto }
+.uw .uw-badge { color:var(--teal); background:var(--wash); font-weight:650; padding:5px 11px; border-radius:20px; font-size:12px }
+.uw .uw-summary { font-size:16px; font-weight:600; line-height:1.6 }
+.uw .uw-stacked.uw-choices { grid-template-columns:minmax(0,1fr) }
+.uw .uw-cellbody { width:100%; text-align:left }
+.uw .uw-cellbody strong { font-weight:700; font-size:16px }
+.uw .uw-submit { color:var(--paper); background:var(--teal); border-color:var(--teal) }
+.uw [hidden] { display:none !important }
+.uw .uw-rf { --accent:var(--teal); --tint:var(--wash); gap:10px }
+.uw .uw-nr { --accent:var(--blue); --tint:#eaf2ff }
+.uw.uw-dark .uw-nr { --tint:#1e3956 }
+.uw .uw-rf h3 { color:var(--accent); font-size:18px }
+.uw .uw-rf .uw-observation { padding:12px 14px; display:grid; gap:8px; border-top:1px solid var(--rule) }
+.uw .uw-rf .uw-serving { border:0; box-shadow:inset 4px 0 var(--accent); border-radius:9px; background:var(--tint) }
+.uw .uw-rf strong { font-weight:720; font-size:16px }
+.uw .uw-rf .uw-badge { background:var(--paper); color:var(--accent) }
+.uw .uw-freq { font-weight:750; font-size:16px; color:var(--accent) }
+.uw .uw-rf .uw-bar { height:5px; margin:0 }
+.uw .uw-rf .uw-bar > div { background:var(--accent) }
+.uw .uw-cap { gap:12px; padding-block:18px }
+.uw .uw-cap .uw-hero { font-size:clamp(21px,3cqi,26px) }
+.uw .uw-cap button, .uw .uw-tools button { min-height:36px; padding:6px 11px }
+.uw .uw-marker { border-radius:6px; font-size:12px; padding:4px 9px; font-weight:650; background:var(--base) }
+.uw .uw-tools { gap:6px }
+.uw .uw-track { display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px; align-items:end }
+.uw .uw-scale, .uw .uw-track button > span { display:grid; grid-template-rows:18px 26px 26px; align-items:center; gap:3px; font-size:12px; font-weight:650 }
+.uw .uw-scale { padding-block:5px }
+.uw .uw-slots { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(48px,1fr); overflow-x:auto; gap:4px; padding:3px; scrollbar-width:thin }
+.uw .uw-track button { display:grid; justify-content:stretch; font-size:12px; width:100%; padding:4px; border-color:transparent; color:var(--muted); background:transparent }
+.uw .uw-track button:hover { border-color:var(--muted) }
+.uw .uw-track [aria-current=step] { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink); color:var(--ink) }
+.uw .uw-dot { border-radius:4px; display:block; line-height:26px; background:var(--tint); color:var(--accent); text-align:center }
+.uw .uw-switch { background:var(--accent); color:var(--paper) }
+.uw .uw-gap { background:var(--base); color:var(--muted) }
+.uw .uw-label { font-size:12px; color:var(--muted); font-weight:600 }
+.uw .uw-key { display:flex; gap:7px; align-items:center; color:var(--accent) }
+.uw .uw-key:before { content:""; width:9px; height:9px; border-radius:2px; background:currentColor }
+.uw .uw-tools [aria-pressed=true] { background:var(--ink); color:var(--paper) }
+.uw .uw-rf .uw-observation:last-child:not(.uw-serving) { padding-bottom:0 }
+.uw .uw-reception { display:grid; grid-template-columns:minmax(35px,1fr) auto; gap:12px; align-items:center }
+.uw .uw-reception .uw-bar { height:7px }
+.uw .uw-rf .uw-reception strong { font-size:14px }
+@container (max-width:440px) {
+  .uw .uw-cap { gap:10px; padding:12px }
+  .uw .uw-tools button { padding-inline:8px }
+  .uw .uw-rf .uw-observation { padding:10px }
+  .uw .uw-track { gap:2px }
+  .uw .uw-top { margin-bottom:9px }
+  .uw .uw-nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; margin-bottom:10px }
+  .uw .uw-nav button { padding:4px 2px; font-size:12px }
+  .uw .uw-slots { grid-auto-columns:minmax(41px,1fr); gap:2px }
+  .uw .uw-track button { padding-inline:1px }
+  .uw .uw-cap .uw-tools { gap:4px }
+  .uw .uw-cap .uw-tools button { padding-inline:6px; font-size:12px; min-height:40px }
+}
+.uw p:empty { display:none }
+@container (min-width:640px) {
+  .uw .uw-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .uw .uw-overview { grid-template-columns:minmax(0,4fr) minmax(0,5fr) }
+  .uw .uw-stamp { gap:16px }
+  .uw .uw-choices { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .uw button, .uw a { transition:background-color .14s, color .14s }
+}
+`;
+
+// Use explicit text nodes even for strings from the modem or browser storage.
+function node(tag, attrs, ...content) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+  for (const x of content) {
+    if (x != null) el.appendChild(typeof x === 'object' ? x : document.createTextNode(String(x)));
+  }
+  return el;
+}
+const box = (name, ...children) => node('div', {'class':'uw-' + name}, ...children);
+const line = (...children) => box('flex uw-split', ...children);
+const grid = (...children) => box('grid', ...children);
+const note = text => node('p', {}, text);
+const title = text => node('h3', {}, text);
+const block = (caption, ...content) => node('section', {'class':'uw-block'}, title(caption), ...content);
+const rows = entries => box('rows', ...entries.map(([key, value]) =>
+  box('row uw-flex uw-split', box('muted', key), box('value', value ?? missing))));
+function action(label, handler, attrs = {}) {
+  const button = node('button', {type:'button', ...attrs}, label);
+  button.addEventListener('click', handler);
+  return button;
+}
+function svg(tag, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
+  return el;
+}
+function logo() {
+  const icon = svg('svg', {width:29, height:29, viewBox:'0 0 29 29', 'aria-hidden':true});
+  icon.appendChild(svg('path', {d:'M4 8v8a8 8 0 0 0 16 0V4M12 6v10M27 2v13',
+    fill:'none',stroke:'var(--teal)','stroke-width':3.6,'stroke-linecap':'round'}));
+  return icon;
+}
+
+return view.extend({
+  load() { return L.resolveDefault(ui.menu.load(), {}); },
+  render(menu) {
+    const lang = ultraLang(document.documentElement.lang), t = lang.t;
+    const page = box('page'), panel = box('panel'), status = box('muted');
+    page.setAttribute('class','uw');
+    const theme = action('', () => { dark = !dark; header(); });
+    const language = node('select', {'aria-label':'Langue / Language'},
+      node('option', {value:'fr'}, 'Français'), node('option', {value:'en'}, 'English'));
+    language.value = lang.code;
+    language.addEventListener('change', () => { lang.set(language.value); header(); paint(); });
+    const nav = node('nav', {'class':'uw-flex uw-nav'});
+    const foot = node('p',{'class':'uw-foot'});
+    status.setAttribute('role','status');
+    const refresh = action('', read);
+    const auto = action('', () => {
+      live = !live;
+      previous = null;
+      header();
+      if (live) read();
+    });
+    const brand = box('flex', logo(), node('h2',{'class':'uw-word'},'UltraWRT'), box('muted','AW1000 Ultra'));
+    const controls = box('flex', language, theme);
+    const stamp = box('stamp uw-flex uw-split', status, box('flex', auto, refresh));
+    const tabs = ['home','mobile','tune','place','wifi','lan','stats','system','captures'];
+    const buttons = tabs.map(id => action('', () => {
+      if (tab==='captures' && id!==tab) {resetCapture();previous=null;}
+      review=''; tab = id;
+      header();
+      paint();
+      if (!snapshot && !busy && live && tab!=='captures') read();
+    }));
+    nav.append(...buttons);
+    page.append(node('style',{},css), box('top uw-flex uw-split',brand,controls), nav, stamp, panel, foot);
+    const places = readPlaces(), history = [], drops = [];
+    let tab = 'home', dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    let live = true, busy = false, snapshot, latest, previous, lastRead = -Infinity;
+    let radio = 'nr', start = 0, draft = '', feedback = '';
+    let today = {}, month = {};
+    const simulation = false;
+    let editor='bands', selected=null, cellKey='', savedMask='', review='', outcome='', demoResult='', sending=false;
+
+    function header() {
+      page.lang = lang.code;
+      page.setAttribute('class', dark ? 'uw uw-dark' : 'uw');
+      theme.textContent = dark ? t('Mode clair','Light mode') : t('Mode sombre','Dark mode');
+      refresh.textContent = t('Actualiser','Refresh');
+      auto.textContent = t('Suivi · 10 s','Live · 10 s');
+      auto.setAttribute('aria-pressed', String(live));
+      stamp.hidden = tab==='captures';
+      nav.setAttribute('aria-label', t('Sections UltraWRT','UltraWRT sections'));
+      const labels = [t('Vue d’ensemble','Overview'),t('Mobile','Mobile'),t('Radio','Radio'),t('Placement','Placement'),
+        'Wi-Fi',t('Réseau local','LAN'),t('Statistiques','Statistics'),t('Système','System'),t('Captures','Captures')];
+      buttons.forEach((b,i) => {
+        b.textContent = labels[i];
+        b.setAttribute('aria-current', tab === tabs[i] ? 'page' : 'false');
+      });
+      foot.textContent = tab==='captures' ? t(
+        'Les données sont effacées en quittant cet onglet. Aucun réglage radio ne dépend de cette capture.',
+        'Capture data is cleared when leaving this tab. Radio settings are independent of this capture.') : t('Consultation locale. Essais radio sur autorisation distincte. Un tiret indique une donnée indisponible. Accès avancé selon les droits LuCI.',
+        'Local monitoring. Radio trials require separate approval. A dash means data is unavailable. Advanced access depends on LuCI permissions.');
+    }
+
+    const fmt = (v, u = '', digits = 1) => Number.isFinite(v)
+      ? v.toLocaleString(lang.locale,{maximumFractionDigits:digits}) + (u ? ' ' + u : '') : missing;
+    const mb = v => counter(v) ? fmt(v / 1048576, t('Mio','MiB'),2) : missing;
+    const time = p => new Date(p.now).toLocaleTimeString(lang.locale);
+    const power = v => fmt(v,'dBm');
+    const quality = x => !Number.isFinite(x) ? missing :
+      x >= 20 ? t('Excellent','Excellent') : x >= 10 ? t('Bon','Good') :
+      x >= 0 ? t('Moyen','Fair') : t('Faible','Poor');
+    const duration = v => counter(v) ? Math.floor(v/3600) + ' h ' + Math.floor(v/60%60) + ' min' : missing;
+    function metric(label,value,ratio,accent='') {
+      const bar = valid(ratio,0,100) ? box('bar',node('div',{style:'width:'+ratio+'%'})) : null;
+      return box('metric', box('muted',label),box('number '+accent,value),bar);
+    }
+    const radioName = key => key === 'nr' ? '5G NR' : '4G LTE';
+    function technology(s) {
+      const act = s.network.act;
+      if (act === 13) return '5G NSA';
+      if (act === 11) return t('5G SA possible','Possible 5G SA');
+      if (act === 7) return (s.lte || {}).carriers > 1 ? '4G+ LTE' : '4G LTE';
+      if (act === 2) return '3G';
+      return s.network.tech === 'unknown' ? missing : clean(s.network.tech) === missing ? missing :
+        t('Annonce du modem · ','Modem report · ') + clean(s.network.tech);
+    }
+    // Draw only existing measurements. No interpolation across gaps and no fixed scale for rates.
+    function chart(label, unit, series, since = 0) {
+      const points = history.slice(-60).filter(p=>p.clock >= since);
+      const values = series.flatMap(get => points.map(get).filter(Number.isFinite));
+      if (values.length < 2 || points.length < 2 || points[0].clock >= points.at(-1).clock)
+        return note(t('En attente de plusieurs mesures pour tracer la courbe.',
+          'Waiting for multiple readings to draw the chart.'));
+      const low = unit === 'dB' ? Math.floor(Math.min(...values))-1 : 0;
+      const high = Math.max(low + 1, Math.ceil(Math.max(...values)) + (unit === 'dB' ? 1 : 0));
+      const plot = svg('svg', {'class':'uw-chart',viewBox:'0 0 400 100',preserveAspectRatio:'none',
+        role:'img','aria-label':label+' · '+fmt(low,unit)+' – '+fmt(high,unit)});
+      for (const y of [0,50,100]) plot.appendChild(svg('path',{d:'M0 '+y+'H400',stroke:'var(--rule)','stroke-dasharray':'4 4'}));
+      series.forEach((get,i) => {
+        let d = '', connected = false;
+        for (const p of points) {
+          const v = get(p);
+          if (!Number.isFinite(v)) { connected = false; continue; }
+          const x = 400*(p.clock-points[0].clock)/(points.at(-1).clock-points[0].clock);
+          const y = 100*(high-v)/(high-low);
+          d += (connected && p.adjacent ? 'L' : 'M') + x.toFixed(2)+' '+y.toFixed(2)+'h0';
+          connected = true;
+        }
+        if (d) plot.appendChild(svg('path',{d,fill:'none',stroke:i?'var(--blue)':'var(--teal)',
+          'stroke-dasharray':i?'6 4':'none','stroke-width':2.5,'stroke-linecap':'round',
+          'vector-effect':'non-scaling-stroke'}));
+      });
+      return box('plot',box('muted',fmt(high,unit)), plot, box('muted',fmt(low,unit)),
+        line(box('muted',time(points[0])),box('muted',time(points.at(-1)))));
+    }
+    function traffic() {
+      const name = t('Débit moyen entre lectures','Average rate between readings');
+      return block(name,box('metrics',
+        metric(t('↓ Réception','↓ Download'),fmt(latest.rxRate,'Mb/s',3),null,'uw-teal'),
+        metric(t('↑ Envoi','↑ Upload'),fmt(latest.txRate,'Mb/s',3),null,'uw-blue')),
+        chart(name,'Mb/s',[p=>p.rxRate,p=>p.txRate]));
+    }
+    function hardware(sys, temps) {
+      function used(all,free) {
+        return counter(all) && all && counter(free) && free <= all ? (all-free)*100/all : null;
+      }
+      const ram = used(sys.memory_total,sys.memory_available);
+      const storage = used(sys.storage_total,sys.storage_free);
+      return block(t('Ressources','Resources'),box('metrics',
+        metric('CPU',fmt(latest.cpu,'%'),latest.cpu),
+        metric('RAM',fmt(ram,'%'),ram),
+        metric(t('Stockage /overlay','Storage /overlay'),fmt(storage,'%'),storage),
+        metric('SoC',fmt((temps || {}).soc_max, '°C')),
+        metric(t('Durée de marche','Uptime'),duration(sys.uptime))));
+    }
+    function interfaces(sys) {
+      const entries = Array.isArray(sys.interfaces) ? sys.interfaces.slice(0,32)
+        .filter(n=>n && typeof n.name==='string').map(n=>[clean(n.name),
+          n.up===true?t('Active','Up'):n.up===false?t('Inactive','Down'):missing]) : [];
+      return block('Interfaces',rows([[t('Baux DHCP IPv4 actifs','Active DHCPv4 leases'),fmt(sys.clients)],
+        ...(entries.length?entries:[[t('État des liens','Link status'),missing]])]));
+    }
+    function overview(s,g,sys) {
+      const connection = g[0][1];
+      const primary = Number.isFinite(latest.nr.sinr)?'nr':'lte', r = latest[primary];
+      const rname = radioName(primary);
+      const hero = node('section',{'class':'uw-block'},line(title(t('Données mobiles','Mobile data')),
+        box(s.wan.up===true?'teal':'warn',connection[0][1])),
+        box('hero',connection[2][1]),line(box('value',technology(s)),box('muted',connection[3][1])),
+        rows([connection[1],['SINR · '+rname,fmt(r.sinr,'dB')+' · '+quality(r.sinr)],
+          ['RSRP · '+rname,power(r.rsrp)],[t('Durée WAN','WAN uptime'),duration(s.wan.uptime)]]),
+        note(t('État de l’interface WAN. Accès Internet non testé.',
+          'WAN interface status. Internet access untested.')));
+      return [box('grid uw-overview',hero,traffic()),hardware(sys,s.temps),
+        grid(block(g[4][0],rows(g[4][1]),note(t('Compteurs de ','Counters for ')+latest.device)),interfaces(sys))];
+    }
+    function links(items) {
+      const choices = [];
+      for (const [path,label] of items) {
+        let route = menu;
+        for (const part of ('admin/'+path).split('/')) {
+          route = route && route.children && route.children[part];
+          if (!route || !route.satisfied) break;
+        }
+        if (route && route.satisfied)
+          choices.push(node('a',{id:'uw-link-'+path.replaceAll('/','-'),href:L.url('admin',path)},label,node('span',{'aria-hidden':true},'→')));
+      }
+      return block(t('LuCI classique','Classic LuCI'),choices.length ? box('choices',...choices) :
+        note(t('Aucune page disponible avec ces droits ou cette image.',
+          'No pages available with these permissions or this image.')));
+    }
+    // Captures never participate in live telemetry, CSV, placement or trials.
+    const exampleCapture = null;
+    let captures=[], overviewData=null, servingOnly=false, frameIndex=0, captureState='', generation=0;
+    function resetCapture() {
+      generation++;
+      captures=[]; overviewData=null; servingOnly=false; frameIndex=0; captureState='';
+    }
+    async function loadCapture(file) {
+      resetCapture();
+      const captureGeneration=generation;
+      try {
+        if (file && (!file.size || file.size>captureLimit)) throw Error();
+        const bytes=file ? await file.arrayBuffer() : exampleCapture();
+        if (captureGeneration!==generation) return;
+        captures=decodeEcell(bytes);
+        overviewData=captureSummary(captures);
+        captureState=file?'file':'example';
+      } catch (e) {
+        if (captureGeneration===generation) captureState='error';
+      }
+      if (captureGeneration===generation && tab==='captures') paint();
+    }
+    function captureView() {
+      const current=captures[frameIndex], ca=current?.carriers;
+      const choose=node('input',{type:'file',accept:'.bin,.mipc',id:'uw-capture-file',hidden:'hidden'});
+      choose.addEventListener('change',()=>{if (choose.files[0]) loadCapture(choose.files[0]);});
+      const open=action(t('Ouvrir une capture','Open capture'),()=>choose.click(),{id:'uw-open',class:'uw-submit',title:t('ECELL ou CAINFO · 1 Mio maximum','ECELL or CAINFO · Up to 1 MiB')});
+      const clear=action(t('Effacer','Clear'),()=>{resetCapture();paint();},{id:'uw-clear'});
+      const sampleButton=exampleCapture ? action(t('Voir l’exemple','Show example'),()=>loadCapture(null),{id:'uw-example'}) : null;
+      const intro=box('block uw-cap',
+        line(box('flex',box('hero',ca?t('Porteuses 4G et 5G','4G and 5G carriers'):t('Cellules 4G et 5G','4G and 5G cells')),
+            current?box('marker '+(captureState==='example'?'uw-warn':'uw-teal'),
+              captureState==='example'?t('Exemple fictif','Synthetic example'):t('Fichier importé','Imported file')):null),
+          box('flex',choose,open,captureState!=='example'?sampleButton:null,captureState?clear:null)));
+      if (!current) return [intro,block(t('Lecture locale','Local viewer'),
+        node('p',{role:'status'},captureState==='error'?
+          t('Capture refusée. Vérifiez le format, les longueurs et les limites du fichier.',
+            'Capture rejected. Check the format, lengths and file limits.'):
+          t('Aucune capture chargée.','No capture loaded.')),
+        note(t('Choisissez un fichier MIPC de notifications ECELL 0x4410 ou CAINFO 0x440B. Un seul format par fichier, 1 Mio et 128 notifications maximum.',
+          'Choose a MIPC file of ECELL 0x4410 or CAINFO 0x440B notifications. One format per file, up to 1 MiB and 128 notifications.')))];
+      const {seen,serving,changes}=overviewData;
+      const go=i=>{if (captures[i]) {frameIndex=i;paint();}};
+      function step(delta,label,id) {
+        const button=action(label,()=>go(frameIndex+delta),{id,
+          'aria-label':delta<0?t('Notification précédente','Previous notification'):t('Notification suivante','Next notification')});
+        button.disabled=!captures[frameIndex+delta];
+        return button;
+      }
+      const rats=['lte','nr'];
+      const next=changes.find(i=>i>frameIndex)??changes[0];
+      const move=changes.length && (next!==frameIndex) ? action(
+        t('Changement','Change')+' →',()=>go(next),{id:'uw-change',title:t('Rejoindre la notification ','Go to notification ')+(next+1)}):null;
+      intro.appendChild(line(box('flex',node('span',{role:'status',class:'uw-summary'},
+          'Notification '+(frameIndex+1)+' / '+captures.length),
+          box('muted',ca?'CAINFO · 0x440B':'ECELL · 0x4410')),
+        box('flex uw-tools',move,step(-1,t('← Préc.','← Prev'),'uw-prev'),step(1,t('Suiv. →','Next →'),'uw-next'))));
+      const hasRadio=captures.some(f=>f.lte?.length || f.nr?.length);
+      if (captures.length>1 && (hasRadio || ca)) {
+        const desc=ca?t('Nombre de porteuses descendantes','Downlink carrier counts'):
+          t('Cellule de desserte par notification','Serving cell by notification');
+        const labels=box('scale',box('muted',t('N°','No.')),...rats.map(k=>box('key uw-rf uw-'+k,k==='lte'?'4G':'5G')));
+        const track=box('slots',...captures.map((f,i)=>{
+          const description=['Notification '+(i+1)];
+          const chips=rats.map(k=>{
+            const info=serving[i][k], value=ca?f.carriers[k]?.length:info.multiple?'×':info.alias;
+            description.push(radioName(k)+' '+(value==='×'?t('plusieurs','multiple'):value??missing)
+              +(info.changed?t(' · changement',' · change'):''));
+            return node('span',{class:'uw-dot uw-rf uw-'+k+(info.changed?' uw-switch':value==null?' uw-gap':'')},value??missing);
+          });
+          const label=description.join(' · ');
+          return action(node('span',{},String(i+1),...chips),()=>go(i),
+            {id:'uw-jump-'+i,'aria-current':i===frameIndex?'step':'false','aria-label':label,title:label});
+        }));
+        intro.append(box('track',labels,track),line(box('muted',desc),
+          ca?null:box('muted',t('Changements en couleur pleine','Changes in solid colour'))));
+      }
+      const cards=rats.map(k=>{
+        const nr=k==='nr', rows=(ca||current)[k];
+        const show=ca||!servingOnly?rows:rows?.filter(c=>c.state===1);
+        const count=rows && (show.length===rows.length ? rows.length : show.length+' / '+rows.length);
+        const unit=ca ? t('en réception','downlink') : rows?.length===1?t('cellule','cell'):t('cellules','cells');
+        const head=line(title(radioName(k)),box('muted',rows ? count+' '+unit : missing));
+        const family=(...items)=>box('block uw-rf uw-'+k,head,...items);
+        if (!rows?.length) return family(note(rows?t('Liste vide','Empty list'):t('Aucune entrée dans cette notification.','No entries in this notification.')));
+        if (!show.length) return family(note(t('Aucune desserte signalée','No serving cell reported')));
+        const info=serving[frameIndex][k];
+        return family(info.multiple?box('warn',t('Plusieurs dessertes signalées','Multiple serving cells reported')):
+          info.changed?box('key',t('Desserte modifiée · ','Serving cell changed · ')+serving[frameIndex-1][k].alias+' → '+info.alias):null,
+          ...[...show].sort((a,b)=>Number(b.state===1)-Number(a.state===1)).map(c=>{
+            const role=c.state===1?t('Desserte','Serving'):c.state===0?t('Voisine probable','Likely neighbour'):t('État ','State ')+c.state;
+            const ambiguous=rows.some(other=>other!==c && other.channel===c.channel && other.pci===c.pci);
+            const times=seen.get(c.alias);
+            return box('observation'+(c.state===1?' uw-serving':''),
+              line(box('flex',node('strong',{},'PCI '+c.pci),ca?null:box(c.state===1?'badge':'muted',role)),
+                box('freq',c.band||t('Bande inconnue','Unknown band'))),
+              line(box('muted',(nr?'NR-ARFCN ':'EARFCN ')+c.channel),
+                ca?null:box('label',c.alias?(c.alias+' · '+t('Présence ','Seen ')+times+' / '+captures.length):t('Identité inconnue','Unknown identity'))),
+              ambiguous?box('warn',t('Canal et PCI partagés','Shared channel and PCI')):null);
+          }));
+      });
+      const umts=current.umts!=null?box('block uw-cap',
+        title(current.umts && !current.lte?.length && !current.nr?.length ?
+          t('3G UMTS uniquement','3G UMTS only'):t('Relevé 3G UMTS','3G UMTS report')),
+        note(t('Entrées UMTS dans cette notification · ','UMTS entries in this notification · ')+current.umts+
+          t('. Le PSC 3G ne fournit pas de PCI 4G ou 5G. La couverture reste indéterminée.',
+            '. A 3G PSC does not provide a 4G or 5G PCI. Coverage remains unknown.'))):null;
+      const filter=only=>action(only?t('Dessertes','Serving'):t('Toutes','All'),()=>{
+        servingOnly=only;paint();
+      },{id:only?'uw-only-serving':'uw-all','aria-pressed':String(only===servingOnly)});
+      return [intro,umts,
+        ca?note(t('Lecture expérimentale des porteuses descendantes. Aucun identifiant de cellule ou voisinage n’est fourni.',
+          'Experimental downlink carrier decoding. Cell identities and neighbours are unavailable.')):
+          hasRadio?line(box('summary',t('Cellules observées','Observed cells')),box('flex uw-tools',filter(false),filter(true))):null,
+        grid(...cards),
+        hasRadio?note(t('C01, C02… sont des repères locaux. La présence compte les notifications où la cellule apparaît. Un tiret indique une donnée inconnue. × signale plusieurs dessertes.',
+          'C01, C02… identify cells within this file. Presence counts notifications containing the cell in any role. A dash means unavailable or uncertain. × means multiple serving cells.')):null
+        ].filter(Boolean);
+    }
+
+    function mobile(s,g) {
+      const l = s.lte || {}, n = s.nr || {};
+      const ca = Array.isArray(l.bandwidths) && l.bandwidths.length === l.carriers &&
+        l.carriers > 0 && l.carriers <= 16 && l.bandwidths.every(v=>valid(v,.1,100));
+      const report=s.ecell, raw=report ? report.observations : s.cells;
+      const cells=Array.isArray(raw) ? raw.slice(0,32).filter(Boolean) : [];
+      const reason=report?.status==='umts'?t('Le relevé ECELL contient uniquement des entrées 3G UMTS.','ECELL reported only 3G UMTS entries.'):
+        report?.status==='empty'?t('La liste ECELL est vide.','The ECELL list is empty.'):
+        report?.status==='missing'?t('Aucun relevé ECELL reçu.','No ECELL report received.'):
+        report?.status==='ambiguous'?t('Plusieurs réponses ECELL reçues. Comparaison impossible.','Multiple ECELL replies received. Comparison unavailable.'):
+        report?.status==='unknown'?t('Format ECELL non reconnu.','Unrecognised ECELL format.'):null;
+      return [
+        grid(block(g[0][0],rows([...g[0][1].slice(0,4),[t('Accès radio','Radio access'),technology(s)]])),
+          block('Modem',rows(g[1][1]))),
+        grid(...['lte','nr'].map(key => {
+          const r = latest[key];
+          return block(radioName(key),rows([
+            [t('Bande annoncée','Reported band'),r.band],['RSRP',power(r.rsrp)],['RSRQ',fmt(r.rsrq,'dB')],
+            ['SINR',fmt(r.sinr,'dB')],['RSSI',power(r.rssi)],['PCI',fmt(r.pci)],['Cell ID',missing],
+            ...(key==='lte' ? [['EARFCN',fmt(l.earfcn)],[t('Porteuses LTE','LTE carriers'),ca?l.carriers:missing],
+              [t('Largeurs agrégées','Aggregate bandwidths'),ca?l.bandwidths.join(' + ')+' MHz':missing]] :
+              [[t('NR-ARFCN observé','Observed NR-ARFCN'),fmt(n.arfcn)]])
+          ]));
+        })),
+        block(t('Cellules observées','Observed cells'),
+          reason?note(reason):note(t('Classement par puissance RSRP. Une cellule observée peut être voisine. Le relevé ne confirme aucune agrégation.',
+            'Sorted by RSRP. Observed cells may be neighbours. The report does not confirm aggregation.')),
+          reason?null:grid(...['4G','5G'].map(rat=>{
+            const nr=rat==='5G', key=nr?'nr':'lte';
+            const list=cells.filter(c=>c.rat===rat).map(c=>({...radioSample(c),channel:c.arfcn}))
+              .sort((a,b)=>(b.rsrp??-999)-(a.rsrp??-999));
+            return box('rf uw-'+key,title(radioName(key)),
+              !list.length?note(t('Aucune entrée disponible','No entries available')):null,
+              ...list.map(c=>{
+                const channel=counter(c.channel) && c.channel<=(nr?3279165:262143) ? c.channel : missing;
+                const pci=c.pci!=null && c.pci<=(nr?1007:503) ? c.pci : missing;
+                const width=c.rsrp==null?0:Math.max(0,Math.min(100,(c.rsrp+140)*100/96));
+                return box('observation',
+                  line(node('strong',{},'PCI '+pci), box('muted',(nr?'NR-ARFCN ':'EARFCN ')+channel)),
+                  box('reception',c.rsrp==null?box('muted',t('RSRP inconnu','Unknown RSRP')):box('bar',node('div',{style:'width:'+width+'%'})),
+                    node('strong',{},power(c.rsrp))),
+                  line(box('muted','RSRQ '+fmt(c.rsrq,'dB')),c.band!==missing?box('freq',c.band):null));
+              }));
+          }))),
+        links([['network/network',t('APN · Interfaces → WAN → Modifier','APN · Interfaces → WAN → Edit')]]),
+        action(t('Ouvrir les réglages radio','Open radio settings'),()=>{tab='tune';header();paint();})
+      ];
+    }
+
+
+    function tune(s) {
+      const r = s.radioTrial || {}, isBands = editor === 'bands';
+      const list = (v,max) => Array.isArray(v) && v.length <= max &&
+        v.every((b,i) => Number.isInteger(b) && b>0 && b<=max && (!i || b>v[i-1])) ? v : [];
+      const allowed = {lte:list(r.lte,64), nr:list(r.nr,96)};
+      const baseline = allowed.lte.join(',')+':'+allowed.nr.join(',');
+      const chosen = selected || allowed;
+      const stale = !!selected && savedMask !== baseline;
+      const tag = (k,b) => (k==='lte'?'B':'n')+b;
+      function change(fn) {
+        fn(); review=''; demoResult=''; paint();
+      }
+      function choose(k, values) {
+        change(() => { savedMask=baseline; selected={...chosen,[k]:values}; });
+      }
+      function bandCard(k) {
+        const bands=allowed[k], picks=chosen[k], observed=s[k]?.band;
+        const active=bands.find(b=>tag(k,b)===observed);
+        const shortcut=action(t('Bande observée','Observed only'),()=>choose(k,[active]),{id:'uw-observed-'+k});
+        shortcut.disabled=!active || stale;
+        const all=action(t('Toutes','All'),()=>choose(k,bands),{id:'uw-all-'+k});
+        all.disabled=!bands.length || stale;
+        return block(radioName(k),
+          line(box('number uw-teal',picks.length+' / '+bands.length),
+            box('muted',t('Observée · ','Observed · ')+(active?tag(k,active):missing))),
+          bands.length ? box('bands',...bands.map(b=>{
+            const on=picks.includes(b), name=tag(k,b);
+            const btn=action(node('span',{},on?'✓ ':'',name),()=>choose(k,on ?
+              picks.filter(x=>x!==b) : bands.filter(x=>x===b || picks.includes(x))),
+              {id:'uw-band-'+name,'aria-pressed':String(on),'aria-label':name});
+            btn.disabled=stale;
+            return btn;
+          })) : note(t('Masque indisponible. Aucune bande proposée.','Mask unavailable. No bands offered.')),
+          box('flex',all,shortcut));
+      }
+      const cells=new Map();
+      function addCell(f,chan,pci,rsrp,first) {
+        if (![4,5].includes(f) || !Number.isInteger(chan) || chan<0 || chan>(f===4?262143:3279165) ||
+            !Number.isInteger(pci) || pci<0 || pci>(f===4?503:1007)) return;
+        const key=[f,chan,pci].join(':');
+        if (!cells.has(key)) cells.set(key,{f,chan,pci,rsrp,first,key});
+      }
+      addCell(4,s.lte?.earfcn,s.lte?.pci,s.lte?.rsrp,true);
+      addCell(5,s.nr?.arfcn,s.nr?.pci,s.nr?.rsrp,true);
+      for(const c of Array.isArray(s.cells)?s.cells.slice(0,32):[])
+        addCell(c?.rat==='4G'?4:c?.rat==='5G'?5:0,c?.arfcn,c?.pci,c?.rsrp,false);
+      const target=cells.get(cellKey);
+      const cellName=c=>c.f+'G · PCI '+c.pci+' · '+(c.f===4?'EARFCN ':'NR-ARFCN ')+c.chan;
+      function cellCard(f) {
+        const entries=[...cells.values()].filter(c=>c.f===f);
+        return block(f===4?'4G LTE':'5G NR',
+          entries.length ? box('choices uw-stacked',...entries.map(c=>{
+            const ok=valid(c.rsrp,-160,-1);
+            const bar=box('bar',node('div',{style:'width:'+ (ok?Math.round(100*Math.min(1,Math.max(0,(c.rsrp+130)/55))):0)+'%'}));
+            return action(box('cellbody',
+              line(node('strong',{},(cellKey===c.key?'✓ ':'')+'PCI '+c.pci),box('teal',power(ok?c.rsrp:null))),
+              box('muted',(f===4?'EARFCN ':'NR-ARFCN ')+c.chan+' · '+
+                (c.first?t('Première observée','First reported'):t('Voisine','Neighbour'))),bar),
+              ()=>change(()=>{cellKey=cellKey===c.key?'':c.key;}),
+              {id:'uw-cell-'+c.key.replaceAll(':','-'),'aria-pressed':String(c.key===cellKey)});
+          })) : note(t('Aucune cellule observée','No observed cells')));
+      }
+      const summary = isBands ? ['lte','nr'].map(k=>chosen[k].map(b=>tag(k,b)).join(', ') || missing).join('  /  ')
+        : target?cellName(target):t('Choisir une cellule ci-dessus','Select a cell above');
+      const proposed = chosen.lte.join(',')+':'+chosen.nr.join(',');
+      const proposal=isBands?'bands:'+proposed:'cell:'+cellKey;
+      const ready = r.kind===editor && typeof r.window==='string' && /^[a-f0-9]{32}$/.test(r.window);
+      const labels={
+        running:t('Essai en cours. Restauration prévue après les contrôles.','Trial running. Restore follows the checks.'),
+        restored:t('Essai terminé. Réglage initial relu.','Trial completed. Initial setting read back.'),
+        restore_failed:t('Retour non confirmé. Contrôler sur la console locale.','Restore unverified. Check the local console.'),
+        failed:t('Essai refusé ou interrompu. Consulter la console.','Trial refused or interrupted. Check the console.'),
+        locked:t('Verrou radio présent. Vérifier la console.','Radio busy or locked. Check the console.'),
+        link_unverified:t('Réglage rétabli, liaison à vérifier.','Setting restored, check the link.'),
+        queued:t('Demande transmise. Attente du contrôle local.','Request submitted. Waiting for the local check.'),
+        error:t('Envoi non confirmé. Vérifier la console avant de réessayer.','Submission unconfirmed. Check the console before retrying.')
+      };
+      const invalid = isBands ? stale ? t('Le masque a changé. Réinitialiser la sélection.','Mask changed. Reset the selection.')
+        : !chosen.lte.length || !chosen.nr.length ? t('Conserver au moins une bande par technologie.','Keep at least one band per technology.')
+        : proposed===baseline ? t('Modifier une bande pour préparer un essai.','Change a band to prepare a trial.') : ''
+        : !target ? (cellKey?t('Cellule disparue. Refaire la sélection.','Cell disappeared. Select again.'):summary)
+        : !simulation && s.network.act!==(target.f===4?7:11) ?
+          t('Essai limité à la 4G LTE ou à la 5G autonome déjà active. NSA exclue.','Requires active LTE or standalone 5G. NSA excluded.') : '';
+      const allowedNow=simulation || (ready && !r.state && s.modem.sim==='READY' && s.wan.up===true &&
+        s.bandsteer?.enabled!==true && performance.now()-lastRead<30000 && live && outcome!=='queued');
+      const signature=JSON.stringify([proposal,r.window,baseline,s.network.act,s.network.mccmnc,s.modem.firmware]);
+      if (review!==signature || invalid || !allowedNow) review='';
+      const submit=action(review ? (simulation?t('Confirmer la simulation','Confirm simulation'):t('Confirmer l’essai','Confirm trial'))
+        : t('Vérifier la sélection','Review selection'), async()=>{
+        if (sending || invalid || !allowedNow || busy || !page.isConnected) return;
+        if (!review) {review=signature; paint(); return;}
+        if (review!==signature || (!simulation && performance.now()-lastRead>=30000)) {review='';paint();return;}
+        review='';
+        if (simulation) { demoResult=summary; paint();return; }
+        sending=true; paint();
+        try {
+          const trial=rpc.declare({object:'ultra-radio',method:'trial',params:['proposal','window']});
+          const response=await trial(proposal,r.window);
+          outcome=response?.queued===true?'queued':'error';
+        } catch(e) {outcome='error';}
+        finally {sending=false; paint();}
+      },{id:'uw-radio-submit',class:'uw-submit'});
+      submit.disabled=!!invalid || !allowedNow || sending;
+      const reset=action(t('Réinitialiser','Reset'),()=>change(()=>{selected=null; cellKey='';demoResult='';}),{id:'uw-reset'});
+      const state=Object.prototype.hasOwnProperty.call(labels,r.state)?r.state:outcome;
+      return [
+        box('flex uw-split',box('flex',...['bands','cell'].map((mode,i)=>action(
+          i?t('Verrouillage de cellule','Cell lock'):t('Bandes 4G / 5G','4G / 5G bands'),
+          ()=>change(()=>{editor=mode;demoResult='';}),{id:'uw-mode-'+mode,'aria-pressed':String(editor===mode)}))),
+          box('badge',simulation?t('Simulation locale','Local simulation'):ready?t('Console prête','Console ready'):t('Préparation locale','Local draft'))),
+        note(isBands?t('Sélectionnez les bandes à conserver. Seules les bandes actives du masque sont proposées.',
+          'Select the bands to keep. Only bands enabled in the mask are offered.'):
+          t('Choisissez une fréquence et un PCI observés ensemble. Un PCI seul peut désigner plusieurs cellules.',
+          'Choose a frequency and PCI observed together. Several cells can share a PCI.')),
+        isBands?grid(bandCard('lte'),bandCard('nr')):grid(cellCard(4),cellCard(5)),
+        block(t('Votre sélection','Your selection'),box('summary',summary),
+          invalid?box('warn',invalid):null,
+          !simulation && !allowedNow ? note(t('Application désactivée. Un administrateur doit ouvrir un essai unique sur la console locale. Suivi actif, SIM prête et liaison mobile requis.',
+            'Applying is disabled. An administrator must open a single trial on the local console. Live tracking, ready SIM and mobile link required.')):null,
+          review ? box('warn',simulation?t('Simulation uniquement. Aucune commande envoyée.','Simulation only. No commands sent.'):
+            t('Risque de coupure mobile. Essai de 12 contrôles espacés de 5 secondes, puis tentative de restauration. Un verrouillage peut persister. Aucun redémarrage automatique.',
+              'The mobile link may drop. Twelve checks five seconds apart, then a restore attempt. A cell lock may persist. No automatic reboot.')):null,
+          line(box('flex',submit,review?action(t('Annuler','Cancel'),()=>{review='';paint();}):null),reset),
+          node('p',{role:'status'},demoResult?t('Simulation terminée · ','Simulation complete · ')+demoResult:labels[state]||''))];
+    }
+
+
+    function position() {
+      const avg = placement(history,radio,start), r = latest[radio];
+      const label = t('Nom de l’emplacement','Location name');
+      const name = node('input',{id:'uw-name','aria-label':label,placeholder:label,maxlength:32,autocomplete:'off'});
+      name.value = draft;
+      name.addEventListener('input',()=>{ draft = name.value; });
+      const feedbackText = {
+        stale:t('Relancez la mesure avant d’enregistrer.','Restart sampling before saving.'),
+        saved:t('Comparaison enregistrée sur ce navigateur.','Comparison saved in this browser.'),
+        denied:t('Stockage indisponible. Aucune modification enregistrée.','Storage unavailable. No changes saved.'),
+        removed:t('Résultats locaux effacés.','Local results cleared.'),
+        full:t('Douze emplacements enregistrés. Effacez les résultats pour recommencer.',
+          'Twelve locations saved. Clear the results to start over.'),
+        empty:t('Saisissez un nom.','Enter a name.')
+      };
+      const reset = () => { start = performance.now(); feedback = ''; paint(); };
+      const save = action(t('Enregistrer ici','Save here'),()=>{
+        if (performance.now() - latest.clock > 30000 || Date.now() - latest.now > 30000) feedback = 'stale';
+        else if (!draft.trim()) feedback = 'empty';
+        else if (places.length >= 12) feedback = 'full';
+        else {
+          const place = {...avg,name:clean(draft.trim().slice(0,32))};
+          try {
+            localStorage.setItem(placesKey,JSON.stringify([...places,place]));
+            places.push(place);
+            draft = '';
+            start = performance.now();
+            feedback = 'saved';
+          } catch (e) { feedback = 'denied'; }
+        }
+        paint();
+      },{id:'uw-save'});
+      save.disabled = avg.count < 3 || performance.now()-latest.clock > 30000;
+      const clear = action(t('Effacer les comparaisons','Clear comparisons'),()=>{
+        if (!window.confirm(t('Effacer tous les résultats de ce navigateur ?','Clear all results in this browser?'))) return;
+        try {
+          localStorage.removeItem(placesKey);
+          places.length = 0;
+          feedback = 'removed';
+        } catch (e) { feedback = 'denied'; }
+        paint();
+      },{id:'uw-clear'});
+      function summary(p) {
+        return rows([['SINR',fmt(p.sinr,'dB')],['RSRP',power(p.rsrp)],['RSRQ',fmt(p.rsrq,'dB')],
+          [t('Écart type du SINR','SINR standard deviation'),fmt(p.spread,'dB')]]);
+      }
+      return [
+        block(t('Trouver le meilleur emplacement','Find the best location'),
+          note(t('Choisissez une radio. Déplacez le modem, puis relancez la mesure. Gardez la même orientation et attendez au moins trois lectures complètes.',
+            'Choose a radio. Move the modem, then restart sampling. Keep the same orientation and wait for at least three complete readings.')),
+          box('flex',...['lte','nr'].map(k => action(radioName(k),()=>{radio=k;reset();},
+            {id:'uw-'+k,'aria-pressed':String(k===radio)})),
+            action(t('Relancer la mesure','Restart sampling'),reset,{id:'uw-reset'}))),
+        grid(block('SINR · '+radioName(radio),box('hero',fmt(r.sinr,'dB')+' · '+quality(r.sinr)),
+          chart('SINR · '+radioName(radio),'dB',[p=>p[radio].sinr],start),
+          note(t('Qualité indicative selon le SINR. Aucun test de débit automatique.',
+            'Approximate quality based on SINR. No automatic speed tests.'))),
+          block(t('Moyennes glissantes','Rolling averages')+' · '+avg.count+'/'+windowSize,
+            summary(avg), name, save,
+            note(t('Le nom et les résultats resteront dans ce navigateur. Évitez les noms privés.',
+              'The name and results will stay in this browser. Avoid private names.')))),
+        feedback ? node('div',{role:'status'},feedbackText[feedback]) : null,
+        ...(places.length ? [line(title(t('Comparaisons locales','Local comparisons')),clear),
+          note(t('Comparez une même radio. Privilégiez un SINR élevé et un écart type faible. Un RSRP et un RSRQ moins négatifs sont préférables.',
+            'Compare the same radio. Prefer high SINR with low variation and less negative RSRP and RSRQ.')),
+          grid(...places.map(p=>block(clean(p.name)+' · '+radioName(p.radio)+' · '+p.count+'/'+windowSize,summary(p))))] : [])
+      ];
+    }
+
+    function stats() {
+      function totals(caption,total) {
+        return block(caption,rows([[t('Réception','Received'),mb(total.rx)],[t('Envoi','Sent'),mb(total.tx)]]));
+      }
+      const download = action(t('Exporter en CSV','Export CSV'),()=>{
+        const url = URL.createObjectURL(new Blob([csv(history)],{type:'text/csv;charset=utf-8'}));
+        node('a',{download:'ultrawrt.csv',href:url}).click();
+        window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+      },{id:'uw-csv'});
+      return [
+        line(title(t('Session en cours','Current session')),download),
+        note(t('Uniquement les intervalles observés sur cette page, selon l’heure locale. Les totaux sont partiels. Les pauses et remises à zéro ne sont pas comptées.',
+          'Only intervals observed on this page, using local time. Totals are partial. Pauses and resets are excluded.')),
+        grid(totals(t('Aujourd’hui','Today'),today),totals(t('Ce mois','This month'),month)),
+        grid(traffic(),block('SINR',box('metrics',metric('4G LTE',fmt(latest.lte.sinr,'dB'),null,'uw-teal'),
+          metric('5G NR',fmt(latest.nr.sinr,'dB'),null,'uw-blue')),
+          chart('SINR LTE / NR','dB',[p=>p.lte.sinr,p=>p.nr.sinr]))),
+        block(t('Coupures WAN observées','Observed WAN drops'),
+          note(t('Derniers passages de l’état actif à inactif. Une lecture manquante ne compte pas comme une coupure.',
+            'Latest up-to-down transitions. A missing reading is not counted as a drop.')),
+          note(drops.length ? drops.map(time).join(' · ') : missing)),
+        links([['network/diagnostics',t('Diagnostic réseau','Network diagnostics')],
+          ['status/realtime/bandwidth',t('Trafic des interfaces','Interface traffic')]])
+      ];
+    }
+    function advanced(sys,g) {
+      if (tab==='wifi') return [
+        block('Wi-Fi · 2,4 / 5 GHz',note(t('Vérifiez le pays réel, les canaux autorisés et la sécurité dans LuCI. Un réseau invité nécessite aussi une zone pare-feu distincte.',
+          'Check the actual country, permitted channels and security in LuCI. Guest access also requires a separate firewall zone.'))),
+        links([['network/wireless',t('Radios, canaux, sécurité et clients','Radios, channels, security and clients')],
+          ['status/channel_analysis',t('Analyse des canaux','Channel analysis')],
+          ['status/realtime/wireless',t('Signal des stations','Station signal')],
+          ['network/firewall',t('Zones du pare-feu','Firewall zones')]])
+      ];
+      if (tab==='lan') return [interfaces(sys),
+        links([['network/network',t('Interfaces, VLAN et IPv6','Interfaces, VLANs and IPv6')],
+          ['network/dhcp',t('DHCP et réservations IP','DHCP and IP reservations')],['network/dns','DNS'],
+          ['network/firewall',t('Pare-feu','Firewall')],['network/firewall/forwards',t('Redirections','Port forwarding')],
+          ['status/overview',t('Baux et clients','Leases and clients')]])];
+      return [
+        grid(block(t('Versions et démarrage','Versions and boot'),rows([['OpenWrt',clean(sys.release)],['Linux',clean(sys.kernel)],
+          [t('Emplacement actif','Active slot'),['A','B'].includes(sys.slot) ? sys.slot : missing],
+          ['RAM',mb(sys.memory_total)],[t('Stockage /overlay','Storage /overlay'),mb(sys.storage_total)]])),
+          block(g[5][0],rows(g[5][1]))),
+        hardware(sys,snapshot.temps),
+        links([['status/logs',t('Journaux','Logs')],['status/processes',t('Processus','Processes')],
+          ['system/startup',t('Services au démarrage','Startup services')],
+          ['system/package-manager',t('Gestionnaire de paquets','Package manager')]]),
+        note(t('Ne flashez pas le modem avec la mise à jour générique LuCI. Consultez le guide de récupération UltraWRT.',
+          'Do not flash the modem with the generic LuCI updater. See the UltraWRT recovery guide.'))
+      ];
+    }
+    function paint() {
+      const focus = document.activeElement;
+      const restore = focus && focus.id && panel.contains(focus);
+      refresh.disabled = busy;
+      status.textContent = busy ? t('Lecture du modem…','Reading modem…') :
+        !snapshot ? t('Lecture indisponible. Vérifiez le service cellulaire et les droits de consultation.',
+          'Reading unavailable. Check the cellular service and read permissions.') :
+        t('Dernière lecture à ','Last read at ')+time(latest);
+      if (tab==='captures') {
+        panel.replaceChildren(...captureView());
+        const strip=panel.querySelector?.('.uw-slots'), chosen=strip?.querySelector('[aria-current=step]');
+        if (chosen) strip.scrollLeft=chosen.offsetLeft-strip.offsetLeft-(strip.clientWidth-chosen.offsetWidth)/2;
+        if (restore) document.getElementById(focus.id)?.focus({preventScroll:true});
+        return;
+      }
+      if (!snapshot) { panel.replaceChildren(); return; }
+      const g = fiche(snapshot,lang), sys = snapshot.system || {};
+      const sections = tab==='home' ? overview(snapshot,g,sys) :
+        tab==='mobile' ? mobile(snapshot,g) :
+        tab==='tune' ? tune(snapshot) :
+        tab==='place' ? position() :
+        tab==='stats' ? stats() : advanced(sys,g);
+      panel.replaceChildren(...sections.filter(Boolean));
+      if (restore) {
+        const next = document.getElementById(focus.id);
+        if (next) {
+          next.focus({preventScroll:true});
+          if (next.id==='uw-name') next.setSelectionRange(focus.selectionStart,focus.selectionEnd);
+        }
+      }
+    }
+    function addUsage(group, key, old) {
+      if (group.key !== key) group = {key};
+      if (key === old) {
+        for (const k of ['rx','tx']) {
+          const bytes = latest[k+'Delta'];
+          if (counter(bytes)) group[k] = (group[k] || 0) + bytes;
+        }
+      }
+      return group;
+    }
+    async function read() {
+      if (busy || tab==='captures') return;
+      busy = true;
+      refresh.disabled = true;
+      lastRead = performance.now();
+      if (!snapshot) paint();
+      try {
+        const s = await statusMobile();
+        if (!s || s.error || ![s.modem,s.network,s.wan].every(x=>x && typeof x === 'object' && !Array.isArray(x))) throw Error();
+        latest = sample(s,previous,Date.now(),performance.now());
+        const d = new Date(latest.now), old = new Date(previous ? previous.now : NaN);
+        today = addUsage(today,d.toDateString(),old.toDateString());
+        const key = date => date.getFullYear()*12 + date.getMonth();
+        month = addUsage(month,key(d),key(old));
+        if (latest.adjacent && previous.up===true && latest.up===false) {
+          drops.unshift({now:latest.now});
+          if (drops.length > 12) drops.pop();
+        }
+        history.push(latest);
+        if (history.length > limit) history.shift();
+        if (['restored','restore_failed','link_unverified','failed'].includes(s.radioTrial?.state)) outcome=s.radioTrial.state;
+        if (snapshot?.radioTrial?.window!==s.radioTrial?.window && s.radioTrial?.window) outcome='';
+        snapshot = s;
+        previous = latest;
+      } catch (e) {
+        review=''; selected=null; cellKey=''; previous = snapshot = null;
+      } finally {
+        busy = false;
+        paint();
+      }
+    }
+    function tick() {
+      if (!page.isConnected) { poll.remove(tick); return; }
+      if (document.hidden) { previous = null; return; }
+      if (live && performance.now()-lastRead >= 9500) return read();
+    }
+    header();
+    if (tab==='captures' && exampleCapture) loadCapture(null);
+    read().then(()=>{ if (page.isConnected) poll.add(tick,10); });
     return page;
   },
-  handleSaveApply:null,handleSave:null,handleReset:null
+  handleSaveApply:null, handleSave:null, handleReset:null
 });

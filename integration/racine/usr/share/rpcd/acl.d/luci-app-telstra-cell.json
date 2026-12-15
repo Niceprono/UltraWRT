@@ -1,6 +1,6 @@
 {
   "luci-app-telstra-cell": {
-    "description": "Consulter la connexion mobile",
+    "description": "Consulter le réseau mobile et les indicateurs système",
     "read": {
       "ubus": {
         "telstra-cell": [

@@ -1,0 +1,83 @@
+# Connexion mobile de l’AW1000 Ultra
+
+Le portage retenu vise **Meteor2, MT6890, Linux 6.12, emplacement A**. Sur un exemplaire, le dialogue AT et la lecture de l’état ont fonctionné [sans carte SIM](Essais.md). Les modifications ci-dessous ont été testées avec des doublures logicielles uniquement. Aucune connexion sur le réseau d’un opérateur n’a été vérifiée pour cette branche.
+
+## Diagnostic local
+
+Depuis le LAN protégé, utiliser la vue mobile LuCI ou exécuter `ultra-mobile status` dans la session SSH sur A. [preparer.py](../integration/preparer.py) inclut cette commande et le [correctif netifd](../integration/mobile/passive-monitor.patch) dans le diff à appliquer aux sources amont **avant** de reconstruire une image. Une ancienne installation peut ne pas les avoir.
+
+Le diagnostic vérifie la cible, lit `ifstatus wan`, `ifstatus wan_6` et interroge le modem par le lecteur AT filtré. Il ne lance aucun ping, n’écrit aucun réglage et ne rapporte ni adresse, ni identifiant, ni APN, ni réponse brute du modem. L’ouverture du canal AT passe par le verrou temporaire du portage.
+
+| Indication | Interprétation et action |
+|---|---|
+| `sim=absent`, `NO_SIM` | Le modem ou le dernier essai de netifd indique une absence. Vérifier la SIM hors tension. |
+| `sim=pin`, `sim=puk`, `SIM_LOCKED` | Utiliser le parcours sécurisé de l’opérateur sur un autre appareil. Aucune saisie ou tentative automatique ici. |
+| `unknown`, `pending` | Donnée manquante, canal occupé ou initialisation en cours. Une erreur AT ne suffit pas à conclure que la SIM est absente. |
+| `NO_NETWORK`, `ROAMING_NOT_ALLOWED` | Vérifier couverture, enregistrement et forfait. L’itinérance est désactivée par défaut. |
+| `BAD_APN`, `CONNECTION_REFUSED` | Vérifier auprès de l’opérateur l’APN exact dans LuCI classique, **Réseau → Interfaces → wan → Modifier**. Conserver la valeur précédente. L’APN de repli `internet` ne constitue pas une détection automatique. |
+| `NO_IPV4`, `BAD_INTERFACE` | Le portage 6.12 exige une IPv4 et une interface CCMNI existante pour accepter la session. Un accès exclusivement IPv6 reste incompatible. |
+| `ipv6_address_or_prefix=reported` | Une adresse ou un préfixe a été signalé par le client DHCPv6 dynamique `wan_6`. Vérifier séparément la route, le DNS et le transit IPv6 depuis le LAN. |
+| `PROTECTED_DATA_CHANGED`, `MODEM_DATA_NOT_READY` | Arrêter les essais. Contrôler la préparation des copies RAM et leurs signatures, sans modifier les données de calibration ni forcer le démarrage. |
+| `BAD_MASK`, `BAD_MODE`, `BAD_PROBE` | La configuration UCI a été refusée avant tout nouveau dialogue radio. Revenir au réglage précédent. |
+
+## Déconnexion, itinérance et confidentialité
+
+Le [protocole 6.12](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/openwrt612/files/lib/netifd/proto/telstra.sh) active une session qui demande les deux familles IP. Le client dynamique reçoit les annonces IPv6. Le script plus ancien dans `full/hw` désactive IPv6 et se fait remplacer lors de la préparation 6.12.
+
+Le moniteur surveille l’état du modem et la présence de l’interface toutes les 10 secondes environ. Toutes les six itérations, il contrôle aussi les signatures et l’enregistrement. Une perte prolongée de l’enregistrement (trois contrôles), une itinérance non autorisée ou la disparition du modem ou de l’interface font sortir le moniteur pour laisser netifd gérer la déconnexion. Une détection tardive d’itinérance reste possible. Pour empêcher toute facturation, bloquer également l’itinérance chez l’opérateur.
+
+Les pings de surveillance amont vers deux adresses tierces ont été retirés du fonctionnement par défaut. Une session enregistrée sans trafic de retour peut ainsi rester bloquée sans détection. Pour une mesure volontaire uniquement, l’option UCI `network.wan.probe_ipv4` accepte une adresse IPv4 unicast numérique contrôlée par l’utilisateur. Elle est facultative et absente par défaut. Après rechargement de la configuration, le moniteur envoie un ping depuis le CCMNI actif si le compteur de réception ne bouge plus. Deux échecs successifs terminent le moniteur. Une cible indisponible ou un filtrage ICMP peut donc entraîner des reconnexions inutiles. Retirer l’option et recharger la configuration pour désactiver ces sondes. Le service amont distinct `telstra-bandsteer`, désactivé par défaut, contient ses propres sondes externes. Le laisser désactivé, y compris pendant les benchmarks d’inactivité.
+
+## Essai radio temporaire réservé au laboratoire
+
+Le [programme local](../integration/mobile/ultra-mobile) effectue un essai à la fois depuis une console d’administration sur A. La consultation reste indépendante du nouveau droit de proposition. Ne pas l’utiliser à distance via la connexion testée. Garder une voie de secours Ethernet et interrompre tout trafic sensible. La session de données peut tomber et engendrer des frais. L’essai n’est jamais conservé comme configuration permanente.
+
+### Conditions requises avant une modification
+
+- Le modèle physique et le micrologiciel doivent avoir été identifiés localement. L’outil vérifie les deux chaînes de compatibilité du DTS amont, ARM64, Linux 6.12, la racine p28 sur A, le démarrage confirmé par bootguard, les signatures de données, le modem prêt et le processus thermique. Il exige la version `81107.7000.00.08.01.27` dans la réponse à `AT+CGMR`, relevée par [dpusta sur FG360-EAU PCB01](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/docs/FINDINGS.md#6-the-modem). Cette comparaison seule ne prouve pas la compatibilité de l’appareil.
+- SIM prête, protocole `telstra`, aucune préférence automatique de bande active ni masque UCI imposé. Ne pas effectuer de réglages simultanés. L’accès aux commandes modem est sérialisé individuellement par les wrappers amont.
+- Une IPv4 répondant à ICMP, choisie par l’administrateur sur un serveur autorisé et accessible par le réseau mobile. Elle reçoit les sondes pendant l’essai. Une connexion réussie par le WAN filaire de secours ne suffit pas.
+- Pour les bandes, le binaire optionnel `/usr/libexec/telstra/telstra-bands` doit être présent. Le script amont `openwrt612/build-mac.sh` ne le copie que si `out/telstra-bands` existe et est exécutable. La seule présence du wrapper shell est insuffisante.
+
+Exemples à lire avant toute utilisation. Remplacer la variable par l’adresse autorisée et lancer **une seule** ligne à la fois depuis SSH sur le LAN. Sans adresse définie, le shell refuse l’essai.
+
+```sh
+ultra-mobile try rat 3 "${PROBE_IPV4:?}" --confirm
+ultra-mobile try lte 3,7 "${PROBE_IPV4:?}" --confirm
+```
+
+Les valeurs 3, 15, 19 et 21 correspondent selon l’amont à 4G, 5G seule, 4G avec 5G et 3G avec 4G et 5G. Le mode initial lu par `AT+ERAT?` doit correspondre à UCI (21 par défaut). Le programme utilise `telstra-cli --nw_set_rat`, suivi d’une relecture. Une préférence 5G seule peut couper toute connexion sur un réseau NSA.
+
+Pour LTE, `AT+EPBSEH?` fournit les quatre masques. La sélection restreint les deux mots LTE de 32 bits aux seuls bits déjà actifs selon [le décodage amont](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/openwrt612/files/usr/sbin/telstra-bandsteer). Les autres masques restent identiques, y compris NR. La présence d’un bit ne garantit pas une bande exploitable. Les commandes passent uniquement par [le programme dédié](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/full/at/telstra-bands.c). Le nouveau parcours graphique est décrit ci-dessous. Aucun déverrouillage PIN.
+
+## Onglet Radio et validation à deux étapes
+
+La page **Réseau → UltraWRT → Radio** compose une proposition en mémoire, sans enregistrer de cellule dans le navigateur ni dans le CSV. Les bandes LTE et NR sont sélectionnées ensemble. « Toutes » conserve les bandes du masque lu. « Bande observée » ne conserve que celle signalée pour la technologie choisie si elle existe dans le masque. Il faut conserver au moins une bande par technologie. La cellule se choisit dans un deuxième panneau, par technologie, canal et PCI. Le signal affiché est le RSRP rapporté. Une paire fréquence et PCI peut être réutilisée par plusieurs sites.
+
+La démonstration hors ligne emploie des données fictives. La confirmation affiche un résumé simulé. Sur le firmware, seule la lecture est disponible au démarrage. La vue ne peut demander une action que dans une fenêtre temporaire ouverte par un administrateur sur une console locale. L’administrateur doit être présent et conserver un accès de secours indépendant du lien mobile. Ne jamais ouvrir de fenêtre sur un routeur en service pour une simple consultation.
+
+Pour un essai de laboratoire autorisé, la syntaxe de la console est `ultra-mobile arm bands PROBE_IPV4 --confirm` ou `ultra-mobile arm cell PROBE_IPV4 --confirm`. La sonde est une IPv4 contrôlée par l’administrateur. La fenêtre accepte une proposition unique pendant environ deux minutes. Dans le panneau correspondant, lire le résumé puis confirmer. L’ACL de consultation existante reste limitée à `telstra-cell.status`. Une ACL d’écriture distincte accorde uniquement `ultra-radio.trial`. Le serveur vérifie le type, l’identifiant éphémère et la forme des données. La console revalide la cible, la version, la SIM, les protections et la proposition. Le navigateur ne fournit ni hôte, ni chemin, ni commande AT. La fermeture de la page ne met pas fin à un essai. La console conserve la responsabilité de la restauration. Un accusé de dépôt ne confirme pas un changement radio.
+
+### Limites du profil expérimental
+
+- Le décodage NR sur trois mots de 32 bits suit le [relevé MediaTek T750 de dpusta](https://blog.euhe.eu/posts/debugging-5g-gaming-stutter/). Le programme ne peut retirer que des bits déjà présents. Les mots GSM et UMTS sont inchangés. Ni le masque lu ni la présence d’une bande ne prouvent sa disponibilité chez l’opérateur.
+- Pour le verrouillage, seuls LTE et NR autonome sont admis, sur la technologie déjà active. La 5G NSA est exclue. Le [manuel Fibocom MBB V2.4, section 9.1.14](https://www.scribd.com/document/975082172/Fibocom-at-Commands-User-Manual-MBB-V2-4) décrit GTCELLLOCK et des limites de la plateforme MTK. Il mentionne la possibilité qu’une réinitialisation soit nécessaire. Le [portage Meteor2](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/docs/FINDINGS.md#6-the-modem) ne confirme pas cette commande sur le canal MIPC de ce micrologiciel. Le binaire spécialisé est séparé du lecteur AT. Ses seuls arguments possibles servent à interroger les capacités et l’état, à demander un verrouillage borné ou à le lever.
+- Autoriser un essai de cellule seulement après qualification séparée sur appareil de laboratoire. Réponse absente, format non reconnu, plage refusée, cellule non observée ou verrouillage initial actif entraînent un refus. Après demande, l’outil vérifie le réglage relu et la première cellule signalée en fin d’essai, puis tente de lever le verrou. Le rang dans ECELL ne prouve ni la desserte effective ni la persistance. Une réponse positive ne garantit pas un effet immédiat. Aucun redémarrage, aucune sauvegarde UCI et aucune opération sur la SIM. Un réglage peut persister malgré la tentative de retour.
+- Aucun essai de ce profil sur matériel physique. Ne pas prévoir d’application permanente sur la base des tests simulés. En cas d’erreur, vérifier l’état sur la console avant de poursuivre. Un échec de restauration bloque toute nouvelle tentative.
+
+### Retour à l’état initial
+
+L’essai sauvegarde le paramètre en mémoire et arme une tentative de restauration avant la commande, même si celle-ci expire sans réponse. Il contrôle ensuite le lien jusqu’à 12 fois, avec 5 secondes d’attente entre contrôles. Trois échecs consécutifs, une erreur, un signal HUP/INT/TERM/PIPE reçu par le shell ou la fin de l’essai déclenchent le retour au réglage initial. Les commandes modem utilisent un délai externe de 20 secondes avec 3 secondes de grâce. Les attentes et vérifications s’ajoutent aux 60 secondes nominales. La liaison peut aussi être relancée par netifd pendant l’essai.
+
+- `radio=restored` indique que la relecture correspond après au plus deux tentatives. Le réglage initial peut déjà contenir des restrictions. Cette restauration ne force pas toutes les bandes et ne confirme pas à elle seule un transfert de données.
+- `link=unverified` (code 3) signifie que la sonde reste en échec. Si les protections sont intactes, l’outil demande une remontée de `wan`. Vérifier ensuite le diagnostic, le trafic et l’opérateur.
+- `radio=restore_failed` (code 4) bloque de nouveaux essais par un verrou en RAM et journalise uniquement un avertissement fixe. Inspecter localement et suivre [la procédure de récupération](Recovery.md) avant toute nouvelle tentative. Ne pas contourner les protections.
+- Un arrêt brutal, un SIGKILL, un changement concurrent, une erreur MIPC ou une corruption des données protégées peuvent empêcher le retour. La persistance effective du micrologiciel radio doit être vérifiée sur matériel. L’outil n’écrit ni UCI ni les partitions. Le mécanisme ne couvre pas les modifications manuelles réalisées en dehors de cette commande.
+
+## Reproduire les tests
+
+```sh
+python3 -I -B integration/mobile/test_mobile.py ../telstra-5g-modem-2
+```
+
+Utiliser la révision épinglée. Le test copie et corrige deux fichiers amont dans un dossier temporaire. Sans argument, les tests nécessitant ces fichiers sont ignorés. La variable facultative `ULTRA_TEST_SH` désigne un interpréteur compatible, par exemple un lien `ash` vers BusyBox. Les essais remplacent les exécutables modem, sondes et états système. Ils ne valident ni les binaires propriétaires ni les délais réels de netifd. Pour la qualification, répéter sur A la détection sans SIM puis avec SIM, la perte d’enregistrement, la récupération, la perte de la sonde choisie, la restauration du mode et du masque puis le retour des services IPv4 et IPv6. Ne conserver que des comptes rendus expurgés.

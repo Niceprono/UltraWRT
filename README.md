@@ -4,11 +4,28 @@
 
 UltraWRT propose une interface locale en français et en anglais pour l’**Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). On peut explorer les paquets, essayer la console hors ligne et consulter l’état du réseau mobile dans LuCI.
 
-**Windows x64 · alpha** — [Téléchargement](https://github.com/Niceprono/UltraWRT/releases/tag/windows-v0.1.0-alpha.1) · [Tutoriel en français](windows/README.md) · [Code source](windows/). Exécutable non signé, essais sur matériel en attente. Commencer par la lecture des versions. Seul A est prévu pour l’installation. B reste le secours.
+## Dashboard 4G et 5G · essai sur AW1000 Ultra
 
-**Mac · alpha** — [Apple Silicon et Intel](https://github.com/Niceprono/UltraWRT/releases/tag/macos-v0.1.0-alpha.1) · [Tutoriel en français](macos/README.md) · [Code source](macos/). macOS 14 ou ultérieur. Applications sans notarisation Apple, non testées sur Mac ni sur modem.
+Le [test sans SIM](docs/Essais.md#dashboard-ba97d44d) a confirmé le démarrage automatique sur A et le fonctionnement des neuf onglets. Les trois partitions de secours B ont conservé les mêmes empreintes. Les mesures LTE et NR en réseau et le verrouillage de cellule restent à valider avec une SIM active.
 
-**Linux x86-64 · alpha** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/linux-v0.1.0-alpha.1) · [Tutoriel en français](linux/README.md) · [Sources](linux/). Ouverture vérifiée sous Debian 13 en machine virtuelle. Essais sur modem en attente.
+Dans **LuCI → Réseau → UltraWRT**, neuf sections regroupent le suivi du modem, les graphiques, l’export CSV et un assistant de placement. Les réglages avancés restent dans LuCI classique. Le service de lecture et le dépôt d’un essai utilisent des droits distincts. Le diagnostic et les essais radio temporaires sont séparés. Le drainage CCMNI est déjà dans le portage épinglé. Aucun gain de latence sur appareil n’est établi.
+
+L’onglet [Captures](docs/Dashboard.md) compare les dessertes 4G et 5G des fichiers ECELL et lit les porteuses CAINFO à titre expérimental. Les données restent dans la mémoire du navigateur.
+
+- [Installation et limites](docs/Installation.md) · [Secours](docs/Recovery.md) · [Sécurité](docs/Security.md) · [Validation sur votre appareil](docs/Hardware-validation.md)
+- [Dashboard](docs/Dashboard.md) · [4G et 5G](docs/Mobile.md) · [Réseau et Wi-Fi CH](docs/Network.md) · [Extensions](docs/Extensions.md)
+- [Architecture](docs/Architecture.md) · [CCMNI et GRO](docs/CCMNI.md) · [Mesures](docs/Performance.md) · [Compilation et signatures](docs/Build.md)
+- [Comparaison avec BYTE](docs/Competitive-analysis.md) · [Prochaines priorités](docs/Roadmap.md)
+
+**Les téléchargements ci-dessous sont les anciennes versions alpha.** Les contrôles supplémentaires et le choix d’un kit signé 6.12.122 sont disponibles dans les sources de cette branche. Aucun kit public de confiance n’est fourni.
+
+L’alpha 2 inclut les sources LuCI pour les compilations privées. Elle ne contient aucune image à flasher. Le noyau par défaut reste 6.12.118. Le kit 6.12.122 signé est optionnel et doit être vérifié séparément.
+
+**Windows x64 · alpha 2** — [Téléchargement](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [Tutoriel en français](windows/README.md) · [Code source](windows/). Exécutable non signé, essais sur matériel en attente. Commencer par la lecture des versions. Seul A est prévu pour l’installation. B reste le secours.
+
+**Mac · alpha 2** — [Apple Silicon et Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [Tutoriel en français](macos/README.md) · [Code source](macos/). macOS 14 ou ultérieur. Applications sans notarisation Apple. Installation par application à valider sur modem.
+
+**Linux x86-64 · alpha 2** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.2) · [Tutoriel en français](linux/README.md) · [Sources](linux/). Première alpha lancée sous Debian 13 en machine virtuelle. Essais sur modem en attente.
 
 > **Matériel expérimental.** Ce dépôt fournit des sources, des correctifs et des comptes rendus. Aucune image prête à flasher n’est distribuée. Le modèle AW1000 sans la mention Ultra utilise une autre plateforme. Une écriture sur une mauvaise partition peut empêcher le démarrage.
 
@@ -24,7 +41,7 @@ C’est ainsi qu’est né UltraWRT. Je voulais pouvoir consulter l’état de l
 
 Choisir **Français** ou **English** dans l’en-tête de l’atelier et de la console, ou à côté du bouton d’actualisation de la vue mobile UltraWRT dans LuCI. La sélection conserve le profil, la simulation et les dernières mesures. Elle ne modifie aucun réglage radio.
 
-Au premier affichage, les pages locales suivent la langue du navigateur et la vue mobile suit celle de LuCI. Si la langue n’est pas prise en charge, l’affichage revient au français. Seul le code de langue est mémorisé lorsque le navigateur autorise le stockage local. Les fichiers ouverts séparément et les sessions privées peuvent avoir des préférences distinctes. Le reste des menus LuCI dépend des traductions du système.
+Au premier affichage, les pages locales suivent la langue du navigateur et la vue mobile suit celle de LuCI. Si la langue n’est pas prise en charge, l’affichage revient au français. Le navigateur peut mémoriser la langue et jusqu’à douze comparaisons de placement si vous les enregistrez. Les séries de trafic restent en mémoire le temps de la page. Les fichiers ouverts séparément et les sessions privées peuvent avoir des préférences distinctes. Le reste des menus LuCI dépend des traductions du système.
 
 ## Ce qui a été testé
 
@@ -55,7 +72,7 @@ Ces trois contrôles datent de l’installation initiale sous Linux 6.12.118. **
 | Wi-Fi · CVE-2025-20654 | Les pilotes signés `mt76` et `mt7915e` se chargent sous 6.12.122. Vérifier si les composants concernés par la CVE sont présents avant de conclure sur son applicabilité. |
 | Blocage au démarrage | Le [script de compilation amont](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/openwrt612/build-in-container.sh) vérifie l’absence de fichiers `fibo*`, dont `fibo_rndis.init`. Le système a démarré sur A. Il reste à tester la page **Système → Démarrage** de LuCI, où le blocage a été signalé. |
 | Liste des processus | Vérifier que **État → Processus** affiche et actualise la liste dans LuCI. |
-| Verrouillage de cellule (*Cell Lock*) | Cette fonction reste à développer. La [vue mobile](integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json) consulte l’état du modem en lecture seule. La sélection d’une bande ne verrouille pas une cellule. |
+| Verrouillage de cellule (*Cell Lock*) | Sélecteurs LTE et NR et proposition de verrouillage par canal et PCI dans **Radio**. [Essais temporaires](docs/Mobile.md) avec accord local à usage unique. Verrouillage expérimental, compatibilité matérielle à vérifier. |
 
 ## Essayer hors ligne sans modem
 
@@ -102,7 +119,7 @@ git clone -c core.autocrlf=false https://github.com/dpusta/telstra-5g-modem-2 ..
 git -C ../telstra-5g-modem-2 checkout 0138e998ad8baaece079ea65aef85bb8138628c6
 ```
 
-Les commandes suivantes vérifient six sources et préparent un correctif dans un répertoire temporaire. La dernière commande contrôle son application sans modifier la copie amont.
+Les commandes suivantes vérifient huit sources et préparent un correctif dans un répertoire temporaire. La dernière commande contrôle son application sans modifier la copie amont.
 
 ```sh
 projet="$PWD"
@@ -115,7 +132,7 @@ essai="$(mktemp -d)" && (
 )
 ```
 
-Les options figurent dans `selection.json` pour évaluation. Le correctif concerne la page, le menu, les droits et les traductions. Aucun déploiement automatique.
+Les options figurent dans `selection.json` pour évaluation. Le correctif intègre aussi la lecture et le dépôt conditionnel d’un essai, la surveillance mobile, les commandes SSH et les traductions. Aucun déploiement automatique.
 
 Le [guide de déploiement](docs/Deploiement-612.md) distingue les essais sur un appareil des étapes à confirmer. Le durcissement corrigé reste à tester sur une image réelle et la procédure complète sur un deuxième appareil.
 

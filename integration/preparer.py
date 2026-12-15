@@ -30,13 +30,38 @@ anchor='P="$P fping"'
 check(before.count(anchor)==1,'Dépendances modifiées')
 new=before.replace(anchor,'P="$P '+' '.join(translation)+'"\n'+anchor)
 updates={builder:new}
-for f in (acl,menu,js): updates['full/cell/'+f]=(root/f).read_text(encoding='utf-8')
+for f in (acl,menu,js,'usr/libexec/rpcd/telstra-cell'): updates['full/cell/'+f]=(root/f).read_text(encoding='utf-8')
 def diff(k,v):
     return ''.join(difflib.unified_diff((src/k).read_text(encoding='utf-8').splitlines(True),v.splitlines(True),'a/'+k,'b/'+k))
 patch=''.join(diff(k,v) for k,v in updates.items())
+patch+=(base/'mobile/passive-monitor.patch').read_text(encoding='utf-8')
+def add_file(source, target, mode='100755'):
+    check(not (src/target).exists(), 'Outil déjà présent en amont')
+    content=(base/source).read_text(encoding='utf-8')
+    check((mode=='100644' or content.startswith('#!/bin/sh\n')) and content.endswith('\n'), 'Script incomplet')
+    return (f'diff --git a/{target} b/{target}\nnew file mode {mode}\n' +
+            ''.join(difflib.unified_diff([],content.splitlines(True),'/dev/null','b/'+target)))
+prefix='openwrt612/files/usr/'
+patch+=add_file('mobile/ultra-mobile', prefix+'sbin/ultra-mobile')
+patch+=add_file('mobile/ultra-radio', prefix+'libexec/rpcd/ultra-radio')
+patch+=add_file('mobile/ultra-radio.json', prefix+'share/rpcd/acl.d/ultra-radio.json','100644')
+patch+=add_file('mobile/ultra-cell.c', 'full/at/ultra-cell.c','100644')
+sdk='sdk-build.sh'
+patch+=diff(sdk,(src/sdk).read_text(encoding='utf-8')+'''# Build the two fixed-grammar helpers with the same OpenWrt toolchain.
+for helper in telstra-bands ultra-cell; do
+    "$CC" -Os -Wall -Wextra -Werror -o "/exp/out/$helper" "/exp/full/at/$helper.c" -ldl
+    "${CC%gcc}strip" "/exp/out/$helper"
+done
+''')
+mac='openwrt612/build-mac.sh'
+stage=(src/mac).read_text(encoding='utf-8')
+marker='# 3. MT7915 firmware'
+check(stage.count(marker)==1,'Étape de préparation introuvable')
+patch+=diff(mac,stage.replace(marker,'[ ! -x out/ultra-cell ] || cp -a out/ultra-cell "$R/usr/libexec/telstra/ultra-cell"\n'+marker))
+patch+=add_file('extensions/ultra-extensions', prefix+'sbin/ultra-extensions')
 selection=[{'fonction':options[i][1],'etat':options[i][3],'paquets_a_evaluer':options[i][5]} for i in ids]
 check(all(p in index for f in selection for p in f['paquets_a_evaluer'] if p.startswith(('luci-app-','luci-i18n-'))),'Paquet absent du relevé')
 for name in ['interface-fr.patch','selection.json']: check(not Path(name).exists(),name+' existe déjà')
 with open('interface-fr.patch','x',encoding='utf-8',newline='\n') as f:f.write(patch)
 with open('selection.json','x',encoding='utf-8',newline='\n') as f:json.dump({'mode':'etude','activation':[],'selection':selection},f,ensure_ascii=False,indent=2)
-print('6 sources vérifiées, 4 fichiers dans le diff,',len(ids),'options évaluées, aucune activation')
+print(len(ref['sha256']),'sources vérifiées, correctif de la vue et du modem,',len(ids),'options évaluées, aucune activation')

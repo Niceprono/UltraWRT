@@ -33,12 +33,12 @@ def pack(arch):
             out.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=5)
         add('MacOS/UltraWRT',Path('launcher-'+key).read_bytes(),True)
         add(res+'UltraWRT.icns',Path('UltraWRT.icns').read_bytes())
-        add('Info.plist',plistlib.dumps(dict(CFBundleName='UltraWRT',CFBundleDisplayName='UltraWRT',CFBundleExecutable='UltraWRT',CFBundleIdentifier='io.github.niceprono.ultrawrt',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.1.0',CFBundleVersion='1',CFBundleIconFile='UltraWRT.icns',NSHighResolutionCapable=True,NSLocalNetworkUsageDescription='UltraWRT uses local Ethernet to find your AW1000 and connect via SSH.',LSMinimumSystemVersion='14.0',CFBundleDevelopmentRegion='en',CFBundleLocalizations=['en','fr'])))
-        for lang,txt in [('fr','UltraWRT utilise le rÃ©seau Ethernet local pour dÃ©tecter votre AW1000 et Ã©tablir la connexion SSH.'),('en','UltraWRT uses local Ethernet to find your AW1000 and connect via SSH.')]:
+        add('Info.plist',plistlib.dumps(dict(CFBundleName='UltraWRT',CFBundleDisplayName='UltraWRT',CFBundleExecutable='UltraWRT',CFBundleIdentifier='io.github.niceprono.ultrawrt',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.1.0',CFBundleVersion='2',CFBundleIconFile='UltraWRT.icns',NSHighResolutionCapable=True,NSLocalNetworkUsageDescription='UltraWRT uses local Ethernet to find your AW1000 and connect via SSH.',LSMinimumSystemVersion='14.0',CFBundleDevelopmentRegion='en',CFBundleLocalizations=['en','fr'])))
+        for lang,txt in [('fr','UltraWRT utilise le réseau Ethernet local pour détecter votre AW1000 et établir la connexion SSH.'),('en','UltraWRT uses local Ethernet to find your AW1000 and connect via SSH.')]:
             add(res+lang+'.lproj/InfoPlist.strings',('\"NSLocalNetworkUsageDescription\" = \"'+txt+'\";\n').encode('utf-16'))
-        for path in Path('src').rglob('*'):
-            if path.is_file() and '__pycache__' not in path.parts and path.name not in ('launcher.c','test_app.py','test_network.py'):
-                add(res+'desktop/'+path.relative_to('src').as_posix(),path.read_bytes(),path.suffix=='.sh')
+        for relative in ('main.py','engine.py','resources/build.sh'):
+            path=Path('src')/relative
+            add(res+'desktop/'+relative,path.read_bytes(),path.suffix=='.sh')
         for line in Path('shared.txt').read_text().splitlines():
             target,original=line.split(' ',1)
             add(res+'desktop/'+target[4:],(Path('..')/original).read_bytes(),target.endswith('.sh'))
@@ -72,4 +72,6 @@ def pack(arch):
         for n in ['PySide6/QtWidgets.abi3.so','PySide6/Qt/plugins/platforms/libqcocoa.dylib','paramiko/__init__.py','cryptography/__init__.py','nacl/__init__.py','bcrypt/__init__.py','shiboken6/__init__.py']:
             assert base+site+n in z.namelist()
     print(name.name,name.stat().st_size,hashlib.sha256(name.read_bytes()).hexdigest(),flush=True)
-for a in ('arm64','x86_64'):pack(a)
+pack('arm64')
+if '--native-arm64' not in sys.argv[1:]:
+    pack('x86_64')
