@@ -50,6 +50,7 @@ const source = fs.readFileSync(path.join(__dirname,
           nr:{band:'n78',pci:567,arfcn:640320,rsrp:-87,rsrq:-12,sinr:15+Math.cos(n),rssi:-74},lte:{band:'B3',pci:66,earfcn:1500,
             rsrp:-94,rsrq:-9,sinr:10+Math.sin(n),rssi:-80,carriers:2,bandwidths:[15,20]},
           system:{cpu_total:n*100,cpu_idle:n*74,slot:'A',release:'25.12.6',kernel:'6.12.122',uptime:n*10+5000,
+            image:'612-21-uw4e984ffc',bootguard:true,platform:false,
             memory_total:512e6,memory_available:338e6,storage_total:100e6,storage_free:86e6,clients:5,
             interfaces:[{name:'br-lan',up:true},{name:'ccmni1',up:true}]},
           temps:{soc_max:43,md_rf:39},wan:{up:true,device:'ccmni1',rx_bytes:n*100e6+Math.round(Math.sin(n)*5e7),
@@ -73,7 +74,12 @@ const source = fs.readFileSync(path.join(__dirname,
           const total = await page.evaluate(()=>document.documentElement.scrollWidth);
           assert(total<=width,locale+' @ '+width+', panel '+i+' overflow: '+total);
           assert(!/NaN|undefined|null/.test(await page.locator('.uw-panel').innerText()));
-          if (process.env.UI_SHOTS && i<=3 && [390,1280].includes(width))
+          if (i===7) {
+            const text = await page.locator('.uw-panel').innerText();
+            assert(text.includes('612-21-uw4e984ffc'));
+            assert(text.includes(locale==='fr'?'Présent':'Present') && text.includes('Absent'));
+          }
+          if (process.env.UI_SHOTS && (i<=3 || i===7) && [390,1280].includes(width))
             await page.screenshot({path:path.join(process.env.UI_SHOTS,'uw-'+width+'-'+i+(locale==='fr'?'':'-en')+'.png'),fullPage:true});
           checks++;
         }

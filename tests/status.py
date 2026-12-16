@@ -18,7 +18,10 @@ class Backend(unittest.TestCase):
         self.base = Path(tmp.name)
         # Keep Linux CPU accounting deterministic, even on hosts without procfs.
         self.rpc = self.base / 'rpc'
-        self.rpc.write_text(RPC.read_text().replace('/proc/stat', './cpu-stat'))
+        self.rpc.write_text(RPC.read_text().replace('/proc/stat', './cpu-stat')
+                            .replace('/rom/etc/telstra-image', './image-id')
+                            .replace('/tmp/bootguard.ok', './guard-ok')
+                            .replace('/tmp/telstra/OK', './platform-ok'))
         (self.base / 'cpu-stat').write_text('cpu  41 1 12 90 6 3 4 2 7 0\n')
         for name, code in {
             'ifstatus': 'echo "{}"',
@@ -39,6 +42,23 @@ class Backend(unittest.TestCase):
                              env={'AT': data, 'PATH': str(self.base)+':/usr/bin:/bin'}, text=True)
         self.assertEqual(out.returncode, rc, out.stderr)
         return json.loads(out.stdout) if not rc else out.stdout
+
+    def test_boot_evidence(self):
+        data = self.call()['system']
+        self.assertIsNone(data['image'])
+        self.assertIs(data['bootguard'], False)
+        self.assertIs(data['platform'], False)
+        (self.base/'image-id').write_text('612-21-uwabcdef01\n')
+        (self.base/'guard-ok').touch()
+        data = self.call()['system']
+        self.assertEqual(data['image'], '612-21-uwabcdef01')
+        self.assertIs(data['bootguard'], True)
+        self.assertIs(data['platform'], False)
+        (self.base/'platform-ok').touch()
+        (self.base/'image-id').write_text('untrusted\n612-21-uwabcdef01\n')
+        data = self.call()['system']
+        self.assertIsNone(data['image'])
+        self.assertIs(data['platform'], True)
 
     def test_acl(self):
         self.assertEqual(self.call(args=('list',)), {'status': {}})

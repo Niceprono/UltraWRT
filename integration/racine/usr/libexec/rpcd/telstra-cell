@@ -26,6 +26,12 @@ case "$dev" in ''|*[!a-zA-Z0-9_.-]*|.*) dev= ;; esac
     echo "antenna $(cat /tmp/antenna 2>/dev/null)"
     echo "steer $(uci -q get network.wan.band_steer)"
     echo "kernel $(uname -r)"
+    # Only report the immutable image identifier, never an overlay replacement.
+    if [ -f /rom/etc/telstra-image ]; then
+        awk 'NR==1 && length($0)<=48 && /^612-[0-9]+-uw[0-9a-f]+$/ {print "image",$0}' /rom/etc/telstra-image
+    fi
+    if [ -f /tmp/bootguard.ok ]; then echo 'bootguard true'; else echo 'bootguard false'; fi
+    if [ -f /tmp/telstra/OK ]; then echo 'platform true'; else echo 'platform false'; fi
     echo "release $(sed -n "s/^DISTRIB_RELEASE='\([^']*\)'$/\1/p" /etc/openwrt_release)"
     awk '{print "uptime",int($1)}' /proc/uptime
     awk '/^cpu / {for(i=2;i<=9;i++) t+=$i; printf "ticks %.0f %.0f\n",t,$5+$6; exit}' /proc/stat
@@ -159,6 +165,7 @@ END {
  printf "\"cells\":[%s],\"temps\":{%s},\"bandsteer\":{\"enabled\":%s},",cells,temps,(v["steer"]=="1"?"true":(v["steer"]=="0"?"false":"null"))
  printf "\"wan\":{\"up\":%s,\"uptime\":%s,\"device\":%s,\"rx_bytes\":%s,\"tx_bytes\":%s},",flag(v["up"]),uint(v["connected"]),q(v["device"]),uint(v["rx_bytes"]),uint(v["tx_bytes"])
  printf "\"system\":{\"uptime\":%s,\"kernel\":%s,\"release\":%s,\"slot\":%s,\"clients\":%s,",uint(v["uptime"]),q(v["kernel"]),q(v["release"]),q(v["slot"]),uint(v["leases"])
+ printf "\"image\":%s,\"bootguard\":%s,\"platform\":%s,",q(v["image"]),flag(v["bootguard"]),flag(v["platform"])
  printf "\"cpu_total\":%s,\"cpu_idle\":%s,\"memory_total\":%s,\"memory_available\":%s,",uint(v["ticks"]),uint(w["ticks"]),kb(v["MemTotal:"]),kb(v["MemAvailable:"])
  printf "\"storage_total\":%s,\"storage_free\":%s,\"interfaces\":[%s]}}\n",kb(v["disk"]),kb(w["disk"]),links
 }'

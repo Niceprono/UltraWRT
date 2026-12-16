@@ -33,9 +33,11 @@ def pack(arch):
             out.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=5)
         add('MacOS/UltraWRT',Path('launcher-'+key).read_bytes(),True)
         add(res+'UltraWRT.icns',Path('UltraWRT.icns').read_bytes())
-        add('Info.plist',plistlib.dumps(dict(CFBundleName='UltraWRT',CFBundleDisplayName='UltraWRT',CFBundleExecutable='UltraWRT',CFBundleIdentifier='io.github.niceprono.ultrawrt',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.1.0',CFBundleVersion='2',CFBundleIconFile='UltraWRT.icns',NSHighResolutionCapable=True,NSLocalNetworkUsageDescription='UltraWRT uses local Ethernet to find your AW1000 and connect via SSH.',LSMinimumSystemVersion='14.0',CFBundleDevelopmentRegion='en',CFBundleLocalizations=['en','fr'])))
+        add('Info.plist',plistlib.dumps(dict(CFBundleName='UltraWRT',CFBundleDisplayName='UltraWRT',CFBundleExecutable='UltraWRT',CFBundleIdentifier='io.github.niceprono.ultrawrt',CFBundlePackageType='APPL',CFBundleInfoDictionaryVersion='6.0',CFBundleShortVersionString='0.1.0',CFBundleVersion='3',CFBundleIconFile='UltraWRT.icns',NSHighResolutionCapable=True,NSLocalNetworkUsageDescription='UltraWRT uses local Ethernet to find your AW1000 and connect via SSH.',LSMinimumSystemVersion='14.0',CFBundleDevelopmentRegion='en',CFBundleLocalizations=['en','fr'])))
         for lang,txt in [('fr','UltraWRT utilise le réseau Ethernet local pour détecter votre AW1000 et établir la connexion SSH.'),('en','UltraWRT uses local Ethernet to find your AW1000 and connect via SSH.')]:
             add(res+lang+'.lproj/InfoPlist.strings',('\"NSLocalNetworkUsageDescription\" = \"'+txt+'\";\n').encode('utf-16'))
+        for helper in ('__init__.py','alpha3.py','assistant_ui.py','github_update.py'):
+            add(res+'desktop/desktop/'+helper,(Path('../desktop')/helper).read_bytes())
         for relative in ('main.py','engine.py','resources/build.sh'):
             path=Path('src')/relative
             add(res+'desktop/'+relative,path.read_bytes(),path.suffix=='.sh')
