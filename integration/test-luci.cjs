@@ -9,7 +9,12 @@ assert.deepEqual(acl['luci-app-telstra-cell'].read,{ubus:{'telstra-cell':['statu
 assert(!acl['luci-app-telstra-cell'].write);
 
 let calls = 0, answer, tick, clock = 0;
+const wifiCalls=[]; let wifiAnswer={applied:true};
 const rpc = {declare(spec){
+  if (spec.method==='wifi') {
+    assert.deepEqual(spec,{object:'ultra-radio',method:'wifi',params:['settings']});
+    return async s => {wifiCalls.push(s);if (wifiAnswer instanceof Error) throw wifiAnswer;return wifiAnswer;};
+  }
   assert.deepEqual(spec,{object:'telstra-cell',method:'status'});
   return () => {
     calls++;
@@ -141,6 +146,11 @@ const richFixture={
   temps:{soc_max:45.4,md_rf:40.1,md_4g:42.8,md_5g:41.7,ltepa_ntc:39.2,nrpa_ntc:39.3},
   perf:{profile:'lowlatency',tcp_cc:'bbr',qdisc:'cake',flow_offload:false,rfs:32768,ttl_fix:65,
     bench:{samples:10,loss_pct:0,min_ms:20.1,avg_ms:32.4,p95_ms:52.0,max_ms:55.0,jitter_ms:6.2,grade:'A',recommendation:'throughput_or_balanced',profile:'lowlatency'}},
+  apn:{apn:'internet',roaming:true},
+  dmz:{target_ip:'192.168.1.50'},
+  schedule:{mode:'reconnect',hour:4},
+  wifi:{enabled:false,ssid:'Le Wi-Fi',country:'CH'},
+  sms:{used:1,total:30,messages:[{id:1,unread:true,sender:'CarrierInfo',timestamp:'26/12/17,22:00:00+04',text:'Welcome to 5G'}]},
   wan:{...fixture.wan,mtu:1500,rx_dropped:0,tx_dropped:0}
 };
 const point = (n,prev,wan={},nr={})=>api.sample({
@@ -212,7 +222,15 @@ assert.deepEqual(api.readPlaces(),[]);
   clock+=10000;await tick();assert(text().includes('Lecture temporairement indisponible'));assert(text().includes('0 Mio'));
   clock+=10000;await tick();assert(text().includes('Lecture indisponible'));assert(!text().includes('0 Mio'));
   answer=richFixture;clock+=10000;await tick();assert(text().includes('Dernière lecture'));
+  assert(text().includes('Connexion stable'));assert(text().includes('Score signal'));
+  assert(page.attrs['class'].includes('uw-simple'));
+  find('button','Mode Pro').click();assert(!page.attrs['class'].includes('uw-simple'));
+  find('button','Mode Easy').click();assert(page.attrs['class'].includes('uw-simple'));
+  find('button','Mode Pro').click();
+  find('button','Wi-Fi').click();
+  assert(text().includes('Wi-Fi 6 Facile'));assert(text().includes('Activer / Enregistrer le Wi-Fi'));
   find('button','Mobile').click();
+  assert(text().includes('APN & Itinérance'));
   assert(text().includes('EN-DC'));assert(text().includes('20 + 15 MHz'));assert(text().includes('PCI 235'));assert(text().includes('B7 · 2600 MHz'));
   assert(text().includes('5G NSA seul (5)'));assert(text().includes('Gel RX détecté'));
   find('button','Radio').click();
@@ -224,14 +242,54 @@ assert.deepEqual(api.readPlaces(),[]);
   assert(text().includes('Saisie manuelle'));
   find('button','Placement').click();
   assert(text().includes('Radar d’alignement 4G + 5G'));assert(text().includes('Score combiné'));
+  find('button','Réseau local').click();
+  assert(text().includes('DMZ / IP Passthrough'));assert(text().includes('192.168.1.50'));
   find('button','Statistiques').click();
   assert(text().includes('RSRP · 4G / 5G'));
   find('button','Système').click();
+  assert(text().includes('Maintenance planifiée'));
   assert(text().includes('cake'));assert(text().includes('bbr'));assert(/32\D?768/.test(text()));assert(text().includes('Modem 5G'));
   assert(text().includes('TTL 65'));assert(text().includes('52 ms'));
+  find('button','SMS').click();
+  assert(text().includes('CarrierInfo'));assert(text().includes('Welcome to 5G'));
+  const byId=id=>page.all.find(x=>x.attrs.id===id);
+  const type=(id,value)=>{const x=byId(id);x.value=value;x.input();};
+  // Without a console, risky settings explain the lock. Wi-Fi only asks to confirm.
+  for (const tabName of ['Mobile','Radio','Réseau local','Système']) {
+    find('button',tabName).click();
+    assert(text().includes('Réglages verrouillés'),tabName);
+    assert(text().includes('ultra-mobile arm radio 1.1.1.1 --confirm'),tabName);
+  }
+  find('button','Wi-Fi').click();
+  assert(!text().includes('Réglages verrouillés'));
+  assert.equal(byId('uw-wifi-apply').disabled,true);
+  type('uw-wifi-pass','a'.repeat(8));assert.equal(byId('uw-wifi-apply').disabled,false);
+  windowMock.confirm=()=>false;await byId('uw-wifi-apply').click();
+  assert.equal(wifiCalls.length,0);assert.equal(byId('uw-wifi-pass').value,'a'.repeat(8));
+  windowMock.confirm=()=>true;
+  wifiAnswer={applied:false};await byId('uw-wifi-apply').click();
+  assert(text().includes('refusé par le modem'));assert.equal(byId('uw-wifi-pass').value,'a'.repeat(8));
+  wifiAnswer=new Error();await byId('uw-wifi-apply').click();assert(text().includes('Pas de réponse'));
+  wifiAnswer={applied:true};await byId('uw-wifi-apply').click();
+  assert(text().includes('Réglage enregistré'));assert.equal(byId('uw-wifi-pass').value,'');
+  assert.deepEqual([...new Set(wifiCalls)],['on:CH:'+Buffer.from('Le Wi-Fi').toString('hex')+':'+'61'.repeat(8)]);
+  // An armed console enables the typed forms at once, not at the next refresh.
+  answer={...richFixture,radioTrial:{...richFixture.radioTrial,kind:'radio',window:'a'.repeat(32)}};
+  await btn.click();
+  find('button','Wi-Fi').click();
+  assert.equal(byId('uw-wifi-ssid').value,'Le Wi-Fi');
+  assert.equal(byId('uw-wifi-apply').disabled,true);
+  type('uw-wifi-pass','a'.repeat(8));assert.equal(byId('uw-wifi-apply').disabled,false);
+  type('uw-wifi-pass','a'.repeat(7));assert.equal(byId('uw-wifi-apply').disabled,true);
+  find('button','Mobile').click();
+  type('uw-apn-input','-bad');assert.equal(byId('uw-apn-apply').disabled,true);
+  type('uw-apn-input','orange');assert.equal(byId('uw-apn-apply').disabled,false);
+  find('button','Réseau local').click();
+  type('uw-bridge-ip','8.8.8.8');assert.equal(byId('uw-bridge-apply').disabled,true);
+  type('uw-bridge-ip','192.168.1.60');assert.equal(byId('uw-bridge-apply').disabled,false);
   find('button','Captures').click();
   clock+=15000;await tick();await btn.click();
-  assert.equal(calls,10);
+  assert.equal(calls,12);
   assert(text().includes('Aucune capture'));
   page.isConnected=false;await tick();assert.equal(tick,null);
   console.log('OK · ACL, 5 lectures simulées, FR/EN, polling, débits, CPU, placement, CSV');

@@ -173,6 +173,125 @@ valid_probe() {
 		{for(i=1;i<=4;i++) if($i=="" || $i~/^0[0-9]/ || $i>255) exit 1}'
 }
 
+valid_lan_ip() {
+	valid_probe "$1" || return 1
+	lan_ip=$(uci -q get network.lan.ipaddr 2>/dev/null || :)
+	[ -n "$lan_ip" ] && [ "$1" = "$lan_ip" ] && return 1
+	printf '%s\n' "$1" | awk -F '[.]' '
+		($1==10) || ($1==172 && $2>=16 && $2<=31) || ($1==192 && $2==168) {
+			if ($4==0 || $4==255) exit 1
+			exit 0
+		}
+		{ exit 1 }'
+}
+
+apply_dmz() {
+	val=${1:-}
+	case "$val" in
+		0|off)
+			uci -q delete firewall.ultrawrt_dmz || :
+			uci commit firewall || die uci_failed
+			[ -x /etc/init.d/firewall ] && /etc/init.d/firewall reload >/dev/null 2>&1 || :
+			echo "dmz=off";;
+		*)
+			valid_lan_ip "$val" || die invalid_dmz_ip
+			uci set firewall.ultrawrt_dmz=redirect || die uci_failed
+			uci set firewall.ultrawrt_dmz.name='UltraWRT-DMZ'
+			uci set firewall.ultrawrt_dmz.src='wan'
+			uci set firewall.ultrawrt_dmz.dest='lan'
+			uci set firewall.ultrawrt_dmz.proto='all'
+			uci set firewall.ultrawrt_dmz.target='DNAT'
+			uci set firewall.ultrawrt_dmz.dest_ip="$val"
+			uci set firewall.ultrawrt_dmz.reflection='0'
+			uci set firewall.ultrawrt_dmz.enabled='1'
+			uci commit firewall || die uci_failed
+			[ -x /etc/init.d/firewall ] && /etc/init.d/firewall reload >/dev/null 2>&1 || :
+			echo "dmz=$val";;
+	esac
+}
+
+apply_schedule() {
+	mode=${1:-}; hour=${2:-0}
+	case "$mode" in off|reconnect|reboot) ;; *) die invalid_schedule_mode;; esac
+	case "$hour" in [0-9]|1[0-9]|2[0-3]) ;; *) die invalid_schedule_hour;; esac
+	cdir=${ULTRAWRT_CRON_DIR:-/etc/crontabs}
+	[ ! -L "$cdir" ] || die invalid_cron_dir
+	mkdir -p "$cdir" || die cron_failed
+	cfile="$cdir/root"
+	[ ! -L "$cfile" ] || die invalid_cron_file
+	tmp="$cdir/.root.tmp.$$"
+	if [ -f "$cfile" ]; then
+		grep -v '# ultrawrt-schedule$' "$cfile" > "$tmp" 2>/dev/null || :
+	else
+		: > "$tmp"
+	fi
+	if [ "$mode" = reconnect ]; then
+		printf '0 %s * * * [ -d /tmp/ultrawrt-radio ] || /sbin/ifup wan # ultrawrt-schedule\n' "$hour" >> "$tmp"
+	elif [ "$mode" = reboot ]; then
+		printf '0 %s * * * [ -d /tmp/ultrawrt-radio ] || (sleep 70 && touch /etc/banner && /sbin/reboot) # ultrawrt-schedule\n' "$hour" >> "$tmp"
+	fi
+	chmod 600 "$tmp" && mv -f "$tmp" "$cfile" || { rm -f "$tmp"; die cron_failed; }
+	if [ -x /etc/init.d/cron ]; then
+		[ "$mode" = off ] || /etc/init.d/cron enable >/dev/null 2>&1 || :
+		/etc/init.d/cron restart >/dev/null 2>&1 || :
+	fi
+	echo "schedule=$mode:$hour"
+}
+
+hex_decode() {
+	hstr=$1; minl=$2; maxl=$3
+	printf '%s\n' "$hstr" | awk -v lo="$minl" -v hi="$maxl" '
+	BEGIN { hx="0123456789ABCDEF" }
+	{
+		s=toupper($0); n=length(s)
+		if (n%2!=0 || n<lo*2 || n>hi*2 || s !~ /^[0-9A-F]+$/) exit 1
+		out=""
+		for (i=1; i<=n; i+=2) {
+			a=index(hx, substr(s,i,1))-1
+			b=index(hx, substr(s,i+1,1))-1
+			v=a*16+b
+			if (v<32 || v==127) exit 1
+			out=out sprintf("%c", v)
+		}
+		printf "%s", out
+	}'
+}
+
+apply_wifi() {
+	act=${1:-}
+	if [ "$act" = off ]; then
+		uci set wireless.default_radio0.disabled='1' 2>/dev/null || :
+		uci set wireless.default_radio1.disabled='1' 2>/dev/null || :
+		uci commit wireless || die uci_failed
+		command -v wifi >/dev/null 2>&1 && wifi reload >/dev/null 2>&1 || :
+		echo "wifi=off"
+		return 0
+	fi
+	[ "$act" = on ] || die invalid_wifi_action
+	country=${2:-}; hex_ssid=${3:-}; hex_key=${4:-}
+	case "$country" in
+		CH|FR|BE|DE|IT|ES|GB|US|AU|NL|AT|PT|SE|NO|PL|CZ) ;;
+		*) die invalid_country;;
+	esac
+	ssid=$(hex_decode "$hex_ssid" 1 32) || die invalid_ssid
+	key=$(hex_decode "$hex_key" 8 63) || die invalid_wifi_key
+	uci set wireless.radio0.country="$country" || die uci_failed
+	uci set wireless.radio1.country="$country" || die uci_failed
+	uci set wireless.radio0.disabled='0' 2>/dev/null || :
+	uci set wireless.radio1.disabled='0' 2>/dev/null || :
+	uci set wireless.default_radio0.ssid="$ssid" || die uci_failed
+	uci set wireless.default_radio1.ssid="$ssid" || die uci_failed
+	uci set wireless.default_radio0.encryption='sae-mixed' || die uci_failed
+	uci set wireless.default_radio1.encryption='sae-mixed' || die uci_failed
+	uci set wireless.default_radio0.key="$key" || die uci_failed
+	uci set wireless.default_radio1.key="$key" || die uci_failed
+	uci set wireless.default_radio0.disabled='0' || die uci_failed
+	uci set wireless.default_radio1.disabled='0' || die uci_failed
+	uci commit wireless || die uci_failed
+	command -v wifi >/dev/null 2>&1 && wifi reload >/dev/null 2>&1 || :
+	echo "wifi=on"
+}
+
 run_bench() {
 	probe=${1:-}
 	valid_probe "$probe" || die invalid_probe
@@ -225,6 +344,12 @@ case "${1:-status}" in
 			64|65|128) uci set network.wan.ttl_fix="$val" || die uci_failed; uci commit network || die uci_failed; apply_ttl "$val"; echo "ttl_fix=$val";;
 			*) die 'usage: ultra-tune ttl off|64|65|128';;
 		esac;;
+	dmz)
+		apply_dmz "${2:-}";;
+	schedule)
+		apply_schedule "${2:-}" "${3:-0}";;
+	wifi)
+		apply_wifi "${2:-}" "${3:-}" "${4:-}" "${5:-}";;
 	apply)
 		prof=$(uci -q get network.wan.perf_profile 2>/dev/null)
 		apply_profile "${prof:-balanced}" "${2:-}"

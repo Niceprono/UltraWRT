@@ -494,6 +494,8 @@ class Tune(Sandbox):
         source = source.replace('/proc/sys/', './sysproc/')
         source = source.replace('/sys/class/net/', './net/')
         source = source.replace('/etc/init.d/firewall', './bin/fw-init')
+        source = source.replace('/etc/crontabs', './crontabs')
+        source = source.replace('/etc/init.d/cron', './bin/cron-init')
         self.write('ultra-tune', source)
         self.write('interrupts',
                    '240: 10 0 0 0 GICv3 226 Level CCIF_AP_DATA\n'
@@ -587,6 +589,70 @@ esac
         self.assertIn('ttl_fix=0', out)
         self.run_sh('ultra-tune', 'ttl', '42', code=1)
 
+        # DMZ / IP Passthrough UCI rule + strict RFC1918 & anti-lockout checks
+        self.fake('uci', r"""
+case "$1:$2" in
+    -q:get)
+        case "$3" in
+            network.lan.ipaddr) echo 192.168.1.1;;
+            firewall.@defaults\[0\].flow_offloading) echo 0;;
+        esac;;
+    -q:delete) echo "del:$3" >> uci_dmz;;
+    set:*) echo "set:$2" >> uci_dmz;;
+    commit:*) echo "commit:$2" >> uci_dmz;;
+esac
+""")
+        out = self.run_sh('ultra-tune', 'dmz', '192.168.1.50')
+        self.assertIn('dmz=192.168.1.50', out)
+        dmz_log = (self.root / 'uci_dmz').read_text()
+        self.assertIn("set:firewall.ultrawrt_dmz.dest_ip=192.168.1.50", dmz_log)
+        out = self.run_sh('ultra-tune', 'dmz', 'off')
+        self.assertIn('dmz=off', out)
+        self.assertIn('del:firewall.ultrawrt_dmz', (self.root / 'uci_dmz').read_text())
+        for bad_ip in ('192.168.1.1', '8.8.8.8', '192.168.1.255', '127.0.0.1'):
+            self.run_sh('ultra-tune', 'dmz', bad_ip, code=1)
+
+        # Nightly schedule preserves existing cron jobs and uses RTC-safe reboot delay
+        cdir = self.root / 'crontabs'
+        cdir.mkdir()
+        (cdir / 'root').write_text('30 1 * * * /bin/true # user-job\n')
+        out = self.run_sh('ultra-tune', 'schedule', 'reboot', '4')
+        self.assertIn('schedule=reboot:4', out)
+        cron_txt = (cdir / 'root').read_text()
+        self.assertIn('# user-job', cron_txt)
+        self.assertIn('0 4 * * * [ -d /tmp/ultrawrt-radio ] || (sleep 70 && touch /etc/banner && /sbin/reboot) # ultrawrt-schedule', cron_txt)
+        out = self.run_sh('ultra-tune', 'schedule', 'off', '4')
+        self.assertIn('schedule=off:4', out)
+        self.assertIn('# user-job', (cdir / 'root').read_text())
+        self.assertNotIn('# ultrawrt-schedule', (cdir / 'root').read_text())
+        self.run_sh('ultra-tune', 'schedule', 'reboot', '25', code=1)
+
+        # Easy Wi-Fi UCI setup with hex decoding and key/country validation
+        self.fake('wifi', 'echo "$*" >> wifi_reloads')
+        self.fake('uci', r"""
+case "$1:$2" in
+    -q:get)
+        case "$3" in
+            network.lan.ipaddr) echo 192.168.1.1;;
+            firewall.@defaults\[0\].flow_offloading) echo 0;;
+        esac;;
+    set:wireless.*) printf '%s\n' "$2" >> uci_wifi;;
+    commit:wireless) echo "commit:wireless" >> uci_wifi;;
+esac
+""")
+        out = self.run_sh('ultra-tune', 'wifi', 'on', 'CH', '4d6169736f6e3547', '4162636431323334')
+        self.assertIn('wifi=on', out)
+        self.assertNotIn('4162636431323334', out)
+        wlog = (self.root / 'uci_wifi').read_text()
+        self.assertIn('wireless.radio0.country=CH', wlog)
+        self.assertIn('wireless.default_radio0.encryption=sae-mixed', wlog)
+        self.assertIn('wireless.default_radio0.disabled=0', wlog)
+        self.assertIn('reload', (self.root / 'wifi_reloads').read_text())
+        out = self.run_sh('ultra-tune', 'wifi', 'off')
+        self.assertIn('wifi=off', out)
+        self.run_sh('ultra-tune', 'wifi', 'on', 'ZZ', '4d6169736f6e', '4162636431323334', code=1)
+        self.run_sh('ultra-tune', 'wifi', 'on', 'CH', '4d6169736f6e', '31323334', code=1)
+
     def test_bench_latency_jitter_and_grade(self):
         self.write('net/ccmni2/statistics/rx_dropped', '0\n')
         self.write('net/ccmni2/statistics/tx_dropped', '1\n')
@@ -626,6 +692,11 @@ sed -n 's/.*"'"$key"'":"\([^"]*\)".*/\1/p'
         for prop, ok in [
             ('e5g:7', True), ('e5g:3', True), ('e5g:9', False),
             ('ca:1', True), ('ca:0', True), ('ca:2', False),
+            ('apn:internet:0', True), ('apn:gprs.swisscom.ch:1', True), ('apn:-bad:0', False),
+            ('dmz:192.168.1.50', True), ('dmz:0', True), ('dmz:bad', False),
+            ('schedule:reconnect:4', True), ('schedule:off:0', True), ('schedule:reboot:25', False),
+            ('wifi:off', True), ('wifi:on:CH:4d6169736f6e:4162636431323334', True), ('wifi:on:ZZ:4d61:4162636431323334', False),
+            ('sms-del:12', True), ('sms-del:9999', False),
             ('ttl:65', True), ('ttl:0', True), ('ttl:99', False),
             ('bench:1.1.1.1', True), ('bench:bad', False),
             ('reconnect:0', True), ('radio-reset:0', True),
@@ -639,6 +710,46 @@ sed -n 's/.*"'"$key"'":"\([^"]*\)".*/\1/p'
                 text=True, capture_output=True, check=True, env={**os.environ, 'PATH': f'{self.bin}:/usr/bin:/bin'}
             )
             self.assertEqual(res.stdout.strip(), f'{{"queued":{"true" if ok else "false"}}}')
+
+    def test_wifi_rpc_without_window(self):
+        self.fake('jsonfilter', r"""
+key=${3#@.}
+sed -n 's/.*"'"$key"'":"\([^"]*\)".*/\1/p'
+""")
+        self.fake('ultra-tune', 'echo "$#:$*" >> tune_calls; [ ! -e tune_fails ]')
+        radio = (Path(__file__).resolve().parent / 'ultra-radio').read_text()
+        busy = self.root / 'wifi.lock'
+        self.write('wifi-rpc', radio.replace('/tmp/ultrawrt-wifi.lock', str(busy))
+                   .replace('/tmp/ultrawrt-window', str(self.root / 'no-window'))
+                   .replace('PATH=/usr/sbin:/usr/bin:/sbin:/bin', f'PATH={self.bin}:/usr/bin:/bin'))
+
+        def call(settings, method='wifi', key='settings'):
+            return subprocess.run(['/bin/sh', str(self.root / 'wifi-rpc'), 'call', method], cwd=self.root,
+                                  input=f'{{"{key}":"{settings}"}}\n', text=True, capture_output=True)
+        calls = self.root / 'tune_calls'
+        good = 'on:CH:4d6169736f6e:4162636431323334'
+        for settings in ('', 'on', 'off:1', 'on:CH:4d:41626364', 'on:ch:4d61:4162636431323334',
+                         good + ';reboot', good + ' x', 'dmz:192.168.1.50', 'wifi:off', good + '41' * 60):
+            res = call(settings)
+            self.assertEqual((res.returncode, res.stdout.strip()), (0, '{"applied":false}'), settings)
+        self.assertEqual(call('off', key='proposal').stdout.strip(), '{"applied":false}')
+        self.assertFalse(calls.exists())
+        for settings in (good, 'off'):
+            res = call(settings)
+            self.assertEqual(res.stdout.strip(), '{"applied":true}')
+            self.assertNotIn('4162636431323334', res.stdout + res.stderr)
+        self.assertEqual(calls.read_text().splitlines(), ['5:wifi on CH 4d6169736f6e 4162636431323334', '2:wifi off'])
+        self.assertFalse(busy.exists())
+        (self.root / 'tune_fails').touch()
+        self.assertEqual(call('off').stdout.strip(), '{"applied":false}')
+        self.assertFalse(busy.exists())
+        calls.unlink()
+        busy.mkdir()
+        self.assertEqual(call('off').stdout.strip(), '{"applied":false}')
+        self.assertFalse(calls.exists())
+        # Other settings still need the console window.
+        self.assertEqual(call('wifi:off', 'trial', 'proposal').stdout.strip(), '{"queued":false}')
+        self.assertEqual(call('off', 'other').returncode, 1)
 
 
 if __name__ == '__main__':

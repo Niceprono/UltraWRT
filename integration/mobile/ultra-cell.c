@@ -61,6 +61,16 @@ static int command(int argc, char **argv, char cmd[64])
 	else if (argc == 3 && !strcmp(argv[1], "ca-set")) {
 		if (strcmp(argv[2], "0") && strcmp(argv[2], "1")) return 0;
 		snprintf(cmd, 64, "AT+ECASW=%s", argv[2]);
+	}
+	/* Read-only SMS count/list and indexed delete via MIPC (never logged to disk) */
+	else if (argc == 2 && !strcmp(argv[1], "sms-count")) strcpy(cmd, "AT+CPMS?");
+	else if (argc == 2 && !strcmp(argv[1], "sms-text")) strcpy(cmd, "AT+CMGF=1");
+	/* MediaTek mode 1 lists messages without marking them as read */
+	else if (argc == 2 && !strcmp(argv[1], "sms-peek")) strcpy(cmd, "AT+CMGL=\"ALL\",1");
+	else if (argc == 2 && !strcmp(argv[1], "sms-list")) strcpy(cmd, "AT+CMGL=\"ALL\"");
+	else if (argc == 3 && !strcmp(argv[1], "sms-del")) {
+		if (!number(argv[2], 255)) return 0;
+		snprintf(cmd, 64, "AT+CMGD=%s", argv[2]);
 	} else return 0;
 	return 1;
 }
@@ -91,9 +101,10 @@ int main(int argc, char **argv)
 	} else {
 		uint32_t *res = gv(cnf, 0, NULL);
 		uint32_t len = 0;
+		uint32_t max_len = (argc == 2 && (!strcmp(argv[1], "sms-list") || !strcmp(argv[1], "sms-peek"))) ? 16384 : 1024;
 		const char *txt = gv(cnf, 0x8100, &len);
 		len &= 0xffff;
-		if (!res || *res || !txt || !len || len > 1024) rc = 8;
+		if (!res || *res || !txt || !len || len > max_len) rc = 8;
 		if (!rc) { fwrite(txt, 1, len, stdout); if (!len || txt[len - 1] != '\n') putchar('\n'); }
 		mf(cnf);
 	}

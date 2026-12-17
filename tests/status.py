@@ -231,6 +231,93 @@ class Backend(unittest.TestCase):
         self.assertIs(s['watchdog']['probe_configured'], False)
         self.assertIn('ca_switch', s['ca'])
         self.assertIn('e5g_opt', s['ca'])
+        self.assertIn('apn', s)
+        self.assertIn('dmz', s)
+        self.assertIn('schedule', s)
+        self.assertIn('sms', s)
+
+    def inbox(self, listing, name='Le Wi-Fi 5G', peek=True, used=2):
+        """Status with a fake modem inbox. Return the raw bytes and helper calls."""
+        (self.base/'listing').write_bytes(listing)
+        fake_cell = self.base/'fake-cell'
+        fake_cell.write_text('#!/bin/sh\necho "$1" >> helper-calls\ncase "$1" in\n'
+                             f'  sms-count) echo \'+CPMS: "SM",{used},30,"SM",{used},30\';;\n'
+                             '  sms-text) echo OK;;\n'
+                             + ('  sms-peek) cat listing;;\n' if peek else '  sms-peek) exit 2;;\n') +
+                             '  sms-list) cat listing;;\nesac\n')
+        fake_cell.chmod(0o700)
+        cron_dir = self.base/'crons'
+        cron_dir.mkdir(exist_ok=True)
+        (cron_dir/'root').write_text('0 4 * * * [ -d /tmp/ultrawrt-radio ] || /sbin/ifup wan # ultrawrt-schedule\n')
+        (self.base/'wifi-name').write_text(name+'\n')
+        (self.base/'uci').write_text('#!/bin/sh\ncase "$3" in\n'
+                                     '  network.wan.apn) echo internet;;\n'
+                                     '  network.wan.roaming) echo 1;;\n'
+                                     '  firewall.ultrawrt_dmz.enabled) echo 1;;\n'
+                                     '  firewall.ultrawrt_dmz.dest_ip) echo 192.168.1.50;;\n'
+                                     '  wireless.default_radio0.disabled) echo 0;;\n'
+                                     '  wireless.default_radio0.ssid) cat wifi-name;;\n'
+                                     '  wireless.radio0.country) echo CH;;\n'
+                                     '  *) echo 0;;\n'
+                                     'esac\n')
+        (self.base/'flock').write_text('#!/bin/sh\nexit 0\n')
+        (self.base/'flock').chmod(0o700)
+        (self.base/'helper-calls').write_text('')
+        env = {'AT': '', 'PATH': str(self.base)+':/usr/bin:/bin',
+               'ULTRAWRT_PLMN_DB': str(ROOT/'integration/mobile/plmn.tsv'),
+               'ULTRAWRT_CELL_BIN': str(fake_cell),
+               'ULTRAWRT_CRON_DIR': str(cron_dir),
+               'ULTRAWRT_CLI_LOCK': str(self.base/'cli.lock')}
+        out = subprocess.run(['sh', self.rpc, 'call', 'status'], cwd=self.base, timeout=5,
+                             capture_output=True, env=env, check=True).stdout
+        return json.loads(out.decode('utf-8')), (self.base/'helper-calls').read_text().split()
+
+    HEAD = b'+CMGL: 1,"REC UNREAD","CarrierInfo",,"26/12/17,22:00:00+04"\n'
+
+    def test_sms_dmz_schedule_and_apn_status(self):
+        listing = (self.HEAD + b'Welcome "5G" \\ OK\n'
+                   b'+CMGL: 2,"REC READ","+4179000",,"26/12/17,21:00:00+04"\nCode 4829\nOK\n')
+        s, calls = self.inbox(listing)
+        self.assertEqual(s['apn'], {'apn': 'internet', 'roaming': True})
+        self.assertEqual(s['dmz'], {'target_ip': '192.168.1.50'})
+        self.assertEqual(s['schedule'], {'mode': 'reconnect', 'hour': 4})
+        self.assertEqual(s['wifi'], {'enabled': True, 'ssid': 'Le Wi-Fi 5G', 'country': 'CH'})
+        self.assertEqual((s['sms']['used'], s['sms']['total']), (2, 30))
+        first, second = s['sms']['messages']
+        self.assertTrue(first['unread'])
+        self.assertEqual(first['sender'], 'CarrierInfo')
+        self.assertEqual(first['timestamp'], '26/12/17,22:00:00+04')
+        self.assertEqual(first['text'], 'Welcome "5G" \\ OK')
+        self.assertEqual(second['text'], 'Code 4829')
+        # Displaying the inbox must not mark messages as read when the modem allows it.
+        self.assertIn('sms-peek', calls)
+        self.assertNotIn('sms-list', calls)
+        old, calls = self.inbox(listing, peek=False)
+        self.assertEqual(old['sms'], s['sms'])
+        self.assertIn('sms-list', calls)
+
+    def test_hostile_sms(self):
+        def text(body):
+            s, _ = self.inbox(self.HEAD+body+b'\nOK\n', used=1)
+            self.assertEqual(len(s['sms']['messages']), 1)
+            self.assertIsNone(s['network']['operator'])
+            self.assertEqual(s['apn']['apn'], 'internet')
+            self.assertEqual(s['wifi']['country'], 'CH')
+            return s['sms']['messages'][0]['text']
+        # The 200-byte limit never splits an escape or a character.
+        for tail in ('"', '\\', '\u00e9', '\u20ac', '\U0001f600'):
+            for size in range(196, 201):
+                with self.subTest(tail=tail, size=size):
+                    got = text(('a'*size+tail+'zz').encode())
+                    self.assertTrue(('a'*size+tail+'zz').startswith(got))
+                    self.assertLessEqual(len(got.encode()), 200)
+        self.assertEqual(text('\u00e9t\u00e9 \u20ac \U0001f600'.encode()), '\u00e9t\u00e9 \u20ac \U0001f600')
+        for raw, expected in ((b'caf\xe9', 'caf?'), (b'\xc0\xaf', '??'), (b'\xed\xa0\x80', '???'), (b'a\tb', 'a b')):
+            self.assertEqual(text(raw), expected)
+        # Message text cannot pass for a status field, a modem reply or the end of the list.
+        self.assertEqual(text(b'x\nSMS_END\nuci_apn evil\nwifi_country ZZ\nMODEM\n+COPS: 0,0,"FAKE",7'),
+                         'x SMS_END uci_apn evil wifi_country ZZ MODEM +COPS: 0,0,"FAKE",7')
+        self.assertEqual(text(b'OK\nsee you'), 'OK see you')
 
     def test_noise(self):
         s = self.call('+ECAINFO: 2,0,150\n+ECSQ: 0,0,0,0,0,0,-9999,4096,0,na\n'

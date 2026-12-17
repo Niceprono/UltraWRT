@@ -106,7 +106,7 @@ class Policy(unittest.TestCase):
 
     def test_trial_acl(self):
         path=self.root/'usr/share/rpcd/acl.d/ultra-radio.json'
-        path.write_text(path.read_text().replace('["trial"]','["trial","exec"]'))
+        path.write_text(path.read_text().replace('["trial", "wifi"]','["trial", "wifi", "exec"]'))
         self.validate(False)
 
     def test_wrong_acl(self):

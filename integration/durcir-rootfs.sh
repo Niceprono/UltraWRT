@@ -191,11 +191,11 @@ check([line.strip() for line in backend.splitlines() if line.lstrip().startswith
 trial_acl = json.loads(regular('usr/share/rpcd/acl.d/ultra-radio.json').read_text())
 check(set(trial_acl) == {'ultrawrt-radio-trial'}, "Groupe des essais inattendu")
 group = trial_acl['ultrawrt-radio-trial']
-check(set(group) == {'description', 'write'} and group['write'] == {'ubus': {'ultra-radio': ['trial']}},
+check(set(group) == {'description', 'write'} and group['write'] == {'ubus': {'ultra-radio': ['trial', 'wifi']}},
       "ACL des essais trop large")
 trial_rpc = regular('usr/libexec/rpcd/ultra-radio').read_text()
 check([line.strip() for line in trial_rpc.splitlines() if line.lstrip().startswith('list:')] ==
-      ["""list:) echo '{"trial":{"proposal":"","window":""}}'; exit 0;;"""], "Méthodes des essais inattendues")
+      ["""list:) echo '{"trial":{"proposal":"","window":""},"wifi":{"settings":""}}'; exit 0;;"""], "Méthodes des essais inattendues")
 
 # Retirer les écouteurs existants et imposer une seule instance locale.
 web = regular('etc/config/uhttpd')
