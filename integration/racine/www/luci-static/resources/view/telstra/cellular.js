@@ -62,6 +62,8 @@ const valid = (v, low, high) => Number.isFinite(v) && low <= v && v <= high;
 const counter = v => Number.isSafeInteger(v) && v >= 0;
 const clean = x => typeof x === 'string' && x.trim()
   ? x.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 64) : missing;
+const cleanText = (x, max = 240) => typeof x === 'string' && x.trim()
+  ? x.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, max) : missing;
 
 // 3GPP TS 36.101 / TS 38.104 downlink channel -> band decoder for observed & manual cells.
 function channelBand(f, ch) {
@@ -277,16 +279,21 @@ function readPlaces() {
 
 const css = `
 .uw {
-  --paper:#fff; --base:#f2f5f7; --ink:#122639; --muted:#516477; --rule:#d7e0e6;
-  --teal:#006956; --wash:#def3ea; --blue:#2257ae; --amber:#91420a;
+  --paper:#fff; --elev:#f8fafc; --base:#eef3f7; --ink:#102334; --muted:#516477; --rule:#d4dfe8;
+  --teal:#087662; --wash:#ddf3ea; --blue:#2257ae; --amber:#9a4a0c;
+  --good:#15803d; --good-bg:#dcfce7; --warn:#b45309; --warn-bg:#fef3c7; --bad:#b91c1c; --bad-bg:#fee2e2;
+  --shadow:0 1px 2px rgba(16,35,52,.05), 0 6px 18px rgba(16,35,52,.04);
   container-type:inline-size; color-scheme:light; padding:clamp(12px,2vw,24px);
   font:14px/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums;
-  color:var(--ink); background:var(--base); overflow-wrap:anywhere; border-radius:14px;
+  color:var(--ink); background:var(--base); overflow-wrap:anywhere; border-radius:16px;
 }
 .uw.uw-dark {
-  --paper:#162734; --base:#0e1c28; --ink:#f3f6fc; --muted:#b1c4d1; --rule:#365061;
-  --teal:#6bedd2; --wash:#174439; --blue:#9bc1ff; --amber:#ffc187; color-scheme:dark;
+  --paper:#162734; --elev:#1c3141; --base:#0d1b26; --ink:#f3f6fc; --muted:#adc1cf; --rule:#324c5d;
+  --teal:#6bedd2; --wash:#164238; --blue:#9bc1ff; --amber:#ffc187;
+  --good:#4ade80; --good-bg:#143824; --warn:#fbbf24; --warn-bg:#3b2a10; --bad:#f87171; --bad-bg:#3d1a1e;
+  --shadow:0 2px 10px rgba(0,0,0,.28); color-scheme:dark;
 }
+.uw.uw-simple .uw-expert-only { display:none !important }
 .uw *, .uw *::before, .uw *::after { min-width:0; box-sizing:border-box }
 .uw :is(p,h2,h3,strong,button,input,select,a,nav) {
   font:inherit; margin:0; padding:0; color:inherit; line-height:inherit; text-shadow:none;
@@ -295,30 +302,78 @@ const css = `
 .uw :is(button,input,select,a) {
   width:auto; height:auto; max-width:100%; cursor:pointer; min-height:40px;
   display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:normal;
-  border:1px solid var(--rule); border-radius:8px; padding:8px 12px; background:var(--paper);
+  border:1px solid var(--rule); border-radius:10px; padding:8px 13px; background:var(--paper);
   font-weight:600; text-decoration:none; color:var(--ink); font-size:13px;
 }
-.uw input { cursor:text; font-size:16px; font-weight:400; width:100% }
+.uw input { cursor:text; font-size:16px; font-weight:400; width:100%; background:var(--elev) }
 .uw input::placeholder { color:var(--muted); opacity:1 }
 .uw select { appearance:auto; padding-inline:8px }
 .uw :is(button,a):hover { border-color:var(--teal); background:var(--wash); color:var(--teal) }
 .uw :is(button,input,select,a):focus-visible { outline:3px solid var(--blue); outline-offset:2px }
-.uw button:disabled { opacity:.6; cursor:default }
+.uw button:disabled { opacity:.55; cursor:default }
 .uw button[aria-pressed=true] { background:var(--wash); color:var(--teal); border-color:currentColor }
 .uw .uw-flex { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
 .uw .uw-split { justify-content:space-between }
 .uw .uw-word { font-size:21px; font-weight:750; letter-spacing:-.8px }
 .uw .uw-muted, .uw p { color:var(--muted); font-size:13px }
-.uw .uw-top { margin-bottom:16px }
-.uw .uw-nav { background:none; margin:0 0 16px; border-bottom:1px solid var(--rule); gap:2px }
-.uw .uw-nav button { flex:auto; border:none; padding:8px; background:none; color:var(--muted); border-radius:6px 6px 0 0 }
-.uw .uw-nav button:hover, .uw .uw-nav button[aria-current=page] {
-  background:var(--paper); box-shadow:inset 0 -3px var(--teal); color:var(--teal);
+.uw .uw-top { margin-bottom:14px }
+.uw .uw-nav {
+  background:var(--paper); border:1px solid var(--rule); border-radius:12px;
+  padding:4px; margin:0 0 14px; gap:4px; box-shadow:var(--shadow);
 }
-.uw .uw-panel, .uw .uw-grid { display:grid; gap:12px; grid-template-columns:minmax(0,1fr) }
+.uw .uw-nav button {
+  flex:auto; border:none; padding:8px 10px; background:none; color:var(--muted);
+  border-radius:8px; position:relative;
+}
+.uw .uw-nav button:hover, .uw .uw-nav button[aria-current=page] {
+  background:var(--wash); color:var(--teal); box-shadow:inset 0 -2px var(--teal);
+}
+.uw .uw-nav button[data-badge]::after {
+  content:attr(data-badge); display:inline-flex; align-items:center; justify-content:center;
+  min-width:18px; height:18px; padding:0 5px; border-radius:9px; font-size:11px; font-weight:750;
+  background:var(--teal); color:var(--paper); margin-inline-start:2px;
+}
+.uw .uw-panel, .uw .uw-grid { display:grid; gap:14px; grid-template-columns:minmax(0,1fr) }
 .uw .uw-block {
-  border-radius:12px; background:var(--paper); border:1px solid var(--rule);
-  padding:clamp(14px,2.5cqi,24px); display:flex; flex-direction:column; gap:14px;
+  border-radius:16px; background:var(--paper); border:1px solid var(--rule);
+  box-shadow:var(--shadow); padding:clamp(14px,2.5cqi,22px); display:flex; flex-direction:column; gap:14px;
+}
+.uw .uw-hero-banner {
+  border-radius:16px; border:1px solid var(--rule); box-shadow:var(--shadow);
+  padding:clamp(16px,3cqi,24px); display:flex; flex-direction:column; gap:14px;
+  background:linear-gradient(135deg,var(--wash) 0%,var(--paper) 65%);
+}
+.uw .uw-hero-banner.uw-state-warn { background:linear-gradient(135deg,var(--warn-bg) 0%,var(--paper) 65%) }
+.uw .uw-hero-banner.uw-state-bad { background:linear-gradient(135deg,var(--bad-bg) 0%,var(--paper) 65%) }
+.uw .uw-status-dot {
+  width:11px; height:11px; border-radius:50%; background:var(--good); flex:none;
+  box-shadow:0 0 0 4px var(--good-bg);
+}
+.uw .uw-state-warn .uw-status-dot { background:var(--warn); box-shadow:0 0 0 4px var(--warn-bg) }
+.uw .uw-state-bad .uw-status-dot { background:var(--bad); box-shadow:0 0 0 4px var(--bad-bg) }
+.uw .uw-sigbars { display:inline-flex; align-items:flex-end; gap:3px; height:22px }
+.uw .uw-sigbars > span { width:4px; border-radius:2px; background:var(--rule) }
+.uw .uw-sigbars > span:nth-child(1) { height:6px }
+.uw .uw-sigbars > span:nth-child(2) { height:10px }
+.uw .uw-sigbars > span:nth-child(3) { height:14px }
+.uw .uw-sigbars > span:nth-child(4) { height:18px }
+.uw .uw-sigbars > span:nth-child(5) { height:22px }
+.uw .uw-sigbars > span.uw-lit { background:var(--teal) }
+.uw .uw-state-warn .uw-sigbars > span.uw-lit { background:var(--warn) }
+.uw .uw-state-bad .uw-sigbars > span.uw-lit { background:var(--bad) }
+.uw .uw-mode-toggle {
+  display:inline-flex; gap:3px; padding:3px; border-radius:10px; background:var(--paper); border:1px solid var(--rule);
+}
+.uw .uw-mode-toggle button { min-height:32px; padding:4px 10px; border:0; border-radius:7px; font-size:12px }
+.uw .uw-sms-item {
+  border:1px solid var(--rule); border-radius:12px; padding:12px 14px; background:var(--elev);
+  display:flex; flex-direction:column; gap:8px;
+}
+.uw .uw-sms-unread { border-inline-start:4px solid var(--teal); background:var(--wash) }
+.uw .uw-sms-body { color:var(--ink); font-size:14px; white-space:pre-wrap }
+.uw .uw-privacy-notice {
+  border-radius:10px; padding:10px 12px; background:var(--elev); border:1px dashed var(--rule);
+  color:var(--muted); font-size:12px;
 }
 .uw h2 { font-size:20px; line-height:1.2; font-weight:700; letter-spacing:-.45px }
 .uw h3 { font-size:15px; font-weight:700 }
@@ -423,6 +478,7 @@ const grid = (...children) => box('grid', ...children);
 const note = text => node('p', {}, text);
 const title = text => node('h3', {}, text);
 const block = (caption, ...content) => node('section', {'class':'uw-block'}, title(caption), ...content);
+const expertBlock = (caption, ...content) => node('section', {'class':'uw-block uw-expert-only'}, title(caption), ...content);
 const rows = entries => box('rows', ...entries.map(([key, value]) =>
   box('row uw-flex uw-split', box('muted', key), box('value', value ?? missing))));
 function action(label, handler, attrs = {}) {
@@ -465,15 +521,21 @@ return view.extend({
     });
     const brand = box('flex', logo(), node('h2',{'class':'uw-word'},'UltraWRT'), box('muted','AW1000 Ultra'));
     const controls = box('flex', language, theme);
-    const stamp = box('stamp uw-flex uw-split', status, box('flex', auto, refresh));
-    const tabs = ['home','mobile','tune','place','wifi','lan','stats','system','captures'];
+    const readUiMode = () => { try { return localStorage.getItem('ultrawrt.mode') === 'simple' ? 'simple' : 'expert'; } catch (e) { return 'expert'; } };
+    const saveUiMode = m => { try { localStorage.setItem('ultrawrt.mode', m); } catch (e) {} };
+    let uiMode = readUiMode();
+    const modeSimpleBtn = action('', () => { uiMode = 'simple'; saveUiMode('simple'); header(); paint(); }, {id:'uw-mode-simple'});
+    const modeExpertBtn = action('', () => { uiMode = 'expert'; saveUiMode('expert'); header(); paint(); }, {id:'uw-mode-expert'});
+    const modeSwitch = box('mode-toggle', modeSimpleBtn, modeExpertBtn);
+    const stamp = box('stamp uw-flex uw-split', status, box('flex', modeSwitch, auto, refresh));
+    const tabs = ['home','mobile','tune','place','wifi','lan','stats','system','captures','sms'];
     const buttons = tabs.map(id => action('', () => {
       if (tab==='captures' && id!==tab) {resetCapture();previous=null;}
       review=''; tab = id;
       header();
       paint();
       if (!snapshot && !busy && live && tab!=='captures') read();
-    }));
+    }, {'data-tab':id}));
     nav.append(...buttons);
     page.append(node('style',{},css), box('top uw-flex uw-split',brand,controls), nav, stamp, panel, foot);
     const places = readPlaces(), history = [], drops = [];
@@ -485,21 +547,29 @@ return view.extend({
     let editor='bands', selected=null, cellKey='', savedMask='', review='', outcome='', demoResult='', sending=false;
     let persistApply=false, ratChoice=null, manualCell=false, manualRat=4, manualChan='', manualPci='', cakeKbit='', benchProbe='1.1.1.1';
     let peakScore=null, peakRsrp=null, peakSinr=null, basePci=null;
+    let apnDraft='', roamDraft=null, dmzMode=null, dmzIpDraft='', schedModeDraft=null, schedHourDraft=null;
 
     function header() {
       page.lang = lang.code;
-      page.setAttribute('class', dark ? 'uw uw-dark' : 'uw');
+      page.setAttribute('class', 'uw' + (dark ? ' uw-dark' : '') + (uiMode === 'simple' ? ' uw-simple' : ''));
       theme.textContent = dark ? t('Mode clair','Light mode') : t('Mode sombre','Dark mode');
+      modeSimpleBtn.textContent = t('Mode Simple','Simple');
+      modeSimpleBtn.setAttribute('aria-pressed', String(uiMode === 'simple'));
+      modeExpertBtn.textContent = t('Mode Expert','Expert');
+      modeExpertBtn.setAttribute('aria-pressed', String(uiMode === 'expert'));
       refresh.textContent = t('Actualiser','Refresh');
       auto.textContent = t('Suivi · 10 s','Live · 10 s');
       auto.setAttribute('aria-pressed', String(live));
       stamp.hidden = tab==='captures';
       nav.setAttribute('aria-label', t('Sections UltraWRT','UltraWRT sections'));
       const labels = [t('Vue d’ensemble','Overview'),t('Mobile','Mobile'),t('Radio','Radio'),t('Placement','Placement'),
-        'Wi-Fi',t('Réseau local','LAN'),t('Statistiques','Statistics'),t('Système','System'),t('Captures','Captures')];
+        'Wi-Fi',t('Réseau local','LAN'),t('Statistiques','Statistics'),t('Système','System'),t('Captures','Captures'),'SMS'];
+      const smsUsed = snapshot?.sms?.used;
       buttons.forEach((b,i) => {
         b.textContent = labels[i];
         b.setAttribute('aria-current', tab === tabs[i] ? 'page' : 'false');
+        if (tabs[i] === 'sms' && counter(smsUsed) && smsUsed > 0) b.setAttribute('data-badge', String(smsUsed));
+        else if (typeof b.removeAttribute === 'function') b.removeAttribute('data-badge');
       });
       foot.textContent = tab==='captures' ? t(
         'Les données sont effacées en quittant cet onglet. Aucun réglage radio ne dépend de cette capture.',
@@ -586,10 +656,50 @@ return view.extend({
       return block('Interfaces',rows([[t('Baux DHCP IPv4 actifs','Active DHCPv4 leases'),fmt(sys.clients)],
         ...(entries.length?entries:[[t('État des liens','Link status'),missing]])]));
     }
+    function sigBars(score) {
+      const lit = score == null ? 0 : score >= 80 ? 5 : score >= 62 ? 4 : score >= 44 ? 3 : score >= 25 ? 2 : 1;
+      return box('sigbars', ...[1,2,3,4,5].map(n => node('span', {'class': n <= lit ? 'uw-lit' : ''})));
+    }
+    function consoleReady() {
+      const rt = snapshot?.radioTrial || {};
+      return (rt.kind==='perf' || rt.kind==='rat' || rt.kind==='bands' || rt.kind==='cell' || rt.kind==='radio') &&
+        typeof rt.window==='string' && /^[a-f0-9]{32}$/.test(rt.window) && !rt.state ? rt.window : '';
+    }
+    async function sendAction(prop) {
+      const win = consoleReady();
+      if (!win || sending || busy || !page.isConnected) return;
+      sending = true; paint();
+      try {
+        const trial = rpc.declare({object:'ultra-radio',method:'trial',params:['proposal','window']});
+        const res = await trial(prop, win);
+        outcome = res?.queued === true ? 'queued' : 'error';
+      } catch (e) { outcome = 'error'; }
+      finally { sending = false; paint(); }
+    }
     function overview(s,g,sys) {
       const connection = g[0][1];
       const primary = Number.isFinite(latest.nr.sinr)?'nr':'lte', r = latest[primary];
       const rname = radioName(primary);
+      const score = signalScore(latest.lte, latest.nr);
+      const simBad = s.modem?.sim !== 'READY';
+      const wanUp = s.wan?.up === true;
+      const stateCls = (simBad || !wanUp) ? 'uw-state-bad' : (score != null && score < 38) ? 'uw-state-warn' : '';
+      const verdict = s.modem?.sim === 'NOT INSERTED' ? t('Carte SIM absente — insérez une SIM','SIM card missing — insert a SIM') :
+        simBad ? t('Carte SIM bloquée ou non prête','SIM card locked or not ready') :
+        !wanUp ? t('Données mobiles déconnectées','Mobile data disconnected') :
+        score == null ? t('Connexion active — signal en cours d’évaluation','Connection active — measuring signal') :
+        score >= 70 ? t('Connexion excellente — 4K et visio très fluides','Excellent connection — 4K and video calls ready') :
+        score >= 42 ? t('Connexion stable — usage quotidien confortable','Stable connection — good for daily use') :
+        t('Signal faible — essayez l’onglet Placement près d’une fenêtre','Weak signal — try the Placement tab near a window');
+      const jump = (targetTab, lbl, id) => action(lbl, () => { tab = targetTab; review=''; header(); paint(); }, {id});
+      const banner = node('section', {'class':'uw-hero-banner' + (stateCls ? ' ' + stateCls : ''), id:'uw-beginner-hero'},
+        line(box('flex', node('span', {'class':'uw-status-dot'}), box('hero', verdict)),
+          box('flex', sigBars(score), box('badge', technology(s)))),
+        line(box('muted', clean(connection[2][1]) + (score != null ? ' · ' + t('Score signal ','Signal score ') + score + '/100' : '')),
+          box('flex',
+            jump('place', t('Optimiser le placement','Optimize placement'), 'uw-jump-place'),
+            jump('sms', t('Lire les SMS','Read SMS') + (s.sms?.used ? ' ('+s.sms.used+')' : ''), 'uw-jump-sms'),
+            jump('system', t('Profils & latence','Speed & latency'), 'uw-jump-sys'))));
       const hero = node('section',{'class':'uw-block'},line(title(t('Données mobiles','Mobile data')),
         box(s.wan.up===true?'teal':'warn',connection[0][1])),
         box('hero',connection[2][1]),line(box('value',technology(s)),box('muted',connection[3][1])),
@@ -597,7 +707,7 @@ return view.extend({
           ['RSRP · '+rname,power(r.rsrp)],[t('Durée WAN','WAN uptime'),duration(s.wan.uptime)]]),
         note(t('État de l’interface WAN. Accès Internet non testé.',
           'WAN interface status. Internet access untested.')));
-      return [box('grid uw-overview',hero,traffic()),hardware(sys,s.temps),
+      return [banner, box('grid uw-overview',hero,traffic()),hardware(sys,s.temps),
         grid(block(g[4][0],rows(g[4][1]),note(t('Compteurs de ','Counters for ')+latest.device)),interfaces(sys))];
     }
     function links(items) {
@@ -774,11 +884,33 @@ return view.extend({
         (wd.last_reason && wd.last_reason !== 'none' ? ' · ' + (wdReasons[wd.last_reason] || clean(wd.last_reason)) : '') +
         (wd.probe_configured === true ? t(' · Sonde active',' · Active probe') : t(' · Gel RX passif',' · Passive RX-stall'))
       ) : missing;
+      const apnInfo = s.apn || {};
+      const curApn = clean(apnInfo.apn) !== missing ? clean(apnInfo.apn) : 'internet';
+      if (!apnDraft) apnDraft = curApn;
+      const roamVal = roamDraft != null ? roamDraft : (apnInfo.roaming === true);
+      const apnReady = !!consoleReady();
+      const apnIn = node('input', {id:'uw-apn-input', placeholder:'internet', maxlength:63, autocomplete:'off'});
+      apnIn.value = apnDraft;
+      apnIn.addEventListener('input', () => { apnDraft = apnIn.value; });
+      const apnValid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(apnDraft.trim());
+      const apnPresets = box('flex', ...[['internet','Auto (internet)'],['gprs.swisscom.ch','Swisscom'],['free','Free'],['orange','Orange']].map(([val, lbl]) =>
+        action((apnDraft.trim()===val?'✓ ':'')+lbl, () => { apnDraft = val; paint(); }, {id:'uw-apn-preset-'+val.replace(/[^a-z0-9]/gi,''), 'aria-pressed':String(apnDraft.trim()===val)})));
+      const roamBtn = action(roamVal ? t('Itinérance autorisée (Oui)','Roaming allowed (Yes)') : t('Itinérance bloquée (Non)','Roaming blocked (No)'),
+        () => { roamDraft = !roamVal; paint(); }, {id:'uw-roaming-toggle', 'aria-pressed':String(roamVal)});
+      const apnApply = action(t('Appliquer APN & Itinérance','Apply APN & Roaming'),
+        () => sendAction('apn:'+apnDraft.trim()+':'+(roamVal?1:0)), {id:'uw-apn-apply', class:'uw-submit'});
+      apnApply.disabled = !apnReady || sending || !apnValid;
+      const apnCard = block(t('APN & Itinérance (1 clic)','APN & Roaming (1-click)'),
+        line(box('muted', t('APN actif : ','Active APN: ') + curApn), box('badge', roamVal ? t('Roaming ON','Roaming ON') : t('Roaming OFF','Roaming OFF'))),
+        apnPresets,
+        apnIn,
+        line(roamBtn, apnApply));
       return [
+        apnCard,
         grid(block(g[0][0],rows([...g[0][1].slice(0,4),[t('Accès radio','Radio access'),technology(s)],
             [t('Verrouillage cellule','Cell lock'),lockText],[t('Watchdog WAN','WAN watchdog'),wdText]])),
           block('Modem',rows(g[1][1]))),
-        block(t('Agrégation & EN-DC','Carrier aggregation & EN-DC'),
+        expertBlock(t('Agrégation & EN-DC','Carrier aggregation & EN-DC'),
           line(box('hero',comboLabel),
             box(caInfo.endc===true || caInfo.lte_active===true ? 'teal' : 'muted',
               caInfo.endc===true ? 'EN-DC · 5G NSA' : caInfo.lte_active===true ? t('CA LTE active','LTE CA active') : technology(s))),
@@ -803,7 +935,7 @@ return view.extend({
               [[t('NR-ARFCN observé','Observed NR-ARFCN'),fmt(n.arfcn)]])
           ]));
         })),
-        block(t('Cellules observées','Observed cells'),
+        expertBlock(t('Cellules observées','Observed cells'),
           reason?note(reason):note(t('Classement par puissance RSRP. Cliquez sur une cellule pour préparer son verrouillage dans l’onglet Radio.',
             'Sorted by RSRP. Click a cell to prepare a cell lock in the Radio tab.')),
           reason?null:grid(...['4G','5G'].map(rat=>{
@@ -1213,6 +1345,27 @@ return view.extend({
           ['status/realtime/bandwidth',t('Trafic des interfaces','Interface traffic')]])
       ];
     }
+    function smsView() {
+      const sms = snapshot.sms || {}, msgs = Array.isArray(sms.messages) ? sms.messages : [];
+      const win = consoleReady();
+      const countText = counter(sms.used) ? (sms.used + (counter(sms.total) ? ' / ' + sms.total : '') + ' SMS') : missing;
+      return [
+        block(t('Boîte SMS opérateur','Carrier SMS inbox'),
+          line(box('hero', countText),
+            action(t('Recharger','Reload'), () => read(true), {id:'uw-sms-refresh'})),
+          node('div', {'class':'uw-privacy-notice', role:'note'},
+            t('Confidentialité : les SMS restent sur le modem et ne sont jamais sauvegardés dans le navigateur ni dans les exports CSV.',
+              'Privacy: SMS stay on the modem and are never stored in the browser or CSV exports.')),
+          msgs.length ? box('rows', ...msgs.map(m => node('article', {'class':'uw-sms-item' + (m.unread ? ' uw-sms-unread' : ''), id:'uw-sms-msg-'+m.id},
+            line(node('strong', {}, clean(m.sender)), box('muted', clean(m.timestamp))),
+            node('p', {'class':'uw-sms-body'}, cleanText(m.text, 240)),
+            line(box('label', '#' + m.id),
+              Object.assign(action(t('Supprimer','Delete'), () => sendAction('sms-del:'+m.id), {id:'uw-sms-del-'+m.id}), {disabled: !win || sending})))))
+            : note(t('Aucun SMS stocké sur la carte SIM.', 'No SMS stored on the SIM card.')),
+          !win ? note(t('Suppression disponible après armement de la console (ultra-mobile arm radio <IP_SONDE> --confirm).',
+            'Delete enabled after arming console (ultra-mobile arm radio <PROBE_IP> --confirm).')) : null)
+      ].filter(Boolean);
+    }
     function advanced(sys,g) {
       if (tab==='wifi') return [
         block('Wi-Fi · 2,4 / 5 GHz',note(t('Vérifiez le pays réel, les canaux autorisés et la sécurité dans LuCI. Un réseau invité nécessite aussi une zone pare-feu distincte.',
@@ -1222,30 +1375,45 @@ return view.extend({
           ['status/realtime/wireless',t('Signal des stations','Station signal')],
           ['network/firewall',t('Zones du pare-feu','Firewall zones')]])
       ];
-      if (tab==='lan') return [interfaces(sys),
-        links([['network/network',t('Interfaces, VLAN et IPv6','Interfaces, VLANs and IPv6')],
-          ['network/dhcp',t('DHCP et réservations IP','DHCP and IP reservations')],['network/dns','DNS'],
-          ['network/firewall',t('Pare-feu','Firewall')],['network/firewall/forwards',t('Redirections','Port forwarding')],
-          ['status/overview',t('Baux et clients','Leases and clients')]])];
-      const marker = value => value === true ? t('Présent','Present') :
-        value === false ? t('Absent','Absent') : missing;
+      const dmzInfo = snapshot.dmz || {}, schedInfo = snapshot.schedule || {};
       const perf = snapshot.perf || {}, wanInfo = snapshot.wan || {}, rt = snapshot.radioTrial || {};
       const perfReady = (rt.kind==='perf' || rt.kind==='radio') && typeof rt.window==='string' && /^[a-f0-9]{32}$/.test(rt.window) && !rt.state;
+      if (tab==='lan') {
+        const curDmzIp = typeof dmzInfo.target_ip==='string' ? dmzInfo.target_ip : '';
+        if (dmzMode == null) dmzMode = curDmzIp ? 'dmz' : 'router';
+        if (!dmzIpDraft && curDmzIp) dmzIpDraft = curDmzIp;
+        const dmzIpIn = node('input', {id:'uw-bridge-ip', placeholder:'192.168.1.2', maxlength:15, autocomplete:'off'});
+        dmzIpIn.value = dmzIpDraft;
+        dmzIpIn.addEventListener('input', () => { dmzIpDraft = dmzIpIn.value; });
+        const dmzIpOk = /^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.([0-9]{1,3}\.)?[0-9]{1,3}\.[1-9][0-9]{0,2}$/.test(dmzIpDraft.trim()) &&
+          /^([1-9][0-9]{0,2}\.){3}[1-9][0-9]{0,2}$/.test(dmzIpDraft.trim());
+        const dmzApply = action(t('Appliquer le mode','Apply mode'),
+          () => sendAction(dmzMode==='dmz' ? 'dmz:'+dmzIpDraft.trim() : 'dmz:0'), {id:'uw-bridge-apply', class:'uw-submit'});
+        dmzApply.disabled = !perfReady || sending || (dmzMode==='dmz' && !dmzIpOk);
+        const dmzCard = block(t('Mode Pont / IP Passthrough (DMZ)','Bridge / IP Passthrough (DMZ)'),
+          line(box('muted', curDmzIp ? t('DMZ actif vers ','DMZ active to ') + clean(curDmzIp) : t('Mode routeur standard (NAT)','Standard router mode (NAT)')),
+            box('badge', curDmzIp ? 'DMZ' : 'NAT')),
+          note(t('Redirige tout le trafic entrant vers votre propre routeur (UniFi, pfSense, Asus…) tout en gardant LuCI accessible sur le LAN.',
+            'Forwards all incoming traffic to your own router (UniFi, pfSense, etc.) while keeping local LuCI access.')),
+          box('flex',
+            action((dmzMode==='router'?'✓ ':'')+t('Routeur standard (NAT)','Standard router (NAT)'), ()=>{dmzMode='router';paint();}, {id:'uw-bridge-router','aria-pressed':String(dmzMode==='router')}),
+            action((dmzMode==='dmz'?'✓ ':'')+t('DMZ / IP Passthrough','DMZ / IP Passthrough'), ()=>{dmzMode='dmz';paint();}, {id:'uw-bridge-dmz','aria-pressed':String(dmzMode==='dmz')})),
+          dmzMode==='dmz' ? dmzIpIn : null,
+          dmzApply);
+        return [dmzCard, interfaces(sys),
+          links([['network/network',t('Interfaces, VLAN et IPv6','Interfaces, VLANs and IPv6')],
+            ['network/dhcp',t('DHCP et réservations IP','DHCP and IP reservations')],['network/dns','DNS'],
+            ['network/firewall',t('Pare-feu','Firewall')],['network/firewall/forwards',t('Redirections','Port forwarding')],
+            ['status/overview',t('Baux et clients','Leases and clients')]])];
+      }
+      const marker = value => value === true ? t('Présent','Present') :
+        value === false ? t('Absent','Absent') : missing;
+      const sendSysAction = sendAction;
       const profLabels = {
         balanced: t('Équilibré (IRQ + RFS/XPS + BBR + fq_codel)','Balanced (IRQ + RFS/XPS + BBR + fq_codel)'),
         throughput: t('Débit max (Flow Offload + BBR + fq_codel)','Max throughput (Flow Offload + BBR + fq_codel)'),
         lowlatency: t('Latence min (CAKE anti-bufferbloat + BBR)','Low latency (CAKE anti-bufferbloat + BBR)'),
         default: t('Standard','Default')
-      };
-      const sendSysAction = async (prop) => {
-        if (!perfReady || sending || busy) return;
-        sending=true; paint();
-        try {
-          const trial=rpc.declare({object:'ultra-radio',method:'trial',params:['proposal','window']});
-          const res=await trial(prop, rt.window);
-          outcome=res?.queued===true?'queued':'error';
-        } catch(e) {outcome='error';}
-        finally {sending=false; paint();}
       };
       const sendPerf = (pName) => {
         const cleanK = /^(0|[1-9][0-9]{2,6})$/.test(cakeKbit.trim()) ? ':'+cakeKbit.trim() : '';
@@ -1282,6 +1450,21 @@ return view.extend({
           bRes.recommendation==='lowlatency' ? t('Latence min (CAKE)','Low latency (CAKE)') :
           bRes.recommendation==='throughput_or_balanced' ? t('Débit max ou Équilibré','Max throughput or Balanced') : clean(bRes.recommendation)]
       ]) : note(t('Aucun benchmark enregistré depuis le démarrage.','No benchmark recorded since boot.'));
+      const sModeCur = ['reconnect','reboot'].includes(schedInfo.mode) ? schedInfo.mode : 'off';
+      const sHourCur = Number.isInteger(schedInfo.hour) ? schedInfo.hour : 4;
+      if (schedModeDraft == null) schedModeDraft = sModeCur;
+      if (schedHourDraft == null) schedHourDraft = sHourCur;
+      const schedApply = action(t('Enregistrer la planification','Save schedule'),
+        () => sendSysAction('schedule:'+schedModeDraft+':'+schedHourDraft), {id:'uw-sched-apply', class:'uw-submit'});
+      schedApply.disabled = !perfReady || sending;
+      const schedCard = block(t('Maintenance planifiée (nuit)','Scheduled maintenance (night)'),
+        line(box('muted', sModeCur==='off' ? t('Désactivée','Disabled') : (sModeCur==='reconnect'?t('Reconnexion WAN','WAN reconnect'):t('Redémarrage','Reboot'))+' · '+String(sHourCur).padStart(2,'0')+':00'),
+          box('badge', sModeCur==='off' ? t('Arrêt','Off') : String(sHourCur).padStart(2,'0')+':00')),
+        box('flex', ...[['off',t('Désactivé','Disabled')],['reconnect',t('Reconnexion douce','Soft reconnect')],['reboot',t('Redémarrage complet','Full reboot')]].map(([m,lbl])=>
+          action((schedModeDraft===m?'✓ ':'')+lbl, ()=>{schedModeDraft=m;paint();}, {id:'uw-sched-'+m,'aria-pressed':String(schedModeDraft===m)}))),
+        schedModeDraft!=='off' ? box('flex', ...[2,3,4,5].map(h=>
+          action((schedHourDraft===h?'✓ ':'')+String(h).padStart(2,'0')+':00', ()=>{schedHourDraft=h;paint();}, {id:'uw-sched-h-'+h,'aria-pressed':String(schedHourDraft===h)}))) : null,
+        schedApply);
       const extraTemps = [...g[5][1]];
       if (snapshot.temps?.md_4g != null) extraTemps.push(['Modem 4G', fmt(snapshot.temps.md_4g,'°C')]);
       if (snapshot.temps?.md_5g != null) extraTemps.push(['Modem 5G', fmt(snapshot.temps.md_5g,'°C')]);
@@ -1302,10 +1485,11 @@ return view.extend({
           ['MTU WAN', fmt(wanInfo.mtu)],
           [t('Paquets perdus WAN (RX / TX)','WAN dropped packets (RX / TX)'),
             counter(wanInfo.rx_dropped) && counter(wanInfo.tx_dropped) ? (wanInfo.rx_dropped + ' / ' + wanInfo.tx_dropped) : missing]
-        ]), perfBtns, cakeIn, ttlBtns,
+        ]), perfBtns, cakeIn, box('uw-expert-only', ttlBtns),
         line(benchIn, benchBtn), benchSummary,
         note(t('Profil, TTL et benchmark pilotables via SSH (ultra-tune) ou ici après ultra-mobile arm radio <IP_SONDE> --confirm.',
           'Profile, TTL and benchmark controllable via SSH (ultra-tune) or here after ultra-mobile arm radio <PROBE_IP> --confirm.'))),
+        schedCard,
         hardware(sys,snapshot.temps),
         links([['status/logs',t('Journaux','Logs')],['status/processes',t('Processus','Processes')],
           ['system/startup',t('Services au démarrage','Startup services')],
@@ -1336,13 +1520,15 @@ return view.extend({
         tab==='mobile' ? mobile(snapshot,g) :
         tab==='tune' ? tune(snapshot) :
         tab==='place' ? position() :
-        tab==='stats' ? stats() : advanced(sys,g);
+        tab==='stats' ? stats() :
+        tab==='sms' ? smsView() : advanced(sys,g);
       panel.replaceChildren(...sections.filter(Boolean));
       if (restore) {
         const next = document.getElementById(focus.id);
         if (next) {
           next.focus({preventScroll:true});
-          if (next.id==='uw-name') next.setSelectionRange(focus.selectionStart,focus.selectionEnd);
+          if (['uw-name','uw-apn-input','uw-bridge-ip','uw-cake-kbit','uw-bench-probe'].includes(next.id))
+            next.setSelectionRange(focus.selectionStart,focus.selectionEnd);
         }
       }
     }

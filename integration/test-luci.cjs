@@ -141,6 +141,10 @@ const richFixture={
   temps:{soc_max:45.4,md_rf:40.1,md_4g:42.8,md_5g:41.7,ltepa_ntc:39.2,nrpa_ntc:39.3},
   perf:{profile:'lowlatency',tcp_cc:'bbr',qdisc:'cake',flow_offload:false,rfs:32768,ttl_fix:65,
     bench:{samples:10,loss_pct:0,min_ms:20.1,avg_ms:32.4,p95_ms:52.0,max_ms:55.0,jitter_ms:6.2,grade:'A',recommendation:'throughput_or_balanced',profile:'lowlatency'}},
+  apn:{apn:'internet',roaming:true},
+  dmz:{target_ip:'192.168.1.50'},
+  schedule:{mode:'reconnect',hour:4},
+  sms:{used:1,total:30,messages:[{id:1,unread:true,sender:'CarrierInfo',timestamp:'26/12/17,22:00:00+04',text:'Welcome to 5G'}]},
   wan:{...fixture.wan,mtu:1500,rx_dropped:0,tx_dropped:0}
 };
 const point = (n,prev,wan={},nr={})=>api.sample({
@@ -212,7 +216,11 @@ assert.deepEqual(api.readPlaces(),[]);
   clock+=10000;await tick();assert(text().includes('Lecture temporairement indisponible'));assert(text().includes('0 Mio'));
   clock+=10000;await tick();assert(text().includes('Lecture indisponible'));assert(!text().includes('0 Mio'));
   answer=richFixture;clock+=10000;await tick();assert(text().includes('Dernière lecture'));
+  assert(text().includes('Connexion excellente'));
+  find('button','Mode Simple').click();assert(page.attrs['class'].includes('uw-simple'));
+  find('button','Mode Expert').click();assert(!page.attrs['class'].includes('uw-simple'));
   find('button','Mobile').click();
+  assert(text().includes('APN & Itinérance'));
   assert(text().includes('EN-DC'));assert(text().includes('20 + 15 MHz'));assert(text().includes('PCI 235'));assert(text().includes('B7 · 2600 MHz'));
   assert(text().includes('5G NSA seul (5)'));assert(text().includes('Gel RX détecté'));
   find('button','Radio').click();
@@ -224,11 +232,16 @@ assert.deepEqual(api.readPlaces(),[]);
   assert(text().includes('Saisie manuelle'));
   find('button','Placement').click();
   assert(text().includes('Radar d’alignement 4G + 5G'));assert(text().includes('Score combiné'));
+  find('button','Réseau local').click();
+  assert(text().includes('DMZ / IP Passthrough'));assert(text().includes('192.168.1.50'));
   find('button','Statistiques').click();
   assert(text().includes('RSRP · 4G / 5G'));
   find('button','Système').click();
+  assert(text().includes('Maintenance planifiée'));
   assert(text().includes('cake'));assert(text().includes('bbr'));assert(/32\D?768/.test(text()));assert(text().includes('Modem 5G'));
   assert(text().includes('TTL 65'));assert(text().includes('52 ms'));
+  find('button','SMS').click();
+  assert(text().includes('CarrierInfo'));assert(text().includes('Welcome to 5G'));
   find('button','Captures').click();
   clock+=15000;await tick();await btn.click();
   assert.equal(calls,10);

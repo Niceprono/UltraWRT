@@ -106,17 +106,46 @@ esac
             }'
         fi
     fi
-    # Read-only cell lock, 5G SA/NSA option (E5GOPT) and CA switch (ECASW) via ultra-cell.
-    if [ -x /usr/libexec/telstra/ultra-cell ] && [ ! -d /tmp/ultrawrt-radio ]; then
-        ( exec 9>/tmp/telstra/cli.lock; flock -n 9 || exit 1
+    # Read-only cell lock, 5G SA/NSA option (E5GOPT), CA switch (ECASW) and SMS inbox via ultra-cell.
+    cell_bin=${ULTRAWRT_CELL_BIN:-/usr/libexec/telstra/ultra-cell}
+    if [ -x "$cell_bin" ] && [ ! -d /tmp/ultrawrt-radio ]; then
+        ( exec 9>"${ULTRAWRT_CLI_LOCK:-/tmp/telstra/cli.lock}"; flock -n 9 || exit 1
           export LD_LIBRARY_PATH=/opt/telstra/lib
-          cl_raw=$( ( /usr/libexec/telstra/ultra-cell read 2>/dev/null || /usr/libexec/telstra/ultra-cell gt-read 2>/dev/null ) | tr -d '\r ' | awk '/^\+(EMMCHLCK|GTCELLLOCK):/{print; exit}' )
+          cl_raw=$( ( "$cell_bin" read 2>/dev/null || "$cell_bin" gt-read 2>/dev/null ) | tr -d '\r ' | awk '/^\+(EMMCHLCK|GTCELLLOCK):/{print; exit}' )
           [ -n "$cl_raw" ] && echo "celllock_raw $cl_raw"
-          e5g_raw=$( /usr/libexec/telstra/ultra-cell e5g-read 2>/dev/null | tr -d '\r ' | awk '/^\+E5GOPT:[0-9]+$/{sub(/^\+E5GOPT:/,""); print; exit}' )
+          e5g_raw=$( "$cell_bin" e5g-read 2>/dev/null | tr -d '\r ' | awk '/^\+E5GOPT:[0-9]+$/{sub(/^\+E5GOPT:/,""); print; exit}' )
           [ -n "$e5g_raw" ] && echo "e5g_opt $e5g_raw"
-          casw_raw=$( /usr/libexec/telstra/ultra-cell ca-read 2>/dev/null | tr -d '\r ' | awk '/^\+ECASW:[01]$/{sub(/^\+ECASW:/,""); print; exit}' )
+          casw_raw=$( "$cell_bin" ca-read 2>/dev/null | tr -d '\r ' | awk '/^\+ECASW:[01]$/{sub(/^\+ECASW:/,""); print; exit}' )
           [ -n "$casw_raw" ] && echo "ca_switch $casw_raw"
+          cpms_raw=$( "$cell_bin" sms-count 2>/dev/null | tr -d '\r ' | awk -F, '/^\+CPMS:/{print $2 " " $3; exit}' )
+          if [ -n "$cpms_raw" ]; then
+              su=${cpms_raw%% *}; st_tot=${cpms_raw#* }
+              echo "sms_used $su"; echo "sms_total $st_tot"
+              if [ "$su" -gt 0 ] 2>/dev/null; then
+                  "$cell_bin" sms-text >/dev/null 2>&1
+                  echo "SMS_BEGIN"
+                  "$cell_bin" sms-list 2>/dev/null | tr -d '\r' | head -c 16384
+                  echo ""
+                  echo "SMS_END"
+              fi
+          fi
         )
+    fi
+    echo "uci_apn $(uci -q get network.wan.apn 2>/dev/null)"
+    roam_v=$(uci -q get network.wan.roaming 2>/dev/null)
+    [ "$roam_v" = 1 ] && echo "uci_roaming 1" || echo "uci_roaming 0"
+    dmz_en=$(uci -q get firewall.ultrawrt_dmz.enabled 2>/dev/null)
+    if [ "$dmz_en" != 0 ]; then
+        dmz_ip=$(uci -q get firewall.ultrawrt_dmz.dest_ip 2>/dev/null)
+        [ -n "$dmz_ip" ] && echo "dmz_ip $dmz_ip"
+    fi
+    cfile="${ULTRAWRT_CRON_DIR:-/etc/crontabs}/root"
+    if [ -r "$cfile" ] && [ ! -L "$cfile" ]; then
+        sline=$(awk '/# ultrawrt-schedule$/{print; exit}' "$cfile" 2>/dev/null)
+        case "$sline" in
+            *"/sbin/ifup wan"*) echo "sched_mode reconnect"; echo "sched_hour $(printf '%s\n' "$sline" | awk '{print $2}')";;
+            *"/sbin/reboot"*) echo "sched_mode reboot"; echo "sched_hour $(printf '%s\n' "$sline" | awk '{print $2}')";;
+        esac
     fi
     if [ -f /tmp/telstra/watchdog.state ] && [ ! -L /tmp/telstra/watchdog.state ]; then
         while IFS='=' read -r wk wv; do
@@ -141,6 +170,18 @@ esac
     TELSTRA_WAIT=15 telstra-at "AT+COPS?" "AT+CEREG?" "AT+C5GREG?" "AT+ERAT?" AT+ECSQ AT+ECELL "AT+ECAINFO?" "AT+CPIN?" AT+CGMR "AT+EPBSEH?" 2>/dev/null | tr -d '\r' | head -c 16384
 } | awk -v plmn_db="${ULTRAWRT_PLMN_DB:-/usr/share/telstra/plmn.tsv}" '
 function q(x) { return (x ~ /^[A-Za-z0-9 ._()+:-]+$/ && length(x)<=64) ? "\"" x "\"" : "null" }
+function jesc(s, max) {
+ gsub(/[\001-\037\177]/, " ", s); gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s)
+ if (max>0 && length(s)>max) s=substr(s,1,max)
+ return "\"" s "\""
+}
+function sms_flush() {
+ if (sms_cur_id!="" && sms_cnt<20) {
+  sms_cnt++
+  sms_list=arr(sms_list,"{\"id\":" sms_cur_id ",\"unread\":" (sms_cur_unr?"true":"false") ",\"sender\":" jesc(sms_cur_snd,40) ",\"timestamp\":" jesc(sms_cur_ts,40) ",\"text\":" jesc(sms_cur_txt,200) "}")
+ }
+ sms_cur_id=""; sms_cur_txt=""
+}
 function uint(x) { return x ~ /^(0|[1-9][0-9]*)$/ && length(x)<=16 ? x : "null" }
 function num(x) { return x ~ /^[0-9]+([.][0-9]+)?$/ && length(x)<=16 ? x : "null" }
 function kb(x) {return uint(x)!="null" ? sprintf("%.0f",1024*x) : "null"}
@@ -160,7 +201,26 @@ function radio(r) {
  return "\"band\":" q(band[r]) ",\"pci\":" uint(pci[r]) ",\"rssi\":" db(rssi[r],-150,-1) ",\"rsrp\":" db(rsrp[r],-160,-1) ",\"rsrq\":" db(rsrq[r],-45,20) ",\"sinr\":" db(sinr[r],-50,60)
 }
 !modem {
- if ($0=="MODEM") {modem=1; next}
+ if ($0=="MODEM") {in_sms=0; sms_flush(); modem=1; next}
+ if ($0=="SMS_BEGIN") {in_sms=1; next}
+ if ($0=="SMS_END") {in_sms=0; sms_flush(); next}
+ if (in_sms) {
+  if ($0 ~ /^\+CMGL: [0-9]+,/) {
+   sms_flush()
+   line=substr($0,8); k=split(line,sp,",")
+   if (sp[1]~/^[0-9]+$/ && sp[1]+0<=255) {
+    sms_cur_id=sp[1]
+    sms_cur_unr=(index(sp[2],"UNREAD")>0)
+    gsub(/"/,"",sp[3]); sms_cur_snd=sp[3]
+    ts=(k>=6 ? sp[5] "," sp[6] : sp[5]); gsub(/"/,"",ts); sms_cur_ts=ts
+   }
+  } else if ($0=="OK" || $0 ~ /^\+?CME ERROR/ || $0 ~ /^\+?CMS ERROR/) {
+   sms_flush()
+  } else if (sms_cur_id!="" && $0!="") {
+   sms_cur_txt=(sms_cur_txt=="" ? $0 : sms_cur_txt " " $0)
+  }
+  next
+ }
  if ($1=="link" && $2 ~ /^(eth[0-9]+|lan[0-9]+|br-lan|ccmni[0-9]+|phy[0-9]+-ap[0-9]+|wlan[0-9]+)$/)
     links=arr(links,"{\"name\":" q($2) ",\"up\":" ($3=="up"?"true":($3=="down"?"false":"null")) "}")
  if ($1=="thermal" && $3 ~ /^-?[0-9]+$/ && $3>=-50000 && $3<=180000) tmap[$2]=$3/1000
@@ -301,6 +361,14 @@ END {
     bench_json=sprintf("{\"samples\":%s,\"loss_pct\":%s,\"min_ms\":%s,\"avg_ms\":%s,\"p95_ms\":%s,\"max_ms\":%s,\"jitter_ms\":%s,\"grade\":%s,\"recommendation\":%s,\"profile\":%s}",uint(v["bench_samples"]),uint(v["bench_loss_pct"]),num(v["bench_rtt_min_ms"]),num(v["bench_rtt_avg_ms"]),num(v["bench_rtt_p95_ms"]),num(v["bench_rtt_max_ms"]),num(v["bench_jitter_ms"]),q(b_grade),q(b_rec),q(b_prof))
  } else bench_json="null"
  printf "\"perf\":{\"profile\":%s,\"tcp_cc\":%s,\"qdisc\":%s,\"flow_offload\":%s,\"rfs\":%s,\"ttl_fix\":%s,\"bench\":%s},",q(prof),q(v["tcp_cc"]),q(v["wan_qdisc"]),bool01(v["flow_offload"]),uint(v["rfs_entries"]),ttl_out,bench_json
+ apn_out=(v["uci_apn"] ~ /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/ ? "\"" v["uci_apn"] "\"" : "null")
+ printf "\"apn\":{\"apn\":%s,\"roaming\":%s},",apn_out,bool01(v["uci_roaming"])
+ dmz_out=(v["dmz_ip"] ~ /^([1-9][0-9]{0,2}[.]){3}[0-9]{1,3}$/ ? "\"" v["dmz_ip"] "\"" : "null")
+ printf "\"dmz\":{\"target_ip\":%s},",dmz_out
+ smode=(v["sched_mode"] ~ /^(reconnect|reboot)$/ ? v["sched_mode"] : "off")
+ shour=(smode!="off" && v["sched_hour"] ~ /^([0-9]|1[0-9]|2[0-3])$/ ? v["sched_hour"] : "null")
+ printf "\"schedule\":{\"mode\":%s,\"hour\":%s},",q(smode),shour
+ printf "\"sms\":{\"used\":%s,\"total\":%s,\"messages\":[%s]},",uint(v["sms_used"]),uint(v["sms_total"]),sms_list
  printf "\"system\":{\"uptime\":%s,\"kernel\":%s,\"release\":%s,\"slot\":%s,\"clients\":%s,",uint(v["uptime"]),q(v["kernel"]),q(v["release"]),q(v["slot"]),uint(v["leases"])
  printf "\"image\":%s,\"bootguard\":%s,\"platform\":%s,",q(v["image"]),flag(v["bootguard"]),flag(v["platform"])
  printf "\"cpu_total\":%s,\"cpu_idle\":%s,\"memory_total\":%s,\"memory_available\":%s,",uint(v["ticks"]),uint(w["ticks"]),kb(v["MemTotal:"]),kb(v["MemAvailable:"])

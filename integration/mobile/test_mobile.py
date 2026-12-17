@@ -494,6 +494,8 @@ class Tune(Sandbox):
         source = source.replace('/proc/sys/', './sysproc/')
         source = source.replace('/sys/class/net/', './net/')
         source = source.replace('/etc/init.d/firewall', './bin/fw-init')
+        source = source.replace('/etc/crontabs', './crontabs')
+        source = source.replace('/etc/init.d/cron', './bin/cron-init')
         self.write('ultra-tune', source)
         self.write('interrupts',
                    '240: 10 0 0 0 GICv3 226 Level CCIF_AP_DATA\n'
@@ -587,6 +589,44 @@ esac
         self.assertIn('ttl_fix=0', out)
         self.run_sh('ultra-tune', 'ttl', '42', code=1)
 
+        # DMZ / IP Passthrough UCI rule + strict RFC1918 & anti-lockout checks
+        self.fake('uci', r"""
+case "$1:$2" in
+    -q:get)
+        case "$3" in
+            network.lan.ipaddr) echo 192.168.1.1;;
+            firewall.@defaults\[0\].flow_offloading) echo 0;;
+        esac;;
+    -q:delete) echo "del:$3" >> uci_dmz;;
+    set:*) echo "set:$2" >> uci_dmz;;
+    commit:*) echo "commit:$2" >> uci_dmz;;
+esac
+""")
+        out = self.run_sh('ultra-tune', 'dmz', '192.168.1.50')
+        self.assertIn('dmz=192.168.1.50', out)
+        dmz_log = (self.root / 'uci_dmz').read_text()
+        self.assertIn("set:firewall.ultrawrt_dmz.dest_ip=192.168.1.50", dmz_log)
+        out = self.run_sh('ultra-tune', 'dmz', 'off')
+        self.assertIn('dmz=off', out)
+        self.assertIn('del:firewall.ultrawrt_dmz', (self.root / 'uci_dmz').read_text())
+        for bad_ip in ('192.168.1.1', '8.8.8.8', '192.168.1.255', '127.0.0.1'):
+            self.run_sh('ultra-tune', 'dmz', bad_ip, code=1)
+
+        # Nightly schedule preserves existing cron jobs and uses RTC-safe reboot delay
+        cdir = self.root / 'crontabs'
+        cdir.mkdir()
+        (cdir / 'root').write_text('30 1 * * * /bin/true # user-job\n')
+        out = self.run_sh('ultra-tune', 'schedule', 'reboot', '4')
+        self.assertIn('schedule=reboot:4', out)
+        cron_txt = (cdir / 'root').read_text()
+        self.assertIn('# user-job', cron_txt)
+        self.assertIn('0 4 * * * [ -d /tmp/ultrawrt-radio ] || (sleep 70 && touch /etc/banner && /sbin/reboot) # ultrawrt-schedule', cron_txt)
+        out = self.run_sh('ultra-tune', 'schedule', 'off', '4')
+        self.assertIn('schedule=off:4', out)
+        self.assertIn('# user-job', (cdir / 'root').read_text())
+        self.assertNotIn('# ultrawrt-schedule', (cdir / 'root').read_text())
+        self.run_sh('ultra-tune', 'schedule', 'reboot', '25', code=1)
+
     def test_bench_latency_jitter_and_grade(self):
         self.write('net/ccmni2/statistics/rx_dropped', '0\n')
         self.write('net/ccmni2/statistics/tx_dropped', '1\n')
@@ -626,6 +666,10 @@ sed -n 's/.*"'"$key"'":"\([^"]*\)".*/\1/p'
         for prop, ok in [
             ('e5g:7', True), ('e5g:3', True), ('e5g:9', False),
             ('ca:1', True), ('ca:0', True), ('ca:2', False),
+            ('apn:internet:0', True), ('apn:gprs.swisscom.ch:1', True), ('apn:-bad:0', False),
+            ('dmz:192.168.1.50', True), ('dmz:0', True), ('dmz:bad', False),
+            ('schedule:reconnect:4', True), ('schedule:off:0', True), ('schedule:reboot:25', False),
+            ('sms-del:12', True), ('sms-del:9999', False),
             ('ttl:65', True), ('ttl:0', True), ('ttl:99', False),
             ('bench:1.1.1.1', True), ('bench:bad', False),
             ('reconnect:0', True), ('radio-reset:0', True),

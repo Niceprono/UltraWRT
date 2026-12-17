@@ -49,6 +49,12 @@ int main(int argc, char **argv) {
                 ('ca-read', 'AT+ECASW?'),
                 ('ca-set 0', 'AT+ECASW=0'),
                 ('ca-set 1', 'AT+ECASW=1'),
+                ('sms-count', 'AT+CPMS?'),
+                ('sms-text', 'AT+CMGF=1'),
+                ('sms-list', 'AT+CMGL="ALL"'),
+                ('sms-del 0', 'AT+CMGD=0'),
+                ('sms-del 12', 'AT+CMGD=12'),
+                ('sms-del 255', 'AT+CMGD=255'),
             ]:
                 out = subprocess.check_output([exe, *args.split()], text=True)
                 self.assertEqual(out.strip(), expected)
@@ -58,6 +64,8 @@ int main(int argc, char **argv) {
                 'gt4 1 504', 'gt5 1 1008', 'gt-clear extra',
                 'e5g-set 0', 'e5g-set 2', 'e5g-set 9', 'e5g-read extra',
                 'ca-set 2', 'ca-set -1', 'ca-read extra',
+                'sms-del', 'sms-del 01', 'sms-del 256', 'sms-del 1,4', 'sms-del -1',
+                'sms-list extra', 'sms-count extra',
             ):
                 self.assertEqual(subprocess.run([exe, *args.split()]).returncode, 2)
 

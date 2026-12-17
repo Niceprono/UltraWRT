@@ -231,6 +231,49 @@ class Backend(unittest.TestCase):
         self.assertIs(s['watchdog']['probe_configured'], False)
         self.assertIn('ca_switch', s['ca'])
         self.assertIn('e5g_opt', s['ca'])
+        self.assertIn('apn', s)
+        self.assertIn('dmz', s)
+        self.assertIn('schedule', s)
+        self.assertIn('sms', s)
+
+    def test_sms_dmz_schedule_and_apn_status(self):
+        fake_cell = self.base / 'fake-cell'
+        fake_cell.write_text('#!/bin/sh\ncase "$1" in\n'
+                             '  sms-count) echo \'+CPMS: "SM",2,30,"SM",2,30\';;\n'
+                             '  sms-text) echo OK;;\n'
+                             '  sms-list) printf \'+CMGL: 1,"REC UNREAD","CarrierInfo",,"26/12/17,22:00:00+04"\\nWelcome "5G" \\\\ OK\\n+CMGL: 2,"REC READ","+4179000",,"26/12/17,21:00:00+04"\\nCode 4829\\nOK\\n\';;\n'
+                             'esac\n')
+        fake_cell.chmod(0o700)
+        cron_dir = self.base / 'crons'
+        cron_dir.mkdir()
+        (cron_dir / 'root').write_text('0 4 * * * [ -d /tmp/ultrawrt-radio ] || /sbin/ifup wan # ultrawrt-schedule\n')
+        (self.base / 'uci').write_text('#!/bin/sh\ncase "$3" in\n'
+                                       '  network.wan.apn) echo internet;;\n'
+                                       '  network.wan.roaming) echo 1;;\n'
+                                       '  firewall.ultrawrt_dmz.enabled) echo 1;;\n'
+                                       '  firewall.ultrawrt_dmz.dest_ip) echo 192.168.1.50;;\n'
+                                       '  *) echo 0;;\n'
+                                       'esac\n')
+        (self.base / 'flock').write_text('#!/bin/sh\nexit 0\n')
+        (self.base / 'flock').chmod(0o700)
+        env = {'AT': '', 'PATH': str(self.base)+':/usr/bin:/bin',
+               'ULTRAWRT_PLMN_DB': str(ROOT/'integration/mobile/plmn.tsv'),
+               'ULTRAWRT_CELL_BIN': str(fake_cell),
+               'ULTRAWRT_CRON_DIR': str(cron_dir),
+               'ULTRAWRT_CLI_LOCK': str(self.base/'cli.lock')}
+        out = subprocess.run(['sh', self.rpc, 'call', 'status'], cwd=self.base, timeout=5,
+                             capture_output=True, env=env, text=True, check=True)
+        s = json.loads(out.stdout)
+        self.assertEqual(s['apn'], {'apn': 'internet', 'roaming': True})
+        self.assertEqual(s['dmz'], {'target_ip': '192.168.1.50'})
+        self.assertEqual(s['schedule'], {'mode': 'reconnect', 'hour': 4})
+        self.assertEqual(s['sms']['used'], 2)
+        self.assertEqual(s['sms']['total'], 30)
+        self.assertEqual(len(s['sms']['messages']), 2)
+        self.assertTrue(s['sms']['messages'][0]['unread'])
+        self.assertEqual(s['sms']['messages'][0]['sender'], 'CarrierInfo')
+        self.assertIn('5G', s['sms']['messages'][0]['text'])
+        self.assertEqual(s['sms']['messages'][1]['text'], 'Code 4829')
 
     def test_noise(self):
         s = self.call('+ECAINFO: 2,0,150\n+ECSQ: 0,0,0,0,0,0,-9999,4096,0,na\n'
