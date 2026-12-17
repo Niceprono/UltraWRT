@@ -23,9 +23,10 @@ status() {
 	w=$(bounded ifstatus wan) || w=
 	v=$(bounded ifstatus wan_6) || v=
 	if dev=$(mobile_dev "$w"); then echo "wan=$dev"; else dev=; echo wan=down_or_unknown; fi
-	case "$dev" in
-		?*) echo ipv4_address=reported;; *) echo ipv4_address=unknown;;
-	esac
+	# A usable link may be IPv6 only. Report IPv4 from its own field.
+	if [ -n "$dev" ] && [ -n "$(field "$w" '@["ipv4-address"][0].address')" ]; then
+		echo ipv4_address=reported
+	else echo ipv4_address=unknown; fi
 	case "$(field "$v" '@["ipv6-address"][0].address')$(field "$v" '@["ipv6-prefix"][0].address')" in
 		?*) echo ipv6_address_or_prefix=reported;; *) echo ipv6_address_or_prefix=unknown;;
 	esac

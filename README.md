@@ -47,10 +47,10 @@ Au premier affichage, les pages locales suivent la langue du navigateur et la vu
 
 ## Ce qui a été testé
 
-Le [bilan du 15 décembre 2026](docs/Essais.md) documente **OpenWrt 25.12.6 et Linux 6.12.122** sur un exemplaire, après une première installation en 6.12.118. L’emplacement A héberge le nouveau système. Les observations initiales sur le système vendeur figurent dans la [comparaison avant installation](docs/UltraWRT-comparaison-AB.md).
+Le [bilan des essais du 14 au 17 décembre 2026](docs/Essais.md) documente **OpenWrt 25.12.6 et Linux 6.12.122** sur un exemplaire, après une première installation en 6.12.118. L’emplacement A héberge le nouveau système. Les observations initiales sur le système vendeur figurent dans la [comparaison avant installation](docs/UltraWRT-comparaison-AB.md).
 
-- **Vérifié sur cet appareil** — démarrage, détection des deux radios Wi-Fi, dialogue avec le modem et retour sur l’emplacement B.
-- **À confirmer** — connexion cellulaire avec SIM, Wi-Fi chiffré en usage réel et liaison Ethernet à 2,5 Gbit/s. La récupération après une interruption d’écriture reste incertaine.
+- **Vérifié sur cet appareil** — démarrage, détection des deux radios Wi-Fi, dialogue avec le modem et retour sur l’emplacement B. Avec une SIM, [session LTE, DNS et HTTPS, reprise après une perte de route et 5G NSA observée](docs/Essais.md#dashboard-125a1f9d).
+- **À confirmer** — stabilité de la connexion cellulaire dans la durée, verrouillage de cellule, Wi-Fi chiffré en usage réel et liaison Ethernet à 2,5 Gbit/s. La récupération après une interruption d’écriture reste incertaine.
 
 ## Améliorations de sécurité
 

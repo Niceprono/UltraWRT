@@ -334,6 +334,15 @@ esac
             self.assertIn("wan=ccmni2", out)
             self.assertIn("ipv6_address_or_prefix=reported", out)
             self.assertNotRegex(out, r'private|untrusted|192\.0|db8')
+            self.assertIn("ipv4_address=reported", out)
+        # An IPv6-only link is usable, but must never claim an IPv4 address.
+        out = self.run_sh('ultra-mobile', 'status', IPV6_ONLY='1')
+        self.assertIn("wan=ccmni2", out)
+        self.assertIn("ipv4_address=unknown", out)
+        # An address on a link the kernel contradicts is not reported either.
+        out = self.run_sh('ultra-mobile', 'status', ROUTE='eth0')
+        self.assertIn("wan=down_or_unknown", out)
+        self.assertIn("ipv4_address=unknown", out)
         self.assertFalse((self.root / "writes").exists())
 
     def test_refusals(self):

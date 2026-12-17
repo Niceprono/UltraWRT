@@ -296,29 +296,49 @@ class Transaction(unittest.TestCase):
         self.assertRaises(flow.Refused, flow.offer, self.old, self.new)
 
     def test_ntfs_acl_private(self):
-        strict = (
-            'C:\\UltraWRT\\box NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n'
-            '                  BUILTIN\\Administrators:(OI)(CI)(F)\n'
-            '                  PC\\Alice:(OI)(CI)(F)\n'
-            'Successfully processed 1 files; Failed processing 0 files\n'
-        )
+        user = 'S-1-5-21-1-2-3-1001'
+        strict = f'User {user}\r\nAllow S-1-5-18\r\nAllow S-1-5-32-544\r\nAllow {user}\r\n'
         self.assertTrue(flow.ntfs_acl_private(strict))
-        for bad in (
-            '',
-            'C:\\UltraWRT\\box Everyone:(OI)(CI)(RX)\n',
-            'C:\\UltraWRT\\box Tout le monde:(OI)(CI)(R)\n',
-            'C:\\UltraWRT\\box BUILTIN\\Users:(OI)(CI)(RX)\n',
-            'C:\\UltraWRT\\box BUILTIN\\Utilisateurs:(OI)(CI)(RX)\n',
-            'C:\\UltraWRT\\box NT AUTHORITY\\Authenticated Users:(OI)(CI)(M)\n',
-        ):
-            self.assertFalse(flow.ntfs_acl_private(bad))
-        ok = type('Res', (), {'returncode': 0, 'stdout': strict})()
-        leak = type('Res', (), {'returncode': 0, 'stdout': 'C:\\box Everyone:(OI)(CI)(R)\n'})()
+        # tempfile and mkdir(0o700) use OWNER RIGHTS on recent Python versions.
+        self.assertTrue(flow.ntfs_acl_private(f'User {user}\nAllow S-1-3-4\nDeny S-1-1-0\n'))
+        # Everyone, Users, Authenticated Users, Anonymous, Guests, Domain Users, another account
+        for sid in ('S-1-1-0', 'S-1-5-32-545', 'S-1-5-11', 'S-1-5-7', 'S-1-5-32-546',
+                    'S-1-5-21-1-2-3-513', 'S-1-5-21-1-2-3-1002'):
+            self.assertFalse(flow.ntfs_acl_private(strict+f'Allow {sid}\n'), sid)
+        for bad in ('', f'User {user}\n', f'Allow {user}\n', strict+'VORDEFINIERT\\Benutzer\n',
+                    f'User {user}\nDeny S-1-1-0\n', strict+'User S-1-1-0\nAllow S-1-1-0\n'):
+            self.assertFalse(flow.ntfs_acl_private(bad), bad)
+
+        def result(text, code=0):
+            return type('Res', (), {'returncode': code, 'stdout': text.encode()})()
         with patch.object(flow.os, 'name', 'nt'):
-            with patch.object(flow.subprocess, 'run', return_value=ok):
+            with patch.object(flow.subprocess, 'run', return_value=result(strict)) as run:
                 flow.check_private_permissions(self.old)
-            with patch.object(flow.subprocess, 'run', return_value=leak):
+            self.assertEqual(run.call_args.kwargs['env']['ULTRAWRT_ACL_PATH'], str(self.old))
+            self.assertNotIn(str(self.old), ' '.join(run.call_args.args[0]))
+            for res in (result(strict+'Allow S-1-1-0\n'), result(strict, 1), result('\xe9')):
+                with patch.object(flow.subprocess, 'run', return_value=res):
+                    self.assertRaises(flow.Refused, flow.check_private_permissions, self.old)
+            with patch.object(flow.subprocess, 'run', side_effect=OSError):
                 self.assertRaises(flow.Refused, flow.check_private_permissions, self.old)
+
+    @unittest.skipUnless(flow.os.name == 'nt', 'Real NTFS permissions need Windows')
+    def test_ntfs_acl_windows(self):
+        box = self.root/"acl 'test' $x"
+        box.mkdir(mode=0o700)
+        icacls = str(Path(flow.os.environ['SystemRoot'])/'System32/icacls.exe')
+
+        def acl(*args):
+            flow.subprocess.run([icacls, str(box), *args], check=True, capture_output=True)
+        me = flow.subprocess.run(['whoami', '/user', '/fo', 'csv', '/nh'], check=True,
+                                 capture_output=True).stdout.decode('ascii', 'replace').split('"')[3]
+        acl('/inheritance:r', '/grant:r', '*'+me+':(OI)(CI)F')
+        flow.check_private_permissions(box)
+        for sid in ('S-1-1-0', 'S-1-5-32-545', 'S-1-5-11'):
+            acl('/grant', '*'+sid+':(OI)(CI)R')
+            self.assertRaises(flow.Refused, flow.check_private_permissions, box)
+            acl('/remove', '*'+sid)
+        flow.check_private_permissions(box)
 
     def test_encrypted_admin_key(self):
         admin = Ed25519PrivateKey.generate()

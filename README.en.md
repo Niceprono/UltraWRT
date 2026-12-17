@@ -46,7 +46,7 @@ Local pages start in the browser language, and the cellular view starts in the L
 
 ## Hardware status
 
-The [test report](docs/Essais.md) records the move from Linux 6.12.118 to **6.12.122** on OpenWrt **25.12.6** in slot A on one device. The report covers Wi-Fi radio detection, communication with the modem, wired access and LuCI. Cellular data with a SIM, encrypted Wi-Fi and the 2.5 GbE link still need real-world testing.
+The [test report](docs/Essais.md) records the move from Linux 6.12.118 to **6.12.122** on OpenWrt **25.12.6** in slot A on one device. The report covers Wi-Fi radio detection, communication with the modem, wired access and LuCI. With a SIM, an LTE session passed DNS and HTTPS checks, recovered after one deliberate route loss, and 5G NSA was observed. Long-term cellular stability, cell locking, encrypted Wi-Fi and the 2.5 GbE link still need real-world testing.
 
 **Experimental hardware support.** This repository distributes source files and patches. Flashing the wrong image can make the device unbootable. The standard AW1000 uses different hardware. A successful return to slot B on one unit does not guarantee recovery on another unit. Read the [French deployment notes](docs/Deploiement-612.md) before considering any hardware changes.
 
