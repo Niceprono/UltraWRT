@@ -139,7 +139,8 @@ const richFixture={
   lte:{band:'B3',earfcn:1850,pci:235,carriers:2,bandwidths:[20,15],total_mhz:35,rsrp:-99,rsrq:-10,sinr:8},
   ecell:{status:'cells',observations:[{rat:'4G',pci:235,arfcn:1850,rsrp:-99,rsrq:-10},{rat:'4G',pci:238,arfcn:2850,rsrp:-118,rsrq:-14}]},
   temps:{soc_max:45.4,md_rf:40.1,md_4g:42.8,md_5g:41.7,ltepa_ntc:39.2,nrpa_ntc:39.3},
-  perf:{profile:'lowlatency',tcp_cc:'bbr',qdisc:'cake',flow_offload:false,rfs:32768},
+  perf:{profile:'lowlatency',tcp_cc:'bbr',qdisc:'cake',flow_offload:false,rfs:32768,ttl_fix:65,
+    bench:{samples:10,loss_pct:0,min_ms:20.1,avg_ms:32.4,p95_ms:52.0,max_ms:55.0,jitter_ms:6.2,grade:'A',recommendation:'throughput_or_balanced',profile:'lowlatency'}},
   wan:{...fixture.wan,mtu:1500,rx_dropped:0,tx_dropped:0}
 };
 const point = (n,prev,wan={},nr={})=>api.sample({
@@ -218,13 +219,16 @@ assert.deepEqual(api.readPlaces(),[]);
   assert(text().includes('Mode réseau (RAT)'));assert(text().includes('B20'));assert(text().includes('Appliquer et garder (UCI)'));
   assert(text().includes('AT+ECASW'));
   find('button','Mode réseau (RAT)').click();
-  assert(text().includes('AT+E5GOPT'));assert(text().includes('5G NSA + SA (7)'));
+  assert(text().includes('AT+E5GOPT'));assert(text().includes('5G NSA + SA (7)'));assert(text().includes('Reset RF doux'));
   find('button','Verrouillage de cellule').click();
   assert(text().includes('Saisie manuelle'));
+  find('button','Placement').click();
+  assert(text().includes('Radar d’alignement 4G + 5G'));assert(text().includes('Score combiné'));
   find('button','Statistiques').click();
   assert(text().includes('RSRP · 4G / 5G'));
   find('button','Système').click();
   assert(text().includes('cake'));assert(text().includes('bbr'));assert(/32\D?768/.test(text()));assert(text().includes('Modem 5G'));
+  assert(text().includes('TTL 65'));assert(text().includes('52 ms'));
   find('button','Captures').click();
   clock+=15000;await tick();await btn.click();
   assert.equal(calls,10);

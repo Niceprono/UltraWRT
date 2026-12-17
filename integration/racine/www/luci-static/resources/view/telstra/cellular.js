@@ -483,7 +483,8 @@ return view.extend({
     let today = {}, month = {};
     const simulation = false;
     let editor='bands', selected=null, cellKey='', savedMask='', review='', outcome='', demoResult='', sending=false;
-    let persistApply=false, ratChoice=null, manualCell=false, manualRat=4, manualChan='', manualPci='', cakeKbit='';
+    let persistApply=false, ratChoice=null, manualCell=false, manualRat=4, manualChan='', manualPci='', cakeKbit='', benchProbe='1.1.1.1';
+    let peakScore=null, peakRsrp=null, peakSinr=null, basePci=null;
 
     function header() {
       page.lang = lang.code;
@@ -1034,7 +1035,11 @@ return view.extend({
             {id:'uw-e5g-'+val,'aria-pressed':String(caInfo.e5g_opt===val)});
           b.disabled = !allowedNow || sending;
           return b;
-        }))) : null;
+        })),
+        line(box('muted',t('Actions lien mobile','Mobile link actions')),
+          box('flex',
+            Object.assign(action(t('Reconnexion WAN','Reconnect WAN'),()=>sendProposal('reconnect:0'),{id:'uw-reconnect'}),{disabled:!allowedNow||sending}),
+            Object.assign(action(t('Reset RF doux (mode avion)','Soft RF reset (airplane)'),()=>sendProposal('radio-reset:0'),{id:'uw-rf-reset'}),{disabled:!allowedNow||sending})))) : null;
       const caCard = isBands ? block(t('Interrupteur d’agrégation CA (AT+ECASW)','Carrier Aggregation switch (AT+ECASW)'),
         note(t('Active ou désactive l’agrégation de porteuses au niveau baseband et la persiste en UCI.',
           'Toggles baseband Carrier Aggregation and persists it to UCI.')),
@@ -1083,8 +1088,29 @@ return view.extend({
     }
 
 
+    function signalScore(l, n) {
+      const clamp = (v, lo, hi) => Math.max(0, Math.min(100, (v - lo) * 100 / (hi - lo)));
+      const one = r => {
+        if (!r) return null;
+        const pts = [];
+        if (Number.isFinite(r.rsrp)) pts.push(clamp(r.rsrp, -125, -75));
+        if (Number.isFinite(r.sinr)) pts.push(clamp(r.sinr, -5, 25));
+        return pts.length ? pts.reduce((a,b)=>a+b,0)/pts.length : null;
+      };
+      const s4 = one(l), s5 = one(n);
+      if (s4 != null && s5 != null) return Math.round(s4 * 0.45 + s5 * 0.55);
+      return s5 != null ? Math.round(s5) : s4 != null ? Math.round(s4) : null;
+    }
+
     function position() {
       const avg = placement(history,radio,start), r = latest[radio];
+      const curScore = signalScore(latest.lte, latest.nr);
+      if (curScore != null && (peakScore == null || curScore > peakScore)) peakScore = curScore;
+      if (Number.isFinite(r.rsrp) && (peakRsrp == null || r.rsrp > peakRsrp)) peakRsrp = r.rsrp;
+      if (Number.isFinite(r.sinr) && (peakSinr == null || r.sinr > peakSinr)) peakSinr = r.sinr;
+      const curPci = r.pci != null ? r.pci : latest.lte.pci;
+      if (basePci == null && curPci != null) basePci = curPci;
+      const pciChanged = basePci != null && curPci != null && curPci !== basePci;
       const label = t('Nom de l’emplacement','Location name');
       const name = node('input',{id:'uw-name','aria-label':label,placeholder:label,maxlength:32,autocomplete:'off'});
       name.value = draft;
@@ -1098,7 +1124,7 @@ return view.extend({
           'Twelve locations saved. Clear the results to start over.'),
         empty:t('Saisissez un nom.','Enter a name.')
       };
-      const reset = () => { start = performance.now(); feedback = ''; paint(); };
+      const reset = () => { start = performance.now(); peakScore=null; peakRsrp=null; peakSinr=null; basePci=null; feedback = ''; paint(); };
       const save = action(t('Enregistrer ici','Save here'),()=>{
         if (performance.now() - latest.clock > 30000 || Date.now() - latest.now > 30000) feedback = 'stale';
         else if (!draft.trim()) feedback = 'empty';
@@ -1136,6 +1162,13 @@ return view.extend({
           box('flex',...['lte','nr'].map(k => action(radioName(k),()=>{radio=k;reset();},
             {id:'uw-'+k,'aria-pressed':String(k===radio)})),
             action(t('Relancer la mesure','Restart sampling'),reset,{id:'uw-reset'}))),
+        block(t('Radar d’alignement 4G + 5G','4G + 5G alignment radar'),
+          box('metrics',
+            metric(t('Score combiné','Combined score'), curScore!=null ? (curScore+' / 100') : missing, curScore, 'uw-teal'),
+            metric(t('Pic atteint (session)','Session peak'), peakScore!=null ? (peakScore+' / 100'+(curScore!=null && curScore<peakScore ? ' ('+(curScore-peakScore)+')' : '')) : missing, peakScore, 'uw-blue'),
+            metric(t('Meilleur RSRP','Peak RSRP'), power(peakRsrp), null, 'uw-teal'),
+            metric(t('Meilleur SINR','Peak SINR'), fmt(peakSinr,'dB'), null, 'uw-blue')),
+          pciChanged ? box('warn', t('Changement d’antenne/secteur détecté : PCI ','Cell sector change detected: PCI ') + basePci + ' → ' + curPci) : null),
         grid(block('SINR · '+radioName(radio),box('hero',fmt(r.sinr,'dB')+' · '+quality(r.sinr)),
           chart('SINR · '+radioName(radio),'dB',[p=>p[radio].sinr],start),
           note(t('Qualité indicative selon le SINR. Aucun test de débit automatique.',
@@ -1204,10 +1237,8 @@ return view.extend({
         lowlatency: t('Latence min (CAKE anti-bufferbloat + BBR)','Low latency (CAKE anti-bufferbloat + BBR)'),
         default: t('Standard','Default')
       };
-      const sendPerf = async (pName) => {
+      const sendSysAction = async (prop) => {
         if (!perfReady || sending || busy) return;
-        const cleanK = /^(0|[1-9][0-9]{2,6})$/.test(cakeKbit.trim()) ? ':'+cakeKbit.trim() : '';
-        const prop = 'perf:'+pName+(pName==='lowlatency'?cleanK:'');
         sending=true; paint();
         try {
           const trial=rpc.declare({object:'ultra-radio',method:'trial',params:['proposal','window']});
@@ -1215,6 +1246,10 @@ return view.extend({
           outcome=res?.queued===true?'queued':'error';
         } catch(e) {outcome='error';}
         finally {sending=false; paint();}
+      };
+      const sendPerf = (pName) => {
+        const cleanK = /^(0|[1-9][0-9]{2,6})$/.test(cakeKbit.trim()) ? ':'+cakeKbit.trim() : '';
+        sendSysAction('perf:'+pName+(pName==='lowlatency'?cleanK:''));
       };
       const cakeIn = node('input',{id:'uw-cake-kbit',placeholder:t('Plafond upload CAKE kbit/s (optionnel, ex. 80000)','Optional CAKE upload kbit/s (e.g. 80000)'),maxlength:7,autocomplete:'off'});
       cakeIn.value = cakeKbit;
@@ -1225,6 +1260,28 @@ return view.extend({
         b.disabled = !perfReady || sending;
         return b;
       }));
+      const curTtl = [64,65,128].includes(perf.ttl_fix) ? perf.ttl_fix : 0;
+      const ttlBtns = box('flex', ...[[0,t('TTL désactivé','TTL off')],[64,'TTL 64'],[65,'TTL 65'],[128,'TTL 128']].map(([tv,lbl])=>{
+        const b = action((curTtl===tv?'✓ ':'')+lbl, ()=>sendSysAction('ttl:'+tv), {id:'uw-ttl-'+tv,'aria-pressed':String(curTtl===tv)});
+        b.disabled = !perfReady || sending;
+        return b;
+      }));
+      const benchIn = node('input',{id:'uw-bench-probe',placeholder:'1.1.1.1',maxlength:15,autocomplete:'off'});
+      benchIn.value = benchProbe;
+      benchIn.addEventListener('input',()=>{ benchProbe=benchIn.value; });
+      const okBenchIp = /^([1-9][0-9]{0,2}[.]){3}[0-9]{1,3}$/.test(benchProbe.trim());
+      const benchBtn = action(t('Lancer benchmark latence','Run latency benchmark'), ()=>sendSysAction('bench:'+benchProbe.trim()), {id:'uw-bench-run'});
+      benchBtn.disabled = !perfReady || sending || !okBenchIp;
+      const bRes = perf.bench || null;
+      const benchSummary = bRes ? rows([
+        [t('Note latence / bufferbloat','Latency / bufferbloat grade'), bRes.grade + (bRes.profile ? ' (' + clean(bRes.profile) + ')' : '')],
+        [t('Latence min / moy / p95 / max','Latency min / avg / p95 / max'),
+          fmt(bRes.min_ms,'ms') + ' / ' + fmt(bRes.avg_ms,'ms') + ' / ' + fmt(bRes.p95_ms,'ms') + ' / ' + fmt(bRes.max_ms,'ms')],
+        [t('Gigue (jitter) / perte','Jitter / loss'), fmt(bRes.jitter_ms,'ms') + ' / ' + fmt(bRes.loss_pct,'%')],
+        [t('Profil recommandé','Recommended profile'),
+          bRes.recommendation==='lowlatency' ? t('Latence min (CAKE)','Low latency (CAKE)') :
+          bRes.recommendation==='throughput_or_balanced' ? t('Débit max ou Équilibré','Max throughput or Balanced') : clean(bRes.recommendation)]
+      ]) : note(t('Aucun benchmark enregistré depuis le démarrage.','No benchmark recorded since boot.'));
       const extraTemps = [...g[5][1]];
       if (snapshot.temps?.md_4g != null) extraTemps.push(['Modem 4G', fmt(snapshot.temps.md_4g,'°C')]);
       if (snapshot.temps?.md_5g != null) extraTemps.push(['Modem 5G', fmt(snapshot.temps.md_5g,'°C')]);
@@ -1241,12 +1298,14 @@ return view.extend({
           [t('File WAN (qdisc)','WAN qdisc'), clean(perf.qdisc)],
           ['Flow Offloading', perf.flow_offload===true ? t('Activé','Enabled') : perf.flow_offload===false ? t('Désactivé','Disabled') : missing],
           ['RFS (rps_sock_flow_entries)', fmt(perf.rfs)],
+          [t('TTL / Hop Limit (nftables)','TTL / Hop Limit (nftables)'), curTtl ? String(curTtl) : t('Désactivé','Off')],
           ['MTU WAN', fmt(wanInfo.mtu)],
           [t('Paquets perdus WAN (RX / TX)','WAN dropped packets (RX / TX)'),
             counter(wanInfo.rx_dropped) && counter(wanInfo.tx_dropped) ? (wanInfo.rx_dropped + ' / ' + wanInfo.tx_dropped) : missing]
-        ]), perfBtns, cakeIn,
-        note(t('Profil configurable via SSH (ultra-tune set balanced|throughput|lowlatency) ou ici après ultra-mobile arm radio <IP_SONDE> --confirm.',
-          'Profile configurable via SSH (ultra-tune set balanced|throughput|lowlatency) or here after ultra-mobile arm radio <PROBE_IP> --confirm.'))),
+        ]), perfBtns, cakeIn, ttlBtns,
+        line(benchIn, benchBtn), benchSummary,
+        note(t('Profil, TTL et benchmark pilotables via SSH (ultra-tune) ou ici après ultra-mobile arm radio <IP_SONDE> --confirm.',
+          'Profile, TTL and benchmark controllable via SSH (ultra-tune) or here after ultra-mobile arm radio <PROBE_IP> --confirm.'))),
         hardware(sys,snapshot.temps),
         links([['status/logs',t('Journaux','Logs')],['status/processes',t('Processus','Processes')],
           ['system/startup',t('Services au démarrage','Startup services')],

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Shared Qt desktop window for macOS, Linux and Windows."""
 from pathlib import Path
+import ipaddress
 import sys
 import threading
 import time
@@ -322,6 +323,7 @@ class BaseWindow(QMainWindow):
                 self.label('Premier accès LuCI sur A · définissez un mot de passe unique avec passwd via SSH. SSH reste limité aux clés.|First LuCI login on A · set a unique password using passwd over SSH. SSH remains key-only.'),
                 self.btn('Vérifier le noyau, les radios et le secours|Check kernel, radios and recovery', lambda: self.act('health')),
                 self.btn('Tableau de bord par SSH|Dashboard over SSH', lambda: self.act('luci')),
+                self.btn('Armer la console Radio & Perf (120 s)|Arm Radio & Perf console (120 s)', lambda: self.act('arm_radio')),
                 self.btn('Conserver A au démarrage|Keep A as the default', lambda: self.act('commit'), 'primary'),
             ),
             self.card(
@@ -493,7 +495,7 @@ class BaseWindow(QMainWindow):
         if network:
             if not idx or not ip:
                 return self.msg('Ouvrez Connexion et détectez le modem.|Open Connection and detect your device.')
-            if op != 'info' and a != (op in ('health', 'luci', 'commit', 'back')):
+            if op != 'info' and a != (op in ('health', 'luci', 'arm_radio', 'commit', 'back')):
                 return self.msg('Vérifiez le mode SSH dans Connexion.|Check SSH mode in Connection.')
             if not a and (not pin or not pw or not self.trust.isChecked()):
                 return self.msg('Dans Connexion, vérifiez la clé et indiquez le mot de passe.|In Connection verify the key and enter the password.')
@@ -532,6 +534,22 @@ class BaseWindow(QMainWindow):
             return
         if op == 'install' and not self.checked:
             return
+        arm_probe = None
+        if op == 'arm_radio':
+            probe_txt, ok = QInputDialog.getText(
+                self, 'UltraWRT',
+                self.tr2('Adresse IPv4 de sonde pour autoriser 1 réglage Radio/Perf depuis LuCI (120 s) :|IPv4 probe address to authorize 1 Radio/Perf action from LuCI (120 s):'),
+                text='1.1.1.1',
+            )
+            if not ok:
+                return
+            try:
+                ip4 = ipaddress.IPv4Address(probe_txt.strip())
+                if ip4.is_loopback or ip4.is_multicast or ip4.is_unspecified or ip4.is_reserved:
+                    raise ValueError()
+                arm_probe = str(ip4)
+            except ValueError:
+                return self.msg('Adresse IPv4 de sonde invalide.|Invalid probe IPv4 address.')
         if op == 'dry':
             message = self.tr2('La simulation transfère les images de A, clé hôte incluse, dans la RAM du système vendeur. Continuer uniquement si vous acceptez ce risque.|Simulation sends the slot A images, including the host key, to vendor system RAM. Continue only if you accept that risk.')
             if QMessageBox.question(self, 'UltraWRT', message, QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
@@ -578,6 +596,10 @@ class BaseWindow(QMainWindow):
                     tunnel = engine.Tunnel(t)
                     t = None
                     return tunnel
+                if op == 'arm_radio':
+                    d.guard(True)
+                    log('Console Radio & Perf prête dans LuCI (120 s)…|Radio & Perf console ready in LuCI (120 s)…', 50)
+                    return d.run(f'ultra-mobile arm radio {arm_probe} --confirm')
                 if op in ('commit', 'back'):
                     return engine.finish(d, folder, op == 'back')
             finally:
@@ -614,6 +636,8 @@ class BaseWindow(QMainWindow):
                 self.msg('Redémarrage demandé. Attendez deux minutes puis détectez le modem.|Reboot requested. Wait two minutes then detect the modem.')
             if op == 'commit':
                 self.msg('A est l’emplacement par défaut.|A is now the default slot.')
+            if op == 'arm_radio':
+                self.msg('Fenêtre Radio & Perf terminée.|Radio & Perf window finished.')
 
         self.start(work, done, op)
 

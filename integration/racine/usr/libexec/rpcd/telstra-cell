@@ -127,11 +127,22 @@ esac
     fi
     p_val=$(uci -q get network.wan.probe_ipv4 2>/dev/null)
     case "$p_val" in [0-9]*.*[0-9]) echo "wd_probe 1";; *) echo "wd_probe 0";; esac
+    ttl_v=$(uci -q get network.wan.ttl_fix 2>/dev/null)
+    case "$ttl_v" in 64|65|128) echo "ttl_fix $ttl_v";; *) echo "ttl_fix 0";; esac
+    if [ -f /tmp/telstra/bench.state ] && [ ! -L /tmp/telstra/bench.state ]; then
+        while IFS='=' read -r bk bv; do
+            case "$bk" in
+                samples|loss_pct|rtt_min_ms|rtt_avg_ms|rtt_p95_ms|rtt_max_ms|jitter_ms|grade|recommendation|profile)
+                    echo "bench_$bk $bv";;
+            esac
+        done < /tmp/telstra/bench.state
+    fi
     echo MODEM
     TELSTRA_WAIT=15 telstra-at "AT+COPS?" "AT+CEREG?" "AT+C5GREG?" "AT+ERAT?" AT+ECSQ AT+ECELL "AT+ECAINFO?" "AT+CPIN?" AT+CGMR "AT+EPBSEH?" 2>/dev/null | tr -d '\r' | head -c 16384
 } | awk -v plmn_db="${ULTRAWRT_PLMN_DB:-/usr/share/telstra/plmn.tsv}" '
 function q(x) { return (x ~ /^[A-Za-z0-9 ._()+:-]+$/ && length(x)<=64) ? "\"" x "\"" : "null" }
 function uint(x) { return x ~ /^(0|[1-9][0-9]*)$/ && length(x)<=16 ? x : "null" }
+function num(x) { return x ~ /^[0-9]+([.][0-9]+)?$/ && length(x)<=16 ? x : "null" }
 function kb(x) {return uint(x)!="null" ? sprintf("%.0f",1024*x) : "null"}
 function flag(x) {return (x=="true" || x=="false") ? x : "null"}
 function bool01(x) {return x=="1" ? "true" : (x=="0" ? "false" : "null")}
@@ -282,7 +293,14 @@ END {
  wd_rs=v["wd_reason"]; if (wd_rs!~/^[a-z_]+$/) wd_rs=""
  printf "\"watchdog\":{\"state\":%s,\"recoveries\":%s,\"last_reason\":%s,\"probe_configured\":%s},",q(wd_st),uint(v["wd_recoveries"]),q(wd_rs),bool01(v["wd_probe"])
  prof=v["perf_profile"]; if (prof!~/^(balanced|throughput|lowlatency)$/) prof="default"
- printf "\"perf\":{\"profile\":%s,\"tcp_cc\":%s,\"qdisc\":%s,\"flow_offload\":%s,\"rfs\":%s},",q(prof),q(v["tcp_cc"]),q(v["wan_qdisc"]),bool01(v["flow_offload"]),uint(v["rfs_entries"])
+ ttl_out=(v["ttl_fix"]~/^(64|65|128)$/ ? v["ttl_fix"] : "null")
+ b_grade=v["bench_grade"]; if (b_grade!~/^[ABC]$/) b_grade=""
+ b_rec=v["bench_recommendation"]; if (b_rec!~/^[a-z_]+$/) b_rec=""
+ b_prof=v["bench_profile"]; if (b_prof!~/^(balanced|throughput|lowlatency)$/) b_prof=""
+ if (b_grade!="") {
+    bench_json=sprintf("{\"samples\":%s,\"loss_pct\":%s,\"min_ms\":%s,\"avg_ms\":%s,\"p95_ms\":%s,\"max_ms\":%s,\"jitter_ms\":%s,\"grade\":%s,\"recommendation\":%s,\"profile\":%s}",uint(v["bench_samples"]),uint(v["bench_loss_pct"]),num(v["bench_rtt_min_ms"]),num(v["bench_rtt_avg_ms"]),num(v["bench_rtt_p95_ms"]),num(v["bench_rtt_max_ms"]),num(v["bench_jitter_ms"]),q(b_grade),q(b_rec),q(b_prof))
+ } else bench_json="null"
+ printf "\"perf\":{\"profile\":%s,\"tcp_cc\":%s,\"qdisc\":%s,\"flow_offload\":%s,\"rfs\":%s,\"ttl_fix\":%s,\"bench\":%s},",q(prof),q(v["tcp_cc"]),q(v["wan_qdisc"]),bool01(v["flow_offload"]),uint(v["rfs_entries"]),ttl_out,bench_json
  printf "\"system\":{\"uptime\":%s,\"kernel\":%s,\"release\":%s,\"slot\":%s,\"clients\":%s,",uint(v["uptime"]),q(v["kernel"]),q(v["release"]),q(v["slot"]),uint(v["leases"])
  printf "\"image\":%s,\"bootguard\":%s,\"platform\":%s,",q(v["image"]),flag(v["bootguard"]),flag(v["platform"])
  printf "\"cpu_total\":%s,\"cpu_idle\":%s,\"memory_total\":%s,\"memory_available\":%s,",uint(v["ticks"]),uint(w["ticks"]),kb(v["MemTotal:"]),kb(v["MemAvailable:"])
