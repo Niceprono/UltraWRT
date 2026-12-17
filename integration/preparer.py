@@ -44,6 +44,7 @@ def add_file(source, target, mode='100755'):
 prefix='openwrt612/files/usr/'
 patch+=add_file('mobile/wan.sh', prefix+'libexec/telstra/wan.sh','100644')
 patch+=add_file('mobile/ultra-mobile', prefix+'sbin/ultra-mobile')
+patch+=add_file('mobile/ultra-tune', prefix+'sbin/ultra-tune')
 patch+=add_file('mobile/ultra-radio', prefix+'libexec/rpcd/ultra-radio')
 patch+=add_file('mobile/ultra-radio.json', prefix+'share/rpcd/acl.d/ultra-radio.json','100644')
 patch+=add_file('mobile/plmn.tsv', prefix+'share/telstra/plmn.tsv','100644')

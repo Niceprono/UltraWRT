@@ -22,13 +22,18 @@ proposal=$(field proposal) || deny
 case "$win" in ''|*[!a-f0-9]*) deny;; esac
 [ "${#win}" = 32 ] || deny
 case "$proposal" in
-bands:*) kind=bands; values=${proposal#bands:};;
-cell:*) kind=cell; values=${proposal#cell:};;
+bands:*|apply-bands:*) kind=bands;;
+cell:*|apply-cell:*|unlock:0) kind=cell;;
+rat:*|apply-rat:*) kind=rat;;
+reset-bands:0) kind=bands;;
 *) deny;;
 esac
-case "$values" in ''|*[!0-9,:]*) deny;; esac
-printf '%s\n' "$proposal" | grep -Eq '^(bands:[1-9][0-9]?(,[1-9][0-9]?)*:[1-9][0-9]?(,[1-9][0-9]?)*|cell:[45]:[0-9]{1,7}:[0-9]{1,4})$' || deny
-[ "$(cat ready 2>/dev/null)" = "$kind $win" ] || deny
+printf '%s\n' "$proposal" | grep -Eq '^((apply-)?bands:[1-9][0-9]?(,[1-9][0-9]?)*:[1-9][0-9]?(,[1-9][0-9]?)*|(apply-)?cell:[45]:(0|[1-9][0-9]{0,6}):(0|[1-9][0-9]{0,3})|(apply-)?rat:(3|15|19|21)|unlock:0|reset-bands:0)$' || deny
+ready_line=$(cat ready 2>/dev/null) || deny
+case "$ready_line" in
+	"$kind $win"|"radio $win") ;;
+	*) deny;;
+esac
 mkdir claim 2>/dev/null || deny
 printf '%s\n' "$proposal" >claim/input && mv claim/input claim/request || deny
 echo '{"queued":true}'

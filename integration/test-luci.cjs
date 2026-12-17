@@ -129,6 +129,16 @@ const fixture={
   modem:{sim:'READY'},network:{operator:'<b>Test</b>',act:13},nr:{sinr:0,band:'n78',rsrp:-88,rsrq:-10},
   wan:{up:true,device:'ccmni1',uptime:200,rx_bytes:0,tx_bytes:50},system:{cpu_total:10,cpu_idle:4}
 };
+const richFixture={
+  ...fixture,
+  network:{operator:'<b>Test</b>',act:13,mode:21},
+  ca:{lte_active:true,endc:true,nr_available:2,dcnr_restricted:false,vops:true},
+  cellLock:{active:true,rat:'4G',arfcn:1850,pci:235,persistent:true},
+  radioTrial:{lte:[1,3,7,28],nr:[1,28,78],hwLte:[1,3,7,20,28],hwNr:[1,28,78],ratMode:21,persistentMask:true,kind:null,window:null,state:null},
+  lte:{band:'B3',earfcn:1850,pci:235,carriers:2,bandwidths:[20,15],total_mhz:35,rsrp:-99,rsrq:-10,sinr:8},
+  perf:{profile:'lowlatency',tcp_cc:'bbr',qdisc:'cake',flow_offload:false,rfs:32768},
+  wan:{...fixture.wan,mtu:1500,rx_dropped:0,tx_dropped:0}
+};
 const point = (n,prev,wan={},nr={})=>api.sample({
   ...fixture,wan:{...fixture.wan,uptime:200+10*n,rx_bytes:n*1e7,...wan},
   nr:{...fixture.nr,sinr:n,...nr},system:{cpu_total:10+n*100,cpu_idle:4+n*25}
@@ -197,7 +207,13 @@ assert.deepEqual(api.readPlaces(),[]);
   clock+=10000;await tick();assert(text().includes('Lecture temporairement indisponible'));assert(text().includes('0 Mio'));
   clock+=10000;await tick();assert(text().includes('Lecture temporairement indisponible'));assert(text().includes('0 Mio'));
   clock+=10000;await tick();assert(text().includes('Lecture indisponible'));assert(!text().includes('0 Mio'));
-  answer=fixture;clock+=10000;await tick();assert(text().includes('Dernière lecture'));
+  answer=richFixture;clock+=10000;await tick();assert(text().includes('Dernière lecture'));
+  find('button','Mobile').click();
+  assert(text().includes('EN-DC'));assert(text().includes('20 + 15 MHz'));assert(text().includes('PCI 235'));
+  find('button','Radio').click();
+  assert(text().includes('Mode réseau (RAT)'));assert(text().includes('B20'));assert(text().includes('Appliquer et garder (UCI)'));
+  find('button','Système').click();
+  assert(text().includes('cake'));assert(text().includes('bbr'));assert(/32\D?768/.test(text()));
   find('button','Captures').click();
   clock+=15000;await tick();await btn.click();
   assert.equal(calls,10);

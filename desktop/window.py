@@ -679,6 +679,7 @@ REQUIRED_RESOURCES = (
     'build.sh', 'tools/release/bundle.py', 'Atelier.html', 'Profil-initial.json',
     'integration/preparer.py', 'integration/mobile/passive-monitor.patch',
     'integration/mobile/wan.sh', 'integration/mobile/ultra-mobile',
+    'integration/mobile/ultra-tune',
     'integration/mobile/ultra-radio', 'integration/mobile/ultra-radio.json',
     'integration/mobile/ultra-cell.c', 'integration/mobile/plmn.tsv',
     'integration/extensions/ultra-extensions',
