@@ -21,11 +21,15 @@ ADMIN = 'admin_ed25519'
 KERNELS = ('6.12.118', '6.12.122')
 MIN_KERNEL = (6, 12, 118)
 MiB = 1024 * 1024
-BROAD_NTFS_PRINCIPALS = (
-    'everyone:', 'tout le monde:', 'builtin\\users:', 'utilisateurs:',
-    'authenticated users:', 'utilisateurs authentifi', 'domain users:',
-    'anonymous logon:',
-)
+# Well-known SIDs are identical in every Windows language, unlike account names.
+# SYSTEM, Administrators, CREATOR OWNER and OWNER RIGHTS.
+PRIVATE_SIDS = {'S-1-5-18', 'S-1-5-32-544', 'S-1-3-0', 'S-1-3-4'}
+# .NET only: Get-Acl can fail to load when PSModulePath comes from PowerShell 7.
+NTFS_SCRIPT = """$ErrorActionPreference='Stop'
+$p=$env:ULTRAWRT_ACL_PATH
+if([IO.Directory]::Exists($p)){$i=[IO.DirectoryInfo]::new($p)}else{$i=[IO.FileInfo]::new($p)}
+'User '+[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$i.GetAccessControl('Access').GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])|ForEach-Object{[string]$_.AccessControlType+' '+$_.IdentityReference.Value}"""
 
 
 def parse_kernel(version):
@@ -37,30 +41,31 @@ def parse_kernel(version):
 
 
 def ntfs_acl_private(output):
-    if not output or not output.strip():
+    """Accept only the current user and system SIDs. Unknown output is a refusal."""
+    rows = [re.fullmatch(r'(User|Allow|Deny) (S-1-[0-9]+(?:-[0-9]+)+)', line.strip())
+            for line in output.splitlines() if line.strip()]
+    if not rows or not all(rows) or [r[1] for r in rows].count('User') != 1 or rows[0][1] != 'User':
         return False
-    for raw in output.splitlines():
-        line = raw.strip().lower()
-        if not line or line.startswith(('successfully processed', 'fichier', 'successfully')):
-            continue
-        if any(principal in line for principal in BROAD_NTFS_PRINCIPALS):
-            if '(n)' not in line:
-                return False
-    return True
+    allowed = {r[2] for r in rows if r[1] == 'Allow'}
+    return bool(allowed) and allowed <= PRIVATE_SIDS | {rows[0][2]}
 
 
 def check_private_permissions(path):
     if os.name != 'nt':
         require(path.stat().st_mode & 0o077 == 0, 'Droits privés requis|Private permissions required')
         return
-    icacls = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'icacls.exe')
-    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    shell = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32',
+                         'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    # The path travels as data, never as part of the script.
+    env = {**os.environ, 'ULTRAWRT_ACL_PATH': os.path.abspath(path)}
     try:
-        res = subprocess.run([icacls, str(path)], capture_output=True, text=True, timeout=15, creationflags=flags)
+        res = subprocess.run([shell, '-NoProfile', '-NonInteractive', '-Command', NTFS_SCRIPT],
+                             capture_output=True, timeout=30, env=env,
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     except (OSError, subprocess.SubprocessError) as exc:
         raise Refused('Droits privés NTFS invérifiables|Unable to verify NTFS private permissions') from exc
-    require(res.returncode == 0 and ntfs_acl_private(res.stdout),
-            'Droits privés NTFS requis (retirer Utilisateurs / Tout le monde)|Private NTFS permissions required')
+    require(res.returncode == 0 and ntfs_acl_private(res.stdout.decode('ascii', 'replace')),
+            'Droits NTFS à réserver à votre compte Windows|Restrict NTFS access to your Windows account')
 
 
 class Refused(Exception):

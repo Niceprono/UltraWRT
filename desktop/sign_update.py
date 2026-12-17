@@ -9,15 +9,15 @@ import tempfile
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from .alpha3 import ADMIN, BOOT, DOMAIN, HOST, ROOT, admin_check, canonical, offer, private_copy, regular, require, sha
+from .alpha3 import ADMIN, BOOT, DOMAIN, HOST, ROOT, admin_check, canonical, check_private_permissions, offer, private_copy, regular, require, sha
 from .github_update import private, repository, seal
 
 
 def publish(current, build, inbox, signer):
     require(isinstance(signer, Ed25519PrivateKey), 'Ed25519 required')
     for path in [current, build, inbox]:
-        require(path.is_dir() and not path.is_symlink() and
-                (os.name == 'nt' or path.stat().st_mode & 0o077 == 0), 'Use private directories')
+        require(path.is_dir() and not path.is_symlink(), 'Use private directories')
+        check_private_permissions(path)
     require(not any(inbox.iterdir()), 'Inbox must be empty')
     admin_check(current)
     admin_check(build)
