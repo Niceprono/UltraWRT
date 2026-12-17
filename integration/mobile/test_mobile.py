@@ -577,6 +577,16 @@ esac
         # Invalid profile refused
         self.run_sh('ultra-tune', 'set', 'turbo', code=1)
 
+        # TTL mangle (nftables) set + clear + reject invalid
+        self.fake('nft', 'echo "$*" >> nft_calls; case "$*" in *"-f -"*) cat >> nft_calls;; esac')
+        out = self.run_sh('ultra-tune', 'ttl', '65')
+        self.assertIn('ttl_fix=65', out)
+        self.assertIn('ip ttl set 65', (self.root/'nft_calls').read_text())
+        self.assertIn('ip6 hoplimit set 65', (self.root/'nft_calls').read_text())
+        out = self.run_sh('ultra-tune', 'ttl', 'off')
+        self.assertIn('ttl_fix=0', out)
+        self.run_sh('ultra-tune', 'ttl', '42', code=1)
+
     def test_bench_latency_jitter_and_grade(self):
         self.write('net/ccmni2/statistics/rx_dropped', '0\n')
         self.write('net/ccmni2/statistics/tx_dropped', '1\n')
@@ -613,7 +623,13 @@ sed -n 's/.*"'"$key"'":"\([^"]*\)".*/\1/p'
         )
         self.write('ultra-radio-test', radio)
         (self.root / 'ultra-radio-test').chmod(0o755)
-        for prop, ok in [('e5g:7', True), ('e5g:3', True), ('e5g:9', False), ('ca:1', True), ('ca:0', True), ('ca:2', False)]:
+        for prop, ok in [
+            ('e5g:7', True), ('e5g:3', True), ('e5g:9', False),
+            ('ca:1', True), ('ca:0', True), ('ca:2', False),
+            ('ttl:65', True), ('ttl:0', True), ('ttl:99', False),
+            ('bench:1.1.1.1', True), ('bench:bad', False),
+            ('reconnect:0', True), ('radio-reset:0', True),
+        ]:
             (win_dir / 'claim/request').unlink(missing_ok=True)
             if (win_dir / 'claim').is_dir():
                 (win_dir / 'claim').rmdir()

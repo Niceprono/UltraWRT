@@ -45,6 +45,25 @@ set_xps() {
 	done
 }
 
+apply_ttl() {
+	val=${1:-0}
+	command -v nft >/dev/null 2>&1 || return 0
+	nft delete table inet ultrawrt_ttl 2>/dev/null || :
+	case "$val" in
+		64|65|128)
+			nft -f - <<EOF 2>/dev/null || :
+table inet ultrawrt_ttl {
+	chain post {
+		type filter hook postrouting priority mangle; policy accept;
+		oifname "ccmni*" ip ttl set $val
+		oifname "ccmni*" ip6 hoplimit set $val
+	}
+}
+EOF
+			;;
+	esac
+}
+
 apply_qdisc() {
 	dev=$1; prof=$2
 	command -v tc >/dev/null 2>&1 || return 0
@@ -127,6 +146,9 @@ apply_profile() {
 			uci set firewall.@defaults[0].flow_offloading="$want_offload" && uci commit firewall
 			[ -x /etc/init.d/firewall ] && /etc/init.d/firewall reload >/dev/null 2>&1 || :
 		fi
+		# 5. Optional nftables TTL / Hop Limit mangle on mobile WAN (ccmni*)
+		ttl_v=$(uci -q get network.wan.ttl_fix 2>/dev/null)
+		apply_ttl "${ttl_v:-0}"
 	fi
 }
 
@@ -136,10 +158,13 @@ show_status() {
 	cc=$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || echo unknown)
 	rfs=$(cat /proc/sys/net/core/rps_sock_flow_entries 2>/dev/null || echo 0)
 	offload=$(uci -q get firewall.@defaults[0].flow_offloading 2>/dev/null || echo 0)
+	ttl_v=$(uci -q get network.wan.ttl_fix 2>/dev/null || echo 0)
+	case "$ttl_v" in 64|65|128) ;; *) ttl_v=0;; esac
 	echo "profile=$prof"
 	echo "tcp_cc=$cc"
 	echo "rfs=$rfs"
 	echo "flow_offloading=$offload"
+	echo "ttl_fix=$ttl_v"
 }
 
 valid_probe() {
@@ -160,7 +185,9 @@ run_bench() {
 	# Warm up cellular RRC state (1 packet) then run 10 BusyBox-compatible probes.
 	ping -n -c 1 -W 2 -I "$dev" "$probe" >/dev/null 2>&1 || :
 	out=$(ping -n -c 10 -W 2 -I "$dev" "$probe" 2>/dev/null || :)
-	printf '%s\n' "$out" | awk -v total=10 '
+	prof_b=$(uci -q get network.wan.perf_profile 2>/dev/null)
+	case "$prof_b" in balanced|throughput|lowlatency) ;; *) prof_b=balanced;; esac
+	res=$(printf '%s\n' "$out" | awk -v total=10 -v prof="$prof_b" '
 	/time=[0-9.]+/ {
 		s=$0; sub(/^.*time=/,"",s); sub(/ .*$/,"",s)
 		v=s+0; rtt[++n]=v; sum+=v
@@ -172,16 +199,18 @@ run_bench() {
 	END {
 		if (n>total) total=n
 		loss=int(((total-n)*100)/total)
-		if (n==0) { printf "samples=0\nloss_pct=100\nrecommendation=check_link\n"; exit 0 }
+		if (n==0) { printf "samples=0\nloss_pct=100\ngrade=C\nrecommendation=check_link\nprofile=%s\n", prof; exit 0 }
 		# Insertion sort for p95
 		for (i=2;i<=n;i++) { x=rtt[i]; j=i-1; while(j>=1 && rtt[j]>x) { rtt[j+1]=rtt[j]; j-- }; rtt[j+1]=x }
 		p95_idx=int((n*95+99)/100); if (p95_idx<1) p95_idx=1; if (p95_idx>n) p95_idx=n
 		avg=sum/n; jit=(n>1 ? jsum/(n-1) : 0)
 		grade=(loss>2 || jit>20 || rtt[p95_idx]>120) ? "C" : ((jit>8 || rtt[p95_idx]>65) ? "B" : "A")
 		rec=(grade=="A" ? "throughput_or_balanced" : "lowlatency")
-		printf "samples=%d\nloss_pct=%d\nrtt_min_ms=%.2f\nrtt_avg_ms=%.2f\nrtt_p95_ms=%.2f\nrtt_max_ms=%.2f\njitter_ms=%.2f\ngrade=%s\nrecommendation=%s\n",
-			n, loss, mn, avg, rtt[p95_idx], mx, jit, grade, rec
-	}'
+		printf "samples=%d\nloss_pct=%d\nrtt_min_ms=%.2f\nrtt_avg_ms=%.2f\nrtt_p95_ms=%.2f\nrtt_max_ms=%.2f\njitter_ms=%.2f\ngrade=%s\nrecommendation=%s\nprofile=%s\n",
+			n, loss, mn, avg, rtt[p95_idx], mx, jit, grade, rec, prof
+	}')
+	printf '%s\n' "$res"
+	[ -d /tmp/telstra ] && printf '%s\n' "$res" > /tmp/telstra/bench.state 2>/dev/null || :
 }
 
 case "${1:-status}" in
@@ -189,6 +218,13 @@ case "${1:-status}" in
 		show_status;;
 	bench)
 		run_bench "${2:-}";;
+	ttl)
+		val=${2:-}
+		case "$val" in
+			0|off) uci -q delete network.wan.ttl_fix || :; uci commit network || die uci_failed; apply_ttl 0; echo "ttl_fix=0";;
+			64|65|128) uci set network.wan.ttl_fix="$val" || die uci_failed; uci commit network || die uci_failed; apply_ttl "$val"; echo "ttl_fix=$val";;
+			*) die 'usage: ultra-tune ttl off|64|65|128';;
+		esac;;
 	apply)
 		prof=$(uci -q get network.wan.perf_profile 2>/dev/null)
 		apply_profile "${prof:-balanced}" "${2:-}"
