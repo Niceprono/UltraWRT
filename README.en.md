@@ -4,7 +4,7 @@
 
 UltraWRT is an independent project for the **Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). It adds a bilingual cellular status view to LuCI and includes offline tools for exploring the software and reviewing test results.
 
-**[Desktop 0.1.0 Beta 1](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1)** · [A/B assistant](docs/Alpha-3.md). Install a prepared private build or retrieve a signed, encrypted update from a private GitHub repository. Downloading leaves installation disarmed. The desktop installer remains experimental.
+**[Desktop 0.1.0 Beta 2](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2)** · [A/B assistant](docs/Alpha-3.md). Install a prepared private build or retrieve a signed, encrypted update from a private GitHub repository. Downloading leaves installation disarmed. The desktop installer remains experimental.
 
 ## 4G and 5G dashboard on the AW1000 Ultra
 
@@ -16,15 +16,15 @@ The Captures tab compares LTE and NR serving cells in saved ECELL frames and inc
 
 [Installation](docs/Installation.md) · [Recovery](docs/Recovery.md) · [Security](docs/Security.md) · [Hardware tests](docs/Hardware-validation.md) · [Dashboard](docs/Dashboard.md) · [Mobile](docs/Mobile.md) · [Networking](docs/Network.md) · [Extensions](docs/Extensions.md) · [Architecture](docs/Architecture.md) · [CCMNI](docs/CCMNI.md) · [Benchmarks](docs/Performance.md) · [Build and signatures](docs/Build.md) · [Comparison](docs/Competitive-analysis.md) · [Roadmap](docs/Roadmap.md). The detailed engineering notes are in French.
 
-## Desktop downloads · Beta 1
+## Desktop downloads · Beta 2
 
-Beta 1 bundles the LuCI sources for private builds. No flashable image is included. The default kernel remains 6.12.118. The optional signed 6.12.122 kit needs separate verification.
+Beta 2 bundles the LuCI sources for private builds. No flashable image is included. The default kernel remains 6.12.118. The optional signed 6.12.122 kit needs separate verification.
 
-**Windows x64 · beta 1** — [Download](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1) · [English guide](windows/README.en.md) · [Source](windows/). Unsigned executable, hardware validation pending. Start by reading device versions. Only A is an installation target. B remains the fallback.
+**Windows x64 · beta 2** — [Download](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [English guide](windows/README.en.md) · [Source](windows/). Unsigned executable, hardware validation pending. Start by reading device versions. Only A is an installation target. B remains the fallback.
 
-**Mac · beta 1** — [Apple Silicon and Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1) · [English guide](macos/README.en.md) · [Source](macos/). Requires macOS 14 or later. No Apple notarization. Device installation through the app is unverified.
+**Mac · beta 2** — [Apple Silicon and Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [English guide](macos/README.en.md) · [Source](macos/). Requires macOS 14 or later. No Apple notarization. Device installation through the app is unverified.
 
-**Linux x86-64 · beta 1** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1) · [English guide](linux/README.en.md) · [Source](linux/). First alpha launched in a Debian 13 virtual machine. Hardware tests pending.
+**Linux x86-64 · beta 2** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [English guide](linux/README.en.md) · [Source](linux/). First alpha launched in a Debian 13 virtual machine. Hardware tests pending.
 
 ## Why UltraWRT?
 

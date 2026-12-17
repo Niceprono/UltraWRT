@@ -526,7 +526,7 @@ class Tune(Sandbox):
             ('net/phy1-ap0/queues/rx-0/rps_flow_cnt', '0\n'),
         ]:
             self.write(f, val)
-        for q in range(4):
+        for q in range(16):
             self.write(f'net/eth1/queues/tx-{q}/xps_cpus', '0\n')
         self.write('uci_offload', '0\n')
         self.fake('uci', r"""
@@ -558,8 +558,8 @@ esac
         self.assertEqual((self.root/'sysproc/net/ipv4/tcp_congestion_control').read_text().strip(), 'bbr')
         self.assertEqual((self.root/'sysproc/net/core/rps_sock_flow_entries').read_text().strip(), '32768')
         self.assertEqual((self.root/'net/ccmni1/queues/rx-0/rps_flow_cnt').read_text().strip(), '4096')
-        self.assertEqual([(self.root/f'net/eth1/queues/tx-{q}/xps_cpus').read_text().strip() for q in range(4)],
-                         ['1', '2', '4', '8'])
+        self.assertEqual([(self.root/f'net/eth1/queues/tx-{q}/xps_cpus').read_text().strip() for q in range(16)],
+                         ['1', '2', '4', '8'] * 4)
         self.assertIn('qdisc replace dev ccmni1 root fq_codel', (self.root/'tc_calls').read_text())
         self.assertEqual((self.root/'uci_offload').read_text().strip(), '0')
 
@@ -576,6 +576,53 @@ esac
 
         # Invalid profile refused
         self.run_sh('ultra-tune', 'set', 'turbo', code=1)
+
+    def test_bench_latency_jitter_and_grade(self):
+        self.write('net/ccmni2/statistics/rx_dropped', '0\n')
+        self.write('net/ccmni2/statistics/tx_dropped', '1\n')
+        self.fake('ping', """
+case "$*" in
+  *"-c 1 "*) echo "64 bytes from 192.0.2.2: seq=0 ttl=56 time=180.0 ms"; exit 0;;
+esac
+for t in 18.2 19.0 20.1 18.5 19.4 21.0 18.9 19.1 20.4 18.7; do
+  echo "64 bytes from 192.0.2.2: seq=1 ttl=56 time=$t ms"
+done
+""")
+        out = self.run_sh('ultra-tune', 'bench', '192.0.2.2')
+        self.assertIn('samples=10', out)
+        self.assertIn('loss_pct=0', out)
+        self.assertIn('grade=A', out)
+        self.assertIn('recommendation=throughput_or_balanced', out)
+        # Reject invalid/loopback/hostname probes
+        for bad in ('127.0.0.1', '224.0.0.1', 'example.org', ''):
+            self.run_sh('ultra-tune', 'bench', bad, code=1)
+
+
+    def test_e5g_and_ca_switch_cli_and_window(self):
+        # Verify ultra-radio grammar accepts e5g and ca actions and rejects invalid ones
+        self.fake('jsonfilter', r"""
+key=${3#@.}
+sed -n 's/.*"'"$key"'":"\([^"]*\)".*/\1/p'
+""")
+        win_dir = self.root / 'window'
+        win_dir.mkdir(exist_ok=True)
+        (win_dir / 'ready').write_text('radio ' + 'a' * 32 + '\n')
+        radio = (Path(__file__).resolve().parent / 'ultra-radio').read_text()
+        radio = radio.replace('/tmp/ultrawrt-window', str(win_dir)).replace(
+            'PATH=/usr/sbin:/usr/bin:/sbin:/bin', f'PATH={self.bin}:/usr/bin:/bin'
+        )
+        self.write('ultra-radio-test', radio)
+        (self.root / 'ultra-radio-test').chmod(0o755)
+        for prop, ok in [('e5g:7', True), ('e5g:3', True), ('e5g:9', False), ('ca:1', True), ('ca:0', True), ('ca:2', False)]:
+            (win_dir / 'claim/request').unlink(missing_ok=True)
+            if (win_dir / 'claim').is_dir():
+                (win_dir / 'claim').rmdir()
+            res = subprocess.run(
+                ['/bin/sh', str(self.root / 'ultra-radio-test'), 'call', 'trial'],
+                input=f'{{"proposal":"{prop}","window":"{"a"*32}"}}\n',
+                text=True, capture_output=True, check=True, env={**os.environ, 'PATH': f'{self.bin}:/usr/bin:/bin'}
+            )
+            self.assertEqual(res.stdout.strip(), f'{{"queued":{"true" if ok else "false"}}}')
 
 
 if __name__ == '__main__':

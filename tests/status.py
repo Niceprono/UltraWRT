@@ -156,11 +156,23 @@ class Backend(unittest.TestCase):
         (self.base/'thermal/thermal_zone1/temp').write_text('41200\n')
         (self.base/'net/lan0').mkdir(parents=True)
         (self.base/'net/lan0/operstate').write_text('up\n')
+        (self.base/'net/lan1').mkdir(parents=True)
+        (self.base/'net/lan1/operstate').write_text('lowerlayerdown\n')
+        (self.base/'net/ccmni2/operstate').write_text('unknown\n')
+        (self.base/'net/ccmni9').mkdir(parents=True)
+        (self.base/'net/ccmni9/operstate').write_text('down\n')
+        (self.base/'thermal/thermal_zone2').mkdir(parents=True)
+        (self.base/'thermal/thermal_zone2/type').write_text('md_5g\n')
+        (self.base/'thermal/thermal_zone2/temp').write_text('41800\n')
         s = self.call('+COPS: 0,2,"22802",7\n')
         self.assertEqual(s['temps']['soc_max'], 44.5)
         self.assertEqual(s['temps']['md_rf'], 41.2)
+        self.assertEqual(s['temps']['md_5g'], 41.8)
         self.assertNotIn('rf_ntc', s['temps'])
         self.assertIn({'name': 'lan0', 'up': True}, s['system']['interfaces'])
+        self.assertIn({'name': 'lan1', 'up': False}, s['system']['interfaces'])
+        self.assertIn({'name': 'ccmni2', 'up': True}, s['system']['interfaces'])
+        self.assertNotIn('ccmni9', [i['name'] for i in s['system']['interfaces']])
         self.assertEqual(s['network']['operator'], 'Sunrise')
         for plmn, expected in [
             ('22801', 'Swisscom'), ('22803', 'Salt'),
@@ -215,6 +227,10 @@ class Backend(unittest.TestCase):
         self.assertEqual(len(s['cells']), 2)
         self.assertEqual(s['radioTrial']['lte'], [1, 3, 5, 7, 8, 28])
         self.assertEqual(s['radioTrial']['nr'], [1, 3, 5, 7, 8, 20, 28, 38, 40, 41, 77, 78, 79])
+        self.assertIn('watchdog', s)
+        self.assertIs(s['watchdog']['probe_configured'], False)
+        self.assertIn('ca_switch', s['ca'])
+        self.assertIn('e5g_opt', s['ca'])
 
     def test_noise(self):
         s = self.call('+ECAINFO: 2,0,150\n+ECSQ: 0,0,0,0,0,0,-9999,4096,0,na\n'

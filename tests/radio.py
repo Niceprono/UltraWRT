@@ -39,6 +39,16 @@ int main(int argc, char **argv) {
                 ('gt4 0 0', 'AT+GTCELLLOCK=1,0,0,0,0'),
                 ('gt4 262143 503', 'AT+GTCELLLOCK=1,0,0,262143,503'),
                 ('gt5 3279165 1007', 'AT+GTCELLLOCK=1,1,0,3279165,1007'),
+                ('e5g-test', 'AT+E5GOPT=?'),
+                ('e5g-read', 'AT+E5GOPT?'),
+                ('e5g-set 1', 'AT+E5GOPT=1'),
+                ('e5g-set 3', 'AT+E5GOPT=3'),
+                ('e5g-set 5', 'AT+E5GOPT=5'),
+                ('e5g-set 7', 'AT+E5GOPT=7'),
+                ('ca-test', 'AT+ECASW=?'),
+                ('ca-read', 'AT+ECASW?'),
+                ('ca-set 0', 'AT+ECASW=0'),
+                ('ca-set 1', 'AT+ECASW=1'),
             ]:
                 out = subprocess.check_output([exe, *args.split()], text=True)
                 self.assertEqual(out.strip(), expected)
@@ -46,6 +56,8 @@ int main(int argc, char **argv) {
                 'read extra', '3 1 1', '4 1 504', '5 1 1008', '4 262144 5',
                 '5 3279166 1', '4 01 1', '4 -2 1', '4 10 0;AT', '4 10 1 1', 'AT',
                 'gt4 1 504', 'gt5 1 1008', 'gt-clear extra',
+                'e5g-set 0', 'e5g-set 2', 'e5g-set 9', 'e5g-read extra',
+                'ca-set 2', 'ca-set -1', 'ca-read extra',
             ):
                 self.assertEqual(subprocess.run([exe, *args.split()]).returncode, 2)
 

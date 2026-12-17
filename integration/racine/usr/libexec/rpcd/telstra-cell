@@ -62,14 +62,27 @@ esac
     fi
     for path in /sys/class/net/*; do
         [ -r "$path/operstate" ] || continue
+        ifname=${path##*/}
         read -r state < "$path/operstate" || continue
-        printf 'link %s %s\n' "${path##*/}" "$state"
+        case "$ifname" in
+            ccmni[0-9]*)
+                if [ "$state" = unknown ] && [ -r "$path/carrier" ]; then
+                    read -r car < "$path/carrier" 2>/dev/null || car=0
+                    [ "$car" = 1 ] && state=up || state=down
+                fi
+                [ "$state" = up ] || [ "$ifname" = "$dev" ] || continue;;
+        esac
+        case "$state" in
+            up) ;;
+            down|lowerlayerdown|dormant) state=down;;
+        esac
+        printf 'link %s %s\n' "$ifname" "$state"
     done
     for z in /sys/class/thermal/thermal_zone*; do
         [ -r "$z/type" ] || continue
         [ -r "$z/temp" ] || continue
         read -r kind < "$z/type" || continue
-        case "$kind" in soc_max|ltepa_ntc|nrpa_ntc|md_rf|rf_ntc) echo "thermal $kind $(cat "$z/temp")" ;; esac
+        case "$kind" in soc_max|ltepa_ntc|nrpa_ntc|md_rf|rf_ntc|md_4g|md_5g) echo "thermal $kind $(cat "$z/temp")" ;; esac
     done
     if [ -r /tmp/ultrawrt-window/ready ]; then
         read -r kind win </tmp/ultrawrt-window/ready
@@ -93,11 +106,27 @@ esac
             }'
         fi
     fi
-    # Read-only cell lock status via ultra-cell (non-blocking lock).
+    # Read-only cell lock, 5G SA/NSA option (E5GOPT) and CA switch (ECASW) via ultra-cell.
     if [ -x /usr/libexec/telstra/ultra-cell ] && [ ! -d /tmp/ultrawrt-radio ]; then
-        cl_raw=$( ( exec 9>/tmp/telstra/cli.lock; flock -n 9 || exit 1; export LD_LIBRARY_PATH=/opt/telstra/lib; /usr/libexec/telstra/ultra-cell read 2>/dev/null || /usr/libexec/telstra/ultra-cell gt-read 2>/dev/null ) | tr -d '\r ' | awk '/^\+(EMMCHLCK|GTCELLLOCK):/{print; exit}' )
-        [ -n "$cl_raw" ] && echo "celllock_raw $cl_raw"
+        ( exec 9>/tmp/telstra/cli.lock; flock -n 9 || exit 1
+          export LD_LIBRARY_PATH=/opt/telstra/lib
+          cl_raw=$( ( /usr/libexec/telstra/ultra-cell read 2>/dev/null || /usr/libexec/telstra/ultra-cell gt-read 2>/dev/null ) | tr -d '\r ' | awk '/^\+(EMMCHLCK|GTCELLLOCK):/{print; exit}' )
+          [ -n "$cl_raw" ] && echo "celllock_raw $cl_raw"
+          e5g_raw=$( /usr/libexec/telstra/ultra-cell e5g-read 2>/dev/null | tr -d '\r ' | awk '/^\+E5GOPT:[0-9]+$/{sub(/^\+E5GOPT:/,""); print; exit}' )
+          [ -n "$e5g_raw" ] && echo "e5g_opt $e5g_raw"
+          casw_raw=$( /usr/libexec/telstra/ultra-cell ca-read 2>/dev/null | tr -d '\r ' | awk '/^\+ECASW:[01]$/{sub(/^\+ECASW:/,""); print; exit}' )
+          [ -n "$casw_raw" ] && echo "ca_switch $casw_raw"
+        )
     fi
+    if [ -f /tmp/telstra/watchdog.state ] && [ ! -L /tmp/telstra/watchdog.state ]; then
+        while IFS='=' read -r wk wv; do
+            case "$wk" in
+                state|recoveries|reason) echo "wd_$wk $wv";;
+            esac
+        done < /tmp/telstra/watchdog.state
+    fi
+    p_val=$(uci -q get network.wan.probe_ipv4 2>/dev/null)
+    case "$p_val" in [0-9]*.*[0-9]) echo "wd_probe 1";; *) echo "wd_probe 0";; esac
     echo MODEM
     TELSTRA_WAIT=15 telstra-at "AT+COPS?" "AT+CEREG?" "AT+C5GREG?" "AT+ERAT?" AT+ECSQ AT+ECELL "AT+ECAINFO?" "AT+CPIN?" AT+CGMR "AT+EPBSEH?" 2>/dev/null | tr -d '\r' | head -c 16384
 } | awk -v plmn_db="${ULTRAWRT_PLMN_DB:-/usr/share/telstra/plmn.tsv}" '
@@ -225,7 +254,7 @@ END {
  if (hwLte=="" && lteList!="") hwLte=lteList
  if (hwNr=="" && nrList!="") hwNr=nrList
  kind=v["window"]; win=w["window"]
- if(kind!~/^(bands|cell|rat|radio)$/ || length(win)!=32 || win!~/^[a-f0-9]+$/) {kind="";win=""}
+ if(kind!~/^(bands|cell|rat|perf|radio)$/ || length(win)!=32 || win!~/^[a-f0-9]+$/) {kind="";win=""}
  trial=v["trial"]
  if(trial!~/^(running|restored|applied|restore_failed|failed|link_unverified|locked)$/) trial=""
  uci_rat=v["uci_rat"]; if(uci_rat!~/^(3|15|19|21)$/) uci_rat=""
@@ -244,11 +273,14 @@ END {
  cl_pers=(v["uci_lock"] ~ /^[45]:[0-9]{1,7}:[0-9]{1,4}$/ ? "true" : "false")
  printf "\"cellLock\":{\"active\":%s,\"rat\":%s,\"arfcn\":%s,\"pci\":%s,\"persistent\":%s},",cl_act,q(cl_rat),uint(cl_arfcn),uint(cl_pci),cl_pers
  printf "\"network\":{\"operator\":%s,\"mccmnc\":%s,\"registration\":%s,\"registration5g\":%s,\"tech\":%s,\"act\":%s,\"mode\":%s},",q(operator!=""?operator:op[plmn]),q(plmn),q(regs[st]),q(regs[st5]),q(tech),uint(act),uint(mode)
- printf "\"ca\":{\"lte_active\":%s,\"endc\":%s,\"nr_available\":%s,\"dcnr_restricted\":%s,\"vops\":%s},",(ca_active!=""?ca_active:"null"),bool01(v["regdet_endc"]),uint(v["regdet_nr_available"]),bool01(v["regdet_dcnr_restricted"]),bool01(v["regdet_vops"])
+ printf "\"ca\":{\"lte_active\":%s,\"ca_switch\":%s,\"e5g_opt\":%s,\"endc\":%s,\"nr_available\":%s,\"dcnr_restricted\":%s,\"vops\":%s},",(ca_active!=""?ca_active:"null"),bool01(v["ca_switch"]),uint(v["e5g_opt"]),bool01(v["regdet_endc"]),uint(v["regdet_nr_available"]),bool01(v["regdet_dcnr_restricted"]),bool01(v["regdet_vops"])
  printf "\"lte\":{%s,\"earfcn\":%s,\"carriers\":%s,\"bandwidths\":[%s],\"total_mhz\":%s},",radio("lte"),uint(channel["lte"]),uint(carriers),bw,(carriers!=""?total:"null")
  if ("nr" in rsrp) printf "\"nr\":{%s,\"arfcn\":%s},",radio("nr"),uint(channel["nr"]); else printf "\"nr\":null,"
  printf "\"cells\":[%s],\"temps\":{%s},\"bandsteer\":{\"enabled\":%s},",cells,temps,(v["steer"]=="1"?"true":(v["steer"]=="0"?"false":"null"))
  printf "\"wan\":{\"up\":%s,\"uptime\":%s,\"device\":%s,\"rx_bytes\":%s,\"tx_bytes\":%s,\"mtu\":%s,\"rx_dropped\":%s,\"tx_dropped\":%s},",flag(v["up"]),uint(v["connected"]),q(v["device"]),uint(v["rx_bytes"]),uint(v["tx_bytes"]),uint(v["wan_mtu"]),uint(v["rx_dropped"]),uint(v["tx_dropped"])
+ wd_st=v["wd_state"]; if (wd_st!~/^(ok|recovering|degraded)$/) wd_st=""
+ wd_rs=v["wd_reason"]; if (wd_rs!~/^[a-z_]+$/) wd_rs=""
+ printf "\"watchdog\":{\"state\":%s,\"recoveries\":%s,\"last_reason\":%s,\"probe_configured\":%s},",q(wd_st),uint(v["wd_recoveries"]),q(wd_rs),bool01(v["wd_probe"])
  prof=v["perf_profile"]; if (prof!~/^(balanced|throughput|lowlatency)$/) prof="default"
  printf "\"perf\":{\"profile\":%s,\"tcp_cc\":%s,\"qdisc\":%s,\"flow_offload\":%s,\"rfs\":%s},",q(prof),q(v["tcp_cc"]),q(v["wan_qdisc"]),bool01(v["flow_offload"]),uint(v["rfs_entries"])
  printf "\"system\":{\"uptime\":%s,\"kernel\":%s,\"release\":%s,\"slot\":%s,\"clients\":%s,",uint(v["uptime"]),q(v["kernel"]),q(v["release"]),q(v["slot"]),uint(v["leases"])

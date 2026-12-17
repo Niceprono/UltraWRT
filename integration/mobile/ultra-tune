@@ -31,17 +31,17 @@ set_rps_rfs() {
 
 set_xps() {
 	dev=$1
-	idx=0
 	for f in /sys/class/net/"$dev"/queues/tx-*/xps_cpus; do
 		[ -w "$f" ] || continue
-		case $((idx % 4)) in
+		q=${f%/xps_cpus}; q=${q##*tx-}
+		case "$q" in ''|*[!0-9]*) continue;; esac
+		case $((q % 4)) in
 			0) mask=1;;
 			1) mask=2;;
 			2) mask=4;;
 			3) mask=8;;
 		esac
 		write_val "$f" "$mask"
-		idx=$((idx + 1))
 	done
 }
 
@@ -50,6 +50,7 @@ apply_qdisc() {
 	command -v tc >/dev/null 2>&1 || return 0
 	[ -d "/sys/class/net/$dev" ] || return 0
 	if [ "$prof" = lowlatency ]; then
+		ip link set dev "$dev" txqueuelen 256 2>/dev/null || :
 		ul_kbit=$(uci -q get network.wan.cake_ul_kbit 2>/dev/null)
 		case "$ul_kbit" in
 			[1-9][0-9]* )
@@ -57,6 +58,7 @@ apply_qdisc() {
 		esac
 		tc qdisc replace dev "$dev" root cake diffserv4 nat wash 2>/dev/null && return 0
 	fi
+	ip link set dev "$dev" txqueuelen 1000 2>/dev/null || :
 	tc qdisc replace dev "$dev" root fq_codel 2>/dev/null || :
 }
 
@@ -112,6 +114,9 @@ apply_profile() {
 	done
 	set_rps_rfs phy0-ap0 4 4096
 	set_rps_rfs phy1-ap0 8 4096
+	for aql in /sys/kernel/debug/ieee80211/phy*/aql_enable; do
+		write_val "$aql" 1
+	done
 
 	# 4. Software Flow Offloading: enabled only for throughput (disabled for CAKE / balanced)
 	if command -v uci >/dev/null 2>&1; then
@@ -137,9 +142,53 @@ show_status() {
 	echo "flow_offloading=$offload"
 }
 
+valid_probe() {
+	case "$1" in ''|*[!0-9.]*) return 1;; esac
+	printf '%s\n' "$1" | awk -F '[.]' 'NF!=4 || $1==0 || $1==127 || $1>=224 {exit 1}
+		{for(i=1;i<=4;i++) if($i=="" || $i~/^0[0-9]/ || $i>255) exit 1}'
+}
+
+run_bench() {
+	probe=${1:-}
+	valid_probe "$probe" || die invalid_probe
+	dev=$(ip -4 route show default 2>/dev/null | awk '/dev ccmni/{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
+	[ -n "$dev" ] || die no_mobile_link
+	show_status
+	echo "wan_dev=$dev"
+	echo "rx_dropped=$(cat "/sys/class/net/$dev/statistics/rx_dropped" 2>/dev/null || echo 0)"
+	echo "tx_dropped=$(cat "/sys/class/net/$dev/statistics/tx_dropped" 2>/dev/null || echo 0)"
+	# Warm up cellular RRC state (1 packet) then run 10 BusyBox-compatible probes.
+	ping -n -c 1 -W 2 -I "$dev" "$probe" >/dev/null 2>&1 || :
+	out=$(ping -n -c 10 -W 2 -I "$dev" "$probe" 2>/dev/null || :)
+	printf '%s\n' "$out" | awk -v total=10 '
+	/time=[0-9.]+/ {
+		s=$0; sub(/^.*time=/,"",s); sub(/ .*$/,"",s)
+		v=s+0; rtt[++n]=v; sum+=v
+		if (n==1 || v<mn) mn=v
+		if (v>mx) mx=v
+		if (n>1) { d=v-prev; if (d<0) d=-d; jsum+=d }
+		prev=v
+	}
+	END {
+		if (n>total) total=n
+		loss=int(((total-n)*100)/total)
+		if (n==0) { printf "samples=0\nloss_pct=100\nrecommendation=check_link\n"; exit 0 }
+		# Insertion sort for p95
+		for (i=2;i<=n;i++) { x=rtt[i]; j=i-1; while(j>=1 && rtt[j]>x) { rtt[j+1]=rtt[j]; j-- }; rtt[j+1]=x }
+		p95_idx=int((n*95+99)/100); if (p95_idx<1) p95_idx=1; if (p95_idx>n) p95_idx=n
+		avg=sum/n; jit=(n>1 ? jsum/(n-1) : 0)
+		grade=(loss>2 || jit>20 || rtt[p95_idx]>120) ? "C" : ((jit>8 || rtt[p95_idx]>65) ? "B" : "A")
+		rec=(grade=="A" ? "throughput_or_balanced" : "lowlatency")
+		printf "samples=%d\nloss_pct=%d\nrtt_min_ms=%.2f\nrtt_avg_ms=%.2f\nrtt_p95_ms=%.2f\nrtt_max_ms=%.2f\njitter_ms=%.2f\ngrade=%s\nrecommendation=%s\n",
+			n, loss, mn, avg, rtt[p95_idx], mx, jit, grade, rec
+	}'
+}
+
 case "${1:-status}" in
 	status)
 		show_status;;
+	bench)
+		run_bench "${2:-}";;
 	apply)
 		prof=$(uci -q get network.wan.perf_profile 2>/dev/null)
 		apply_profile "${prof:-balanced}" "${2:-}"
@@ -159,5 +208,5 @@ case "${1:-status}" in
 		apply_profile "$prof"
 		echo "profile=$prof";;
 	*)
-		die 'usage: ultra-tune status | ultra-tune apply [DEV] | ultra-tune set balanced|throughput|lowlatency [CAKE_UL_KBIT]';;
+		die 'usage: ultra-tune status | ultra-tune bench PROBE_IPV4 | ultra-tune apply [DEV] | ultra-tune set balanced|throughput|lowlatency [CAKE_UL_KBIT]';;
 esac

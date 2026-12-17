@@ -1,6 +1,6 @@
 --- a/openwrt612/files/lib/netifd/proto/telstra.sh
 +++ b/openwrt612/files/lib/netifd/proto/telstra.sh
-@@ -5,8 +5,11 @@
+@@ -5,8 +5,13 @@
  	no_device=1
  	available=1
  	proto_config_add_string apn
@@ -9,17 +9,19 @@
  	proto_config_add_string band_mask
 +	proto_config_add_string band_mask_hw
 +	proto_config_add_string cell_lock
++	proto_config_add_int e5g_opt
++	proto_config_add_int ca_switch
  	proto_config_add_int rat_mode
  	proto_config_add_defaults
  }
-@@ -18,11 +21,30 @@
+@@ -18,11 +23,36 @@
  }
  tprotected() { /usr/sbin/telstra-sigs | cmp -s - /tmp/telstra/sigs; }
  proto_telstra_setup() {
 -	local interface="$1" apn roaming band_mask rat_mode t s r ifn a mtu d
 -	json_get_vars apn roaming band_mask rat_mode $PROTO_DEFAULT_OPTIONS
-+	local interface="$1" apn roaming probe_ipv4 band_mask band_mask_hw cell_lock rat_mode t s r ifn a mtu d
-+	json_get_vars apn roaming probe_ipv4 band_mask band_mask_hw cell_lock rat_mode $PROTO_DEFAULT_OPTIONS
++	local interface="$1" apn roaming probe_ipv4 band_mask band_mask_hw cell_lock e5g_opt ca_switch rat_mode t s r ifn a mtu d
++	json_get_vars apn roaming probe_ipv4 band_mask band_mask_hw cell_lock e5g_opt ca_switch rat_mode $PROTO_DEFAULT_OPTIONS
  	apn=${apn:-internet}
  	rat_mode=${rat_mode:-21}
 -	echo "$apn" | grep -qE '^[A-Za-z0-9._-]{1,63}$' || { tfail "$interface" BAD_APN block; return 1; }
@@ -42,11 +44,17 @@
 +		printf '%s\n' "$cell_lock" | grep -Eq '^[45]:(0|[1-9][0-9]{0,6}):(0|[1-9][0-9]{0,3})$' ||
 +			{ tfail "$interface" BAD_CELL_LOCK block; return 1; }
 +	fi
++	if [ -n "$e5g_opt" ]; then
++		case "$e5g_opt" in 1|3|5|7) ;; *) tfail "$interface" BAD_E5G_OPT block; return 1;; esac
++	fi
++	if [ -n "$ca_switch" ]; then
++		case "$ca_switch" in 0|1) ;; *) tfail "$interface" BAD_CA_SWITCH block; return 1;; esac
++	fi
 +	[ -z "$probe_ipv4" ] || ip4 "$probe_ipv4" || { tfail "$interface" BAD_PROBE block; return 1; }
  	[ -e /tmp/telstra/OK ] || { tfail "$interface" MODEM_DATA_NOT_READY block; return 1; }
  	t=$(tnow); while [ "$(/usr/sbin/telstra-state)" != 4 ]; do [ $(( $(tnow) - t )) -ge 90 ] && { tfail "$interface" MODEM_NOT_READY; return 1; }; sleep 1; done
  	# the modem must not transmit if its protected data changed
-@@ -33,9 +55,17 @@
+@@ -33,10 +63,24 @@
  		t=$(tnow); while [ "$(radio)" != MIPC_NW_RADIO_STATE_ON ]; do [ $(( $(tnow) - t )) -ge 60 ] && { tfail "$interface" RADIO_NOT_ON; return 1; }; sleep 2; done
  	fi
  	telstra-cli --check_ia "$apn" "$rat_mode" 3 3 0 > /dev/null
@@ -57,14 +65,21 @@
  	if [ -n "$band_mask" ] && [ -x /usr/sbin/telstra-bands ]; then
  		# shellcheck disable=SC2086
  		/usr/sbin/telstra-bands $band_mask > /dev/null || echo "warn: telstra-bands failed"
-+	fi
+ 	fi
 +	if [ -n "$cell_lock" ] && [ -x /usr/libexec/telstra/ultra-cell ]; then
 +		_cf=${cell_lock%%:*}; _cp=${cell_lock#*:}; _cc=${_cp%:*}; _ci=${_cp#*:}
-+		( exec 9>/tmp/telstra/cli.lock; flock -w 15 9 || exit 1; LD_LIBRARY_PATH=/opt/telstra/lib /usr/libexec/telstra/ultra-cell "$_cf" "$_cc" "$_ci" >/dev/null 2>&1 || LD_LIBRARY_PATH=/opt/telstra/lib /usr/libexec/telstra/ultra-cell "gt$_cf" "$_cc" "$_ci" >/dev/null 2>&1 ) || echo "warn: cell_lock failed"
- 	fi
++		( exec 9>/tmp/telstra/cli.lock; flock 9 || exit 1; LD_LIBRARY_PATH=/opt/telstra/lib /usr/libexec/telstra/ultra-cell "$_cf" "$_cc" "$_ci" >/dev/null 2>&1 || LD_LIBRARY_PATH=/opt/telstra/lib /usr/libexec/telstra/ultra-cell "gt$_cf" "$_cc" "$_ci" >/dev/null 2>&1 ) || echo "warn: cell_lock failed"
++	fi
++	if [ -n "$e5g_opt" ] && [ -x /usr/libexec/telstra/ultra-cell ]; then
++		( exec 9>/tmp/telstra/cli.lock; flock 9 || exit 1; LD_LIBRARY_PATH=/opt/telstra/lib /usr/libexec/telstra/ultra-cell e5g-set "$e5g_opt" >/dev/null 2>&1 ) || echo "warn: e5g_opt failed"
++	fi
++	if [ -n "$ca_switch" ] && [ -x /usr/libexec/telstra/ultra-cell ]; then
++		( exec 9>/tmp/telstra/cli.lock; flock 9 || exit 1; LD_LIBRARY_PATH=/opt/telstra/lib /usr/libexec/telstra/ultra-cell ca-set "$ca_switch" >/dev/null 2>&1 ) || echo "warn: ca_switch failed"
++	fi
  	t=$(tnow); while :; do
  		s=$(telstra-cli --show_sim_status | grep -o 'MIPC_SIM_STATUS_[A-Z_]*' | tail -n 1)
-@@ -62,8 +92,9 @@
+ 		case "$s" in
+@@ -62,8 +106,9 @@
  	[ "$(j result)" = 0 ] || { tfail "$interface" CONNECTION_REFUSED; return 1; }
  	ifn=$(j ifname); a=$(j v4_addr); mtu=$(j v4_mtu)
  	j cid | tr -cd '0-9' > "/tmp/telstra/cid.$interface"
@@ -76,7 +91,7 @@
  	# IPv6 (6.12 build): the call (ip_type 3) may return only a link-local address; the global /64 comes in the
  	# network's router advertisement. ccmni is ARPHRD_RAWIP (no hardware address): random interface IDs. A DHCPv6
  	# child interface (odhcp6c) takes the RA and, with extendprefix, gives the /64 to the LAN (as OpenWrt's qmi does).
-@@ -71,6 +102,7 @@
+@@ -71,6 +116,7 @@
  	echo 0 > "$P6/disable_ipv6"; echo 3 > "$P6/addr_gen_mode"
  	case "$mtu" in 1[2-5][0-9][0-9]) ip link set dev "$ifn" mtu "$mtu";; esac
  	ip link set dev "$ifn" up
@@ -84,7 +99,7 @@
  	echo "connected on $ifn"
  	proto_init_update "$ifn" 1
  	proto_set_keep 1
-@@ -79,7 +111,7 @@
+@@ -79,7 +125,7 @@
  	# IPv6 default route over the point-to-point link: the carrier's router advertisement gives the /64 but no default
  	# router (6.12 build, 2026-12-04: without this the router and the LAN had addresses but no IPv6 internet)
  	proto_add_ipv6_route :: 0
@@ -93,7 +108,7 @@
  	proto_send_update "$interface"
  	json_init
  	json_add_string name "${interface}_6"
-@@ -90,7 +122,7 @@
+@@ -90,7 +136,7 @@
  	json_add_string zone "$(fw4 -q network "$interface" 2>/dev/null || fw3 -q network "$interface" 2>/dev/null)"
  	json_close_object
  	ubus call network add_dynamic "$(json_dump)"
@@ -104,7 +119,7 @@
  	local interface="$1" c
 --- a/openwrt612/files/usr/sbin/telstra-monitor
 +++ b/openwrt612/files/usr/sbin/telstra-monitor
-@@ -1,20 +1,73 @@
+@@ -1,20 +1,108 @@
  #!/bin/sh
 -# Ends (so that the connection is set up again) if the modem stops, the interface goes away, the network is lost for a
 -# while, or nothing comes back through the connection for 2 minutes.
@@ -113,7 +128,23 @@
 +# Owned by netifd. A nonzero exit asks the existing protocol to reconnect.
 +. /usr/libexec/telstra/wan.sh || exit 1
 +I=$1; roaming=$2; probe=$3; interface=${4:-wan}
-+lost=0; n=0; bad=0; last=; dead=0
++lost=0; n=0; bad=0; last=; dead=0; stall=0; st_rx=; st_tx=
++wd_rec=0; wd_reason=none
++if [ -f /tmp/telstra/watchdog.state ]; then
++	while IFS='=' read -r wk wv; do
++		case "$wk" in
++			recoveries) case "$wv" in [0-9]*) wd_rec=$wv;; esac;;
++			reason) case "$wv" in [a-z_]*) wd_reason=$wv;; esac;;
++		esac
++	done < /tmp/telstra/watchdog.state
++fi
++wd_mark() {
++	[ -d /tmp/telstra ] || return 0
++	[ "$1" = recovering ] && wd_rec=$((wd_rec + 1))
++	[ -n "${2:-}" ] && wd_reason=$2
++	printf 'state=%s\nrecoveries=%s\nreason=%s\n' "$1" "$wd_rec" "$wd_reason" > /tmp/telstra/watchdog.state 2>/dev/null || :
++}
++wd_mark ok "$wd_reason"
 +# Keep the retry limit across netifd restarts, but never across boots.
 +budget() {
 +	local now since count
@@ -136,13 +167,13 @@
  	n=$((n + 1))
 +	if [ $((n % 6)) = 0 ]; then integrity; fi
 +	# Never compete with the radio guardian, even when WAN disappears.
-+	if [ -d /tmp/ultrawrt-radio ]; then bad=0; dead=0; lost=0; rx0=; continue; fi
-+	[ "$(/usr/sbin/telstra-state)" = 4 ] || { echo "modem stopped"; exit 1; }
++	if [ -d /tmp/ultrawrt-radio ]; then bad=0; dead=0; lost=0; stall=0; rx0=; st_rx=; st_tx=; continue; fi
++	[ "$(/usr/sbin/telstra-state)" = 4 ] || { wd_mark recovering modem_stopped; echo "modem stopped"; exit 1; }
 +	usable=0
 +	if [ "$interface" = wan ]; then
 +		json=$(uw_read) || json=
 +		dev=$(uw_snapshot "$json"); rc=$?
-+		if [ "$last" != "$dev" ]; then bad=0; dead=0; rx0=; last=$dev; fi
++		if [ "$last" != "$dev" ]; then bad=0; dead=0; stall=0; rx0=; st_rx=; st_tx=; last=$dev; fi
 +		case "$rc" in
 +			0) I=$dev; bad=0; usable=1;;
 +			1) bad=$((bad+1));;
@@ -158,6 +189,7 @@
 +				again=$(uw_snapshot "$json"); rc=$?
 +				if [ "$rc" = 1 ] && [ "$again" = "$dev" ] && uw_managed "$json" &&
 +					[ ! -d /tmp/ultrawrt-radio ] && budget; then
++					wd_mark recovering stale_wan
 +					echo "stale mobile WAN on $dev, requesting netifd recovery"
 +					exit 1
 +				fi
@@ -167,15 +199,34 @@
 +		[ -e "/sys/class/net/$I" ] || exit 1
 +		usable=1
 +	fi
++	# Passive TX-without-RX stall detection: zero probes, only triggers on sustained outgoing traffic with 0 replies.
++	if [ "$usable" = 1 ] && [ -r "/sys/class/net/$I/statistics/rx_packets" ] && [ -r "/sys/class/net/$I/statistics/tx_packets" ]; then
++		cur_rx=$(cat "/sys/class/net/$I/statistics/rx_packets" 2>/dev/null || echo 0)
++		cur_tx=$(cat "/sys/class/net/$I/statistics/tx_packets" 2>/dev/null || echo 0)
++		if [ -n "${st_tx:-}" ] && [ "$cur_rx" = "${st_rx:-}" ] && [ $((cur_tx - st_tx)) -ge 10 ]; then
++			stall=$((stall + 1))
++		else
++			stall=0
++		fi
++		st_rx=$cur_rx; st_tx=$cur_tx
++		if [ "$stall" -ge 4 ] && [ ! -d /tmp/ultrawrt-radio ] && budget; then
++			wd_mark recovering tx_stall
++			echo "frozen RX path on $I (TX advancing without RX), requesting netifd recovery"
++			exit 1
++		fi
++	else
++		stall=0; st_rx=; st_tx=
++	fi
  	[ $((n % 6)) = 0 ] || continue
 -	/usr/sbin/telstra-sigs | cmp -s - /tmp/telstra/sigs || { echo "protected data changed: modem turned off"; /etc/init.d/telstra-modem stop; exit 1; }
 -	case "$(telstra-cli --check_nw_status)" in *_HOME*|*_ROAMING*) lost=0;; *) lost=$((lost + 1));; esac
+-	[ $lost -ge 3 ] && { echo "no network for 3 minutes"; exit 1; }
 +	case "$(telstra-cli --check_nw_status)" in
 +		*_HOME*) lost=0;;
-+		*_ROAMING*) [ "$roaming" = 1 ] || { echo "roaming blocked"; exit 1; }; lost=0;;
++		*_ROAMING*) [ "$roaming" = 1 ] || { wd_mark recovering roaming_blocked; echo "roaming blocked"; exit 1; }; lost=0;;
 +		*) lost=$((lost + 1));;
 +	esac
- 	[ $lost -ge 3 ] && { echo "no network for 3 minutes"; exit 1; }
++	[ $lost -ge 3 ] && { wd_mark recovering no_network; echo "no network for 3 minutes"; exit 1; }
 +	[ "$usable" = 1 ] && [ -n "$probe" ] || continue
  	# the data path: a call can end on the network side while the registration stays "home" (6.12 test system)
  	rx=$(cat "/sys/class/net/$I/statistics/rx_packets" 2>/dev/null || echo 0)
@@ -185,5 +236,5 @@
  	else dead=$((${dead:-0} + 1)); fi
  	rx0=$(cat "/sys/class/net/$I/statistics/rx_packets" 2>/dev/null || echo 0)
 -	[ "${dead:-0}" -ge 2 ] && { echo "no internet for 2 minutes"; exit 1; }
-+	[ "${dead:-0}" -ge 2 ] && { echo "configured probe failed twice"; exit 1; }
++	[ "${dead:-0}" -ge 2 ] && { wd_mark recovering probe_failed; echo "configured probe failed twice"; exit 1; }
  done
