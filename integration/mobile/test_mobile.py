@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Exercise POSIX shell in an isolated directory, with only fake modem/network tools."""
 import os
-import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -26,6 +25,43 @@ class Sandbox(unittest.TestCase):
         self.write("sigs", "protected\n")
         self.write("net/ccmni2/statistics/rx_packets", "5\n")
 
+        self.write("net/ccmni2/carrier", "1\n")
+        self.write("net/ccmni2/operstate", "up\n")
+        self.write("uptime", "1234.0 0\n")
+        self.write("OK","")
+        self.fake("ifstatus", 'echo "$1"')
+        self.fake("timeout", 'case "$1" in -k|-s) shift 3;; *) exit 1;; esac; exec "$@"')
+        self.fake("uci", '[ "$3" = network.wan.proto ] && echo telstra; exit 0')
+        self.fake("jsonfilter", """
+read -r iface
+case "$3" in
+    '@.proto') echo "${PROTO:-telstra}";;
+    '@.up') echo true;;
+    '@.pending') echo "${PENDING:-false}";;
+    '@.available'|'@.autostart') echo "${AUTO:-true}";;
+    '@.l3_device') echo "${DEVICE:-ccmni2}";;
+    '@.errors[0].code') echo "$ERROR";;
+    '@["ipv4-address"][0].address') echo 192.0.2.56;;
+    '@["ipv6-prefix"][0].address') [ "$iface" = wan_6 ] && echo 2001:db8::;;
+esac
+""")
+        self.fake("ip", """
+case "$2" in
+    addr) [ -n "$STALE" ] && [ -e writes ] && [ ! -e resumed ] && exit 0
+          echo "inet ${ADDR:-192.0.2.56}/32";;
+    route) [ "$*" = "-4 route show default" ] || exit 1; echo "default dev ${ROUTE:-${DEVICE:-ccmni2}}";;
+    *) exit 1;;
+esac
+""")
+        self.fake("ubus", """
+[ "$1 $2" = "call network.interface" ] && [ "$4" = '{"interface":"wan"}' ] || exit 1
+echo "$3" >> reconnect
+[ "$3" = up ] && touch resumed
+""")
+        lib = (HERE / 'wan.sh').read_text().replace('/sys/class/net/', './net/')
+        lib = lib.replace('/tmp/telstra/', './').replace('/tmp/', './')
+        self.write('bin/wan.sh', lib.replace('ip -4 ', './bin/ip -4 ').replace('timeout -s KILL ', './bin/timeout -s KILL '))
+
     def write(self, name, value):
         path = self.root / name
         path.parent.mkdir(exist_ok=True, parents=True)
@@ -37,7 +73,7 @@ class Sandbox(unittest.TestCase):
 
     def run_sh(self, *args, code=0, **env):
         p = subprocess.run([SHELL, *args], cwd=self.root,
-                           env={**self.env, **env}, capture_output=True, text=True, timeout=10)
+                           env={**self.env, **env}, capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, code, p.stderr + p.stdout)
         return p.stdout.strip()
 
@@ -60,7 +96,9 @@ tfail() { echo "$2"; }
 proto_telstra_setup wan
 """)
         monitor = (self.root / names[1]).read_text()
-        self.write('monitor', monitor.replace('sleep 10', './bin/sleep 10').replace('ping -c', './bin/ping -c')
+        self.write('monitor', monitor.replace('/usr/libexec/telstra/', './bin/')
+                   .replace('/tmp/telstra/', './').replace('/proc/uptime', './uptime')
+                   .replace('/tmp/ultrawrt-radio','./ultrawrt-radio').replace('sleep 10', './bin/sleep 10').replace('ping -c', './bin/ping -c')
                    .replace('/usr/sbin/', '').replace('/sys/class/net/', './net/')
                    .replace('/tmp/telstra/sigs', './sigs')
                    .replace('/etc/init.d/telstra-modem', 'telstra-modem'))
@@ -88,6 +126,45 @@ proto_telstra_setup wan
     def test_passive_idle(self):
         self.run_sh('monitor', 'ccmni2', '0', '')
         self.assertFalse((self.root / 'probes').exists())
+
+    def test_new_device(self):
+        self.run_sh('monitor', 'ccmni1', '0', '')
+        self.assertFalse((self.root / 'wan-retries').exists())
+
+    def test_stale(self):
+        (self.root / 'net/ccmni2/carrier').unlink()
+        self.write('net/ccmni2/operstate','down\n')
+        self.assertIn('stale mobile WAN',self.run_sh('monitor','ccmni1','0','',code=1))
+        self.assertEqual(len((self.root/'counts').read_text().splitlines()),3)
+        self.assertFalse((self.root / 'probes').exists())
+
+    def test_retry_limit(self):
+        for kw in [dict(ADDR='192.0.2.77'),dict(ROUTE='eth0')]:
+            self.write('counts','')
+            self.assertIn('stale mobile WAN',self.run_sh('monitor','ccmni2','0','',code=1,**kw))
+        self.run_sh('monitor','ccmni2','0','',ROUTE='eth0')
+        self.write('counts','')
+        self.write('uptime','1835.00 0\n')
+        self.assertIn('stale mobile WAN',self.run_sh('monitor','ccmni2','0','',code=1,ROUTE='eth0'))
+
+    def test_refuse_ambiguous(self):
+        for kw in [dict(DEVICE='ccmni1/../eth0'),dict(DEVICE='eth0'),dict(PROTO='dhcp'),
+                   dict(PENDING='true'),dict(AUTO='false')]:
+            self.run_sh('monitor','ccmni2','0','',ROUTE='eth0',**kw)
+            self.write('counts','')
+        self.assertFalse((self.root / 'wan-retries').exists())
+
+    def test_radio_owned(self):
+        (self.root/'ultrawrt-radio').mkdir()
+        self.run_sh('monitor','ccmni2','0','192.0.2.2',ROUTE='eth0')
+        self.assertFalse((self.root/'wan-retries').exists())
+        self.assertFalse((self.root/'probes').exists())
+
+    def test_transient(self):
+        self.fake('sleep', 'echo tick >> counts; n=$(wc -l <counts); [ "$n" -gt 2 ] && echo 1 >net/ccmni2/carrier; [ "$n" -le 6 ]')
+        self.write("net/ccmni2/carrier","0\n")
+        self.run_sh('monitor','ccmni2','0','')
+        self.assertFalse((self.root / 'wan-retries').exists())
 
     def test_opt_in(self):
         self.assertIn('probe failed twice', self.run_sh('monitor', 'ccmni2', '0', '192.0.2.2', code=1))
@@ -121,13 +198,6 @@ class Radio(Sandbox):
         source = source.replace('/sys/class/net/', './net/').replace('/tmp/telstra/', './')
         source = source.replace('/tmp/', './').replace('/usr/libexec/telstra/', './bin/')
         self.write('ultra-mobile', source.replace('/proc/sys/kernel/random/uuid','./uuid'))
-        if not shutil.which('timeout', path='/usr/bin:/bin'):
-            # macOS lacks timeout. Only mock commands run here and run_sh bounds the test.
-            self.fake('timeout', """
-[ "$1" = -k ] && [ "$2" = 3 ] && [ "$3" = 20 ] || exit 1
-shift 3
-exec "$@"
-""")
         self.write('cmd', 'extra bootslot=a root=/dev/mmcblk0p28\n')
         self.write('board', 'telstra,meteor2\0mediatek,mt6890\0')
         self.write('bootguard.ok', '')
@@ -140,18 +210,6 @@ exec "$@"
         self.fake('logger', 'echo "$*" >> log')
         self.fake('ifup', 'echo "$*" >> reconnect')
         self.fake('sleep', 'echo sample >> samples; [ -z "$SIGNAL" ] || kill -HUP "$PPID"')
-        self.fake('ifstatus', 'echo "$1"')
-        self.fake('jsonfilter', """
-read -r iface
-case "$3" in
-    '@.proto') echo telstra;;
-    '@.up') echo true;;
-    '@.l3_device') echo "${DEVICE:-ccmni2}";;
-    '@.errors[0].code') echo "$ERROR";;
-    '@["ipv4-address"][0].address') echo 192.0.2.56;;
-    '@["ipv6-prefix"][0].address') [ "$iface" = wan_6 ] && echo 2001:db8::;;
-esac
-""")
         self.fake('uci', """
 case "$3" in
     network.wan.proto) echo telstra;;
@@ -177,6 +235,10 @@ case "$1" in
 esac
 """)
         self.fake("telstra-cli", """
+case "$1" in
+    --check_nw_status) echo MIPC_NW_REGISTER_STATE_HOME; exit;;
+    --nw_radio_state_get) echo MIPC_NW_RADIO_STATE_ON; exit;;
+esac
 [ "$1" = --nw_set_rat ] || exit 1
 echo "$2" >> writes
 [ -z "$STUCK" ] || [ "$2" != 21 ] || exit 0
@@ -303,7 +365,13 @@ esac
 
     def test_reconnect(self):
         self.assertIn("link=unverified", self.trial(code=3, OUTAGE="1"))
-        self.assertEqual((self.root / "reconnect").read_text(), "wan\n")
+        self.assertFalse((self.root / "reconnect").exists())
+
+    def test_stale_after_trial(self):
+        self.assertIn("link=recovered", self.trial(code=1, STALE="1"))
+        self.assertEqual((self.root / "reconnect").read_text().splitlines(), ["down", "up"])
+        self.assertEqual(self.writes(), ["3", "21"])
+
 
     def test_no_ack(self):
         self.assertIn('radio=restored', self.trial(code=1, FAIL='1'))

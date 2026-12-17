@@ -1,5 +1,23 @@
 # Ce que les essais ont établi
 
+## Dashboard 125a1f9d
+
+Le 17 décembre 2026, une image privée `612-22-uw125a1f9d` a été installée manuellement sur un AW1000 Ultra Meteor2 avec OpenWrt 25.12.6 et Linux 6.12.122. Le suffixe identifie le correctif généré par les sources. Le système a redémarré automatiquement sur A. Les empreintes du sélecteur et des trois partitions de B étaient identiques avant et après ce redémarrage. Les témoins de démarrage étaient présents.
+
+Les neuf onglets LuCI ont été parcourus sur ordinateur et en affichage mobile simulé. Actualisation manuelle et automatique, changement de langue et thème sombre ont fonctionné. Deux exceptions JavaScript liées à `uci.get` ont été relevées à la connexion et à la déconnexion, sans exception durant les tests du dashboard authentifié.
+
+### Reprise automatique du WAN mobile
+
+Une session LTE fonctionnait sur `ccmni1`. Après retrait volontaire de sa route par défaut IPv4, le superviseur a demandé la reprise à netifd. La première observation d’une liaison utilisable sur `ccmni2` est intervenue à 29 secondes. La porteuse, l’adresse et la route concordaient. Le pare-feu et le dashboard ont suivi. DNS et HTTPS ont réussi avant et après. Le secours indépendant du banc d’essai n’est pas intervenu.
+
+Il s’agit d’une seule panne de route provoquée. Le délai mesuré concerne le retour local du WAN. Il ne décrit ni la durée de toute panne Internet ni les performances moyennes. Aucune mesure comparative de débit n’en découle.
+
+### Observation 5G
+
+Une sonde de laboratoire séparée a vérifié sur cet exemplaire l’activation de treize bandes NR déclarées compatibles. Le gardien du test a repris la session mobile après le changement. Trois pings ont réussi. Les observations ont alterné entre LTE B3 et 5G NSA sur n8 avec ancrage B3. La persistance du profil radio après redémarrage, la tenue de la 5G dans la durée et le verrouillage de cellule restent à vérifier.
+
+Cette manipulation ne se lance pas à l’ouverture de Desktop. La préversion publique ne fournit ni profil universel, ni sonde d’activation des treize bandes, ni image à flasher. L’installation automatique par Desktop reste expérimentale.
+
 ## Dashboard 4e984ffc
 
 Le 16 décembre 2026, un AW1000 Ultra Meteor2 a redémarré automatiquement sur A avec la version privée `612-21-uw4e984ffc`, OpenWrt 25.12.6 et Linux 6.12.122. La clé d’hôte attendue a été reconnue après 40 secondes. Le sélecteur et les trois partitions de secours B avaient les mêmes empreintes intégrales avant et après ce redémarrage. Aucun essai de panne forcée.

@@ -51,7 +51,8 @@ def integration(upstream):
                 copy = tree/'full/cell'/path.relative_to(INT/'racine')
                 if copy.read_bytes()!=path.read_bytes():
                     raise RuntimeError(copy)
-        for source, dest in [('ultra-cell.c', 'full/at/ultra-cell.c'),
+        for source, dest in [('wan.sh','openwrt612/files/usr/libexec/telstra/wan.sh'),
+                             ('ultra-cell.c', 'full/at/ultra-cell.c'),
                              ('ultra-radio', 'openwrt612/files/usr/libexec/rpcd/ultra-radio'),
                              ('ultra-radio.json', 'openwrt612/files/usr/share/rpcd/acl.d/ultra-radio.json')]:
             assert (tree/dest).read_bytes() == (INT/'mobile'/source).read_bytes()

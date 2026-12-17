@@ -64,25 +64,77 @@
  	json_close_object
  	ubus call network add_dynamic "$(json_dump)"
 -	proto_run_command "$interface" /usr/sbin/telstra-monitor "$ifn"
-+	proto_run_command "$interface" /usr/sbin/telstra-monitor "$ifn" "${roaming:-0}" "$probe_ipv4"
++	proto_run_command "$interface" /usr/sbin/telstra-monitor "$ifn" "${roaming:-0}" "$probe_ipv4" "$interface"
  }
  proto_telstra_teardown() {
  	local interface="$1" c
 --- a/openwrt612/files/usr/sbin/telstra-monitor
 +++ b/openwrt612/files/usr/sbin/telstra-monitor
-@@ -1,20 +1,25 @@
+@@ -1,20 +1,73 @@
  #!/bin/sh
- # Ends (so that the connection is set up again) if the modem stops, the interface goes away, the network is lost for a
+-# Ends (so that the connection is set up again) if the modem stops, the interface goes away, the network is lost for a
 -# while, or nothing comes back through the connection for 2 minutes.
-+# while, or, with an explicit numeric probe only, two checks fail on a quiet link.
- # Also turns the modem off if its protected data ever changes.
+-# Also turns the modem off if its protected data ever changes.
 -I=$1; lost=0; n=0
-+I=$1; roaming=$2; probe=$3; lost=0; n=0
++# Owned by netifd. A nonzero exit asks the existing protocol to reconnect.
++. /usr/libexec/telstra/wan.sh || exit 1
++I=$1; roaming=$2; probe=$3; interface=${4:-wan}
++lost=0; n=0; bad=0; last=; dead=0
++# Keep the retry limit across netifd restarts, but never across boots.
++budget() {
++	local now since count
++	now=$(cut -d. -f1 /proc/uptime) || return 1
++	case "$now" in ''|*[!0-9]*) return 1;; esac
++	since=$now; count=0
++	if [ -f /tmp/telstra/wan-retries ]; then
++		read -r since count < /tmp/telstra/wan-retries || return 1
++		case "$since" in ''|*[!0-9]*) return 1;; esac
++		case "$count" in 1|2) ;; *) return 1;; esac
++		if [ $((now-since)) -ge 600 ]; then since=$now; count=0; fi
++	fi
++	[ "$count" -lt 2 ] && printf '%s %s\n' "$since" "$((count+1))" > /tmp/telstra/wan-retries
++}
++integrity() {
++	/usr/sbin/telstra-sigs | cmp -s - /tmp/telstra/sigs || { echo "protected data changed: modem turned off"; /etc/init.d/telstra-modem stop; exit 1; }
++}
  while sleep 10; do
- 	[ "$(/usr/sbin/telstra-state)" = 4 ] && [ -e "/sys/class/net/$I" ] || { echo "modem or interface stopped"; exit 1; }
+-	[ "$(/usr/sbin/telstra-state)" = 4 ] && [ -e "/sys/class/net/$I" ] || { echo "modem or interface stopped"; exit 1; }
  	n=$((n + 1))
++	if [ $((n % 6)) = 0 ]; then integrity; fi
++	# Never compete with the radio guardian, even when WAN disappears.
++	if [ -d /tmp/ultrawrt-radio ]; then bad=0; dead=0; lost=0; rx0=; continue; fi
++	[ "$(/usr/sbin/telstra-state)" = 4 ] || { echo "modem stopped"; exit 1; }
++	usable=0
++	if [ "$interface" = wan ]; then
++		json=$(uw_read) || json=
++		dev=$(uw_snapshot "$json"); rc=$?
++		if [ "$last" != "$dev" ]; then bad=0; dead=0; rx0=; last=$dev; fi
++		case "$rc" in
++			0) I=$dev; bad=0; usable=1;;
++			1) bad=$((bad+1));;
++			*) bad=0;;
++		esac
++		if [ "$bad" -ge 3 ]; then
++			bad=0
++			# Recheck the same stale context after registration and safety checks.
++			if uw_managed "$json" && [ -f /tmp/telstra/OK ] &&
++				[ "$(telstra-cli --check_nw_status | grep -o 'MIPC_NW_REGISTER_STATE_[A-Z_]*' | tail -1)" = MIPC_NW_REGISTER_STATE_HOME ]; then
++				integrity
++				json=$(uw_read) || json=
++				again=$(uw_snapshot "$json"); rc=$?
++				if [ "$rc" = 1 ] && [ "$again" = "$dev" ] && uw_managed "$json" &&
++					[ ! -d /tmp/ultrawrt-radio ] && budget; then
++					echo "stale mobile WAN on $dev, requesting netifd recovery"
++					exit 1
++				fi
++			fi
++		fi
++	else
++		[ -e "/sys/class/net/$I" ] || exit 1
++		usable=1
++	fi
  	[ $((n % 6)) = 0 ] || continue
- 	/usr/sbin/telstra-sigs | cmp -s - /tmp/telstra/sigs || { echo "protected data changed: modem turned off"; /etc/init.d/telstra-modem stop; exit 1; }
+-	/usr/sbin/telstra-sigs | cmp -s - /tmp/telstra/sigs || { echo "protected data changed: modem turned off"; /etc/init.d/telstra-modem stop; exit 1; }
 -	case "$(telstra-cli --check_nw_status)" in *_HOME*|*_ROAMING*) lost=0;; *) lost=$((lost + 1));; esac
 +	case "$(telstra-cli --check_nw_status)" in
 +		*_HOME*) lost=0;;
@@ -90,7 +142,7 @@
 +		*) lost=$((lost + 1));;
 +	esac
  	[ $lost -ge 3 ] && { echo "no network for 3 minutes"; exit 1; }
-+	[ -n "$probe" ] || continue
++	[ "$usable" = 1 ] && [ -n "$probe" ] || continue
  	# the data path: a call can end on the network side while the registration stays "home" (6.12 test system)
  	rx=$(cat "/sys/class/net/$I/statistics/rx_packets" 2>/dev/null || echo 0)
  	if [ "$rx" != "${rx0:-}" ]; then dead=0
