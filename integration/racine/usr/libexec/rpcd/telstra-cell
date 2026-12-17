@@ -67,7 +67,7 @@ esac
     fi
     echo MODEM
     TELSTRA_WAIT=15 telstra-at "AT+COPS?" "AT+CEREG?" "AT+ERAT?" AT+ECSQ AT+ECELL "AT+ECAINFO?" "AT+CPIN?" AT+CGMR "AT+EPBSEH?" 2>/dev/null | tr -d '\r' | head -c 16384
-} | awk '
+} | awk -v plmn_db="${ULTRAWRT_PLMN_DB:-/usr/share/telstra/plmn.tsv}" '
 function q(x) { return (x ~ /^[A-Za-z0-9 ._()+:-]+$/ && length(x)<=64) ? "\"" x "\"" : "null" }
 function uint(x) { return x ~ /^(0|[1-9][0-9]*)$/ && length(x)<=16 ? x : "null" }
 function kb(x) {return uint(x)!="null" ? sprintf("%.0f",1024*x) : "null"}
@@ -154,6 +154,13 @@ END {
  op["22801"]="Swisscom"; op["22802"]="Sunrise"; op["22803"]="Salt"
  op["23001"]="T-Mobile CZ"; op["23002"]="O2 CZ"; op["23003"]="Vodafone CZ"
  op["50501"]="Telstra"; op["50502"]="Optus"; op["50503"]="Vodafone AU"
+ if (operator=="" && plmn!="" && plmn_db!="") {
+  pref=plmn "\t"; plen=length(pref)
+  while ((getline row < plmn_db) > 0) {
+   if (substr(row,1,plen)==pref) { operator=substr(row,plen+1); break }
+  }
+  close(plmn_db)
+ }
  if (!("md_rf" in tmap) && ("rf_ntc" in tmap)) tmap["md_rf"]=tmap["rf_ntc"]
  for (tk in tmap) if (tk != "rf_ntc") temps=arr(temps,q(tk) ":" tmap[tk])
  tech=(act==13?"5G NSA (4G + 5G)":(act==11?"5G SA":(act==7?(carriers>1?"4G+ (LTE-A)":"4G (LTE)"):"unknown")))

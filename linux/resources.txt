@@ -24,3 +24,4 @@ tools/release/bundle.py
 integration/mobile/ultra-radio
 integration/mobile/ultra-radio.json
 integration/mobile/ultra-cell.c
+integration/mobile/plmn.tsv

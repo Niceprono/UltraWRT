@@ -52,6 +52,7 @@ def integration(upstream):
                 if copy.read_bytes()!=path.read_bytes():
                     raise RuntimeError(copy)
         for source, dest in [('wan.sh','openwrt612/files/usr/libexec/telstra/wan.sh'),
+                             ('plmn.tsv','openwrt612/files/usr/share/telstra/plmn.tsv'),
                              ('ultra-cell.c', 'full/at/ultra-cell.c'),
                              ('ultra-radio', 'openwrt612/files/usr/libexec/rpcd/ultra-radio'),
                              ('ultra-radio.json', 'openwrt612/files/usr/share/rpcd/acl.d/ultra-radio.json')]:

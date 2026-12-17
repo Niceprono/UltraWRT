@@ -44,9 +44,11 @@ class Backend(unittest.TestCase):
             for command in ['awk', 'sh']:
                 (self.base/command).symlink_to(Path(os.environ['BUSYBOX']).resolve())
 
-    def call(self, data='', args=('call', 'status'), rc=0):
+    def call(self, data='', args=('call', 'status'), rc=0, plmn_db=None):
+        env = {'AT': data, 'PATH': str(self.base)+':/usr/bin:/bin',
+               'ULTRAWRT_PLMN_DB': str(ROOT/'integration/mobile/plmn.tsv') if plmn_db is None else plmn_db}
         out = subprocess.run(['sh', self.rpc, *args], cwd=self.base, timeout=5, capture_output=True,
-                             env={'AT': data, 'PATH': str(self.base)+':/usr/bin:/bin'}, text=True)
+                             env=env, text=True)
         self.assertEqual(out.returncode, rc, out.stderr)
         return json.loads(out.stdout) if not rc else out.stdout
 
@@ -145,7 +147,7 @@ class Backend(unittest.TestCase):
         self.assertIsNone(s['network']['registration'])
         self.assertIsNone(s['modem']['sim'])
 
-    def test_rf_ntc_lan_and_fr_carriers(self):
+    def test_rf_ntc_lan_and_world_carriers(self):
         (self.base/'thermal/thermal_zone0').mkdir(parents=True)
         (self.base/'thermal/thermal_zone0/type').write_text('soc_max\n')
         (self.base/'thermal/thermal_zone0/temp').write_text('44500\n')
@@ -154,14 +156,22 @@ class Backend(unittest.TestCase):
         (self.base/'thermal/thermal_zone1/temp').write_text('41200\n')
         (self.base/'net/lan0').mkdir(parents=True)
         (self.base/'net/lan0/operstate').write_text('up\n')
-        s = self.call('+COPS: 0,2,"20815",7\n')
+        s = self.call('+COPS: 0,2,"22802",7\n')
         self.assertEqual(s['temps']['soc_max'], 44.5)
         self.assertEqual(s['temps']['md_rf'], 41.2)
         self.assertNotIn('rf_ntc', s['temps'])
         self.assertIn({'name': 'lan0', 'up': True}, s['system']['interfaces'])
-        self.assertEqual(s['network']['operator'], 'Free')
-        for plmn, expected in [('20801', 'Orange'), ('20810', 'SFR'), ('20820', 'Bouygues Telecom')]:
+        self.assertEqual(s['network']['operator'], 'Sunrise')
+        for plmn, expected in [
+            ('22801', 'Swisscom'), ('22803', 'Salt'),
+            ('26202', 'Vodafone DE'), ('23420', 'Three'),
+            ('310410', 'AT and T'), ('44010', 'NTTdocomo'),
+            ('22201', 'TIM'), ('21401', 'Vodafone'),
+            ('50501', 'Telstra'), ('20815', 'Free'),
+        ]:
             self.assertEqual(self.call(f'+COPS: 0,2,"{plmn}",7\n')['network']['operator'], expected)
+        # Fallback table still works if plmn.tsv is absent
+        self.assertEqual(self.call('+COPS: 0,2,"22801",7\n', plmn_db='/nonexistent/plmn.tsv')['network']['operator'], 'Swisscom')
 
     def test_noise(self):
         s = self.call('+ECAINFO: 2,0,150\n+ECSQ: 0,0,0,0,0,0,-9999,4096,0,na\n'

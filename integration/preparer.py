@@ -46,6 +46,7 @@ patch+=add_file('mobile/wan.sh', prefix+'libexec/telstra/wan.sh','100644')
 patch+=add_file('mobile/ultra-mobile', prefix+'sbin/ultra-mobile')
 patch+=add_file('mobile/ultra-radio', prefix+'libexec/rpcd/ultra-radio')
 patch+=add_file('mobile/ultra-radio.json', prefix+'share/rpcd/acl.d/ultra-radio.json','100644')
+patch+=add_file('mobile/plmn.tsv', prefix+'share/telstra/plmn.tsv','100644')
 patch+=add_file('mobile/ultra-cell.c', 'full/at/ultra-cell.c','100644')
 sdk='sdk-build.sh'
 patch+=diff(sdk,(src/sdk).read_text(encoding='utf-8')+'''# Build the two fixed-grammar helpers with the same OpenWrt toolchain.

@@ -680,7 +680,8 @@ REQUIRED_RESOURCES = (
     'integration/preparer.py', 'integration/mobile/passive-monitor.patch',
     'integration/mobile/wan.sh', 'integration/mobile/ultra-mobile',
     'integration/mobile/ultra-radio', 'integration/mobile/ultra-radio.json',
-    'integration/mobile/ultra-cell.c', 'integration/extensions/ultra-extensions',
+    'integration/mobile/ultra-cell.c', 'integration/mobile/plmn.tsv',
+    'integration/extensions/ultra-extensions',
     'integration/racine/usr/libexec/rpcd/telstra-cell',
     'integration/racine/www/luci-static/resources/view/telstra/cellular.js',
 )
