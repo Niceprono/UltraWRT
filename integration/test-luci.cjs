@@ -9,7 +9,12 @@ assert.deepEqual(acl['luci-app-telstra-cell'].read,{ubus:{'telstra-cell':['statu
 assert(!acl['luci-app-telstra-cell'].write);
 
 let calls = 0, answer, tick, clock = 0;
+const wifiCalls=[]; let wifiAnswer={applied:true};
 const rpc = {declare(spec){
+  if (spec.method==='wifi') {
+    assert.deepEqual(spec,{object:'ultra-radio',method:'wifi',params:['settings']});
+    return async s => {wifiCalls.push(s);if (wifiAnswer instanceof Error) throw wifiAnswer;return wifiAnswer;};
+  }
   assert.deepEqual(spec,{object:'telstra-cell',method:'status'});
   return () => {
     calls++;
@@ -247,11 +252,30 @@ assert.deepEqual(api.readPlaces(),[]);
   assert(text().includes('TTL 65'));assert(text().includes('52 ms'));
   find('button','SMS').click();
   assert(text().includes('CarrierInfo'));assert(text().includes('Welcome to 5G'));
+  const byId=id=>page.all.find(x=>x.attrs.id===id);
+  const type=(id,value)=>{const x=byId(id);x.value=value;x.input();};
+  // Without a console, risky settings explain the lock. Wi-Fi only asks to confirm.
+  for (const tabName of ['Mobile','Radio','Réseau local','Système']) {
+    find('button',tabName).click();
+    assert(text().includes('Réglages verrouillés'),tabName);
+    assert(text().includes('ultra-mobile arm radio 1.1.1.1 --confirm'),tabName);
+  }
+  find('button','Wi-Fi').click();
+  assert(!text().includes('Réglages verrouillés'));
+  assert.equal(byId('uw-wifi-apply').disabled,true);
+  type('uw-wifi-pass','a'.repeat(8));assert.equal(byId('uw-wifi-apply').disabled,false);
+  windowMock.confirm=()=>false;await byId('uw-wifi-apply').click();
+  assert.equal(wifiCalls.length,0);assert.equal(byId('uw-wifi-pass').value,'a'.repeat(8));
+  windowMock.confirm=()=>true;
+  wifiAnswer={applied:false};await byId('uw-wifi-apply').click();
+  assert(text().includes('refusé par le modem'));assert.equal(byId('uw-wifi-pass').value,'a'.repeat(8));
+  wifiAnswer=new Error();await byId('uw-wifi-apply').click();assert(text().includes('Pas de réponse'));
+  wifiAnswer={applied:true};await byId('uw-wifi-apply').click();
+  assert(text().includes('Réglage enregistré'));assert.equal(byId('uw-wifi-pass').value,'');
+  assert.deepEqual([...new Set(wifiCalls)],['on:CH:'+Buffer.from('Le Wi-Fi').toString('hex')+':'+'61'.repeat(8)]);
   // An armed console enables the typed forms at once, not at the next refresh.
   answer={...richFixture,radioTrial:{...richFixture.radioTrial,kind:'radio',window:'a'.repeat(32)}};
   await btn.click();
-  const byId=id=>page.all.find(x=>x.attrs.id===id);
-  const type=(id,value)=>{const x=byId(id);x.value=value;x.input();};
   find('button','Wi-Fi').click();
   assert.equal(byId('uw-wifi-ssid').value,'Le Wi-Fi');
   assert.equal(byId('uw-wifi-apply').disabled,true);
@@ -265,7 +289,7 @@ assert.deepEqual(api.readPlaces(),[]);
   type('uw-bridge-ip','192.168.1.60');assert.equal(byId('uw-bridge-apply').disabled,false);
   find('button','Captures').click();
   clock+=15000;await tick();await btn.click();
-  assert.equal(calls,11);
+  assert.equal(calls,12);
   assert(text().includes('Aucune capture'));
   page.isConnected=false;await tick();assert.equal(tick,null);
   console.log('OK · ACL, 5 lectures simulées, FR/EN, polling, débits, CPU, placement, CSV');

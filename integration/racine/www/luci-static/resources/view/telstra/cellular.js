@@ -372,6 +372,9 @@ const css = `
 }
 .uw .uw-sms-unread { border-inline-start:4px solid var(--teal); background:var(--wash) }
 .uw .uw-sms-body { color:var(--ink); font-size:14px; white-space:pre-wrap }
+.uw .uw-locked { display:flex; flex-direction:column; gap:6px; border-radius:10px; padding:12px 14px; background:var(--warn-bg); border-inline-start:4px solid var(--warn) }
+.uw .uw-locked strong { color:var(--warn) }
+.uw .uw-locked code { align-self:flex-start; max-width:100%; padding:6px 10px; border-radius:7px; background:var(--paper); color:var(--ink); overflow-wrap:anywhere; user-select:all }
 .uw .uw-privacy-notice {
   border-radius:10px; padding:10px 12px; background:var(--elev); border:1px dashed var(--rule);
   color:var(--muted); font-size:12px;
@@ -545,7 +548,7 @@ return view.extend({
     let radio = 'nr', start = 0, draft = '', feedback = '';
     let today = {}, month = {};
     const simulation = false;
-    let editor='bands', selected=null, cellKey='', savedMask='', review='', outcome='', demoResult='', sending=false;
+    let editor='bands', selected=null, cellKey='', savedMask='', review='', outcome='', demoResult='', sending=false, wifiResult='';
     let persistApply=false, ratChoice=null, manualCell=false, manualRat=4, manualChan='', manualPci='', cakeKbit='', benchProbe='1.1.1.1';
     let peakScore=null, peakRsrp=null, peakSinr=null, basePci=null;
     let apnDraft='', roamDraft=null, dmzMode=null, dmzIpDraft='', schedModeDraft=null, schedHourDraft=null;
@@ -662,10 +665,31 @@ return view.extend({
       const lit = score == null ? 0 : score >= 80 ? 5 : score >= 62 ? 4 : score >= 44 ? 3 : score >= 25 ? 2 : 1;
       return box('sigbars', ...[1,2,3,4,5].map(n => node('span', {'class': n <= lit ? 'uw-lit' : ''})));
     }
-    function consoleReady() {
+    function consoleReady(kind) {
       const rt = snapshot?.radioTrial || {};
-      return (rt.kind==='perf' || rt.kind==='rat' || rt.kind==='bands' || rt.kind==='cell' || rt.kind==='radio') &&
+      return (rt.kind==='radio' || (kind ? rt.kind===kind : ['perf','rat','bands','cell'].includes(rt.kind))) &&
         typeof rt.window==='string' && /^[a-f0-9]{32}$/.test(rt.window) && !rt.state ? rt.window : '';
+    }
+    // One visible explanation wherever a console window is required.
+    function lockedCard() {
+      return node('div', {'class':'uw-locked', role:'note'},
+        node('strong', {}, t('🔒 Réglages verrouillés','🔒 Settings locked')),
+        node('span', {}, t('Ces réglages peuvent couper Internet. Pour les déverrouiller 2 minutes, lancez cette commande en SSH sur le modem, puis cliquez sur Actualiser :',
+          'These settings can cut your Internet access. To unlock them for 2 minutes, run this command on the modem over SSH, then click Refresh:')),
+        node('code', {}, 'ultra-mobile arm radio 1.1.1.1 --confirm'),
+        node('span', {'class':'uw-muted'}, t('Une seule action par déverrouillage.','One action per unlock.')));
+    }
+    async function saveWifi(settings) {
+      if (sending || !page.isConnected) return;
+      sending = true; wifiResult = ''; paint();
+      try {
+        const set = rpc.declare({object:'ultra-radio',method:'wifi',params:['settings']});
+        const res = await set(settings);
+        wifiResult = res?.applied === true ? 'applied' : 'error';
+        if (wifiResult === 'applied') wifiPassDraft = '';
+      } catch (e) { wifiResult = 'lost'; }
+      finally { sending = false; paint(); }
+      if (wifiResult === 'applied') await read(false);
     }
     async function sendAction(prop) {
       const win = consoleReady();
@@ -892,7 +916,7 @@ return view.extend({
       const curApn = clean(apnInfo.apn) !== missing ? clean(apnInfo.apn) : 'internet';
       if (!apnDraft) apnDraft = curApn;
       const roamVal = roamDraft != null ? roamDraft : (apnInfo.roaming === true);
-      const apnReady = !!consoleReady();
+      const apnReady = !!consoleReady('rat');
       const apnIn = node('input', {id:'uw-apn-input', placeholder:'internet', maxlength:63, autocomplete:'off'});
       apnIn.value = apnDraft;
       const apnLocked = () => !apnReady || sending || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(apnDraft.trim());
@@ -908,7 +932,8 @@ return view.extend({
         line(box('muted', t('APN actif : ','Active APN: ') + curApn), box('badge', roamVal ? t('Roaming ON','Roaming ON') : t('Roaming OFF','Roaming OFF'))),
         apnPresets,
         apnIn,
-        line(roamBtn, apnApply));
+        line(roamBtn, apnApply),
+        apnReady ? null : lockedCard());
       const rfGrid = grid(...['lte','nr'].map(key => {
           const r = latest[key];
           return block(radioName(key),rows([
@@ -1218,8 +1243,7 @@ return view.extend({
         manualCard,
         block(t('Votre sélection','Your selection'),modeSwitch,box('summary',summary),
           invalid?box('warn',invalid):null,
-          !simulation && !allowedNow ? note(t('Application désactivée. Ouvrez une fenêtre sur la console locale (ultra-mobile arm radio <IP_SONDE> --confirm). Suivi actif, SIM prête et liaison mobile requis.',
-            'Applying is disabled. Open a local console window (ultra-mobile arm radio <PROBE_IP> --confirm). Live tracking, ready SIM and mobile link required.')):null,
+          !simulation && !allowedNow ? (ready ? note(t('Application désactivée. Suivi actif, SIM prête et liaison mobile requis.','Applying is disabled. Live tracking, ready SIM and mobile link required.')) : lockedCard()):null,
           review ? box('warn',simulation?t('Simulation uniquement. Aucune commande envoyée.','Simulation only. No commands sent.'):
             persistApply ? t('Risque de coupure mobile. 12 contrôles de 5 s : si la liaison tient, le réglage est sauvegardé en UCI ; sinon restauration automatique.',
               'The mobile link may drop. Twelve 5 s checks: if healthy, saved to UCI; otherwise automatic rollback.') :
@@ -1357,7 +1381,7 @@ return view.extend({
     }
     function smsView() {
       const sms = snapshot.sms || {}, msgs = Array.isArray(sms.messages) ? sms.messages : [];
-      const win = consoleReady();
+      const win = consoleReady('rat');
       const countText = counter(sms.used) ? (sms.used + (counter(sms.total) ? ' / ' + sms.total : '') + ' SMS') : missing;
       return [
         block(t('Boîte SMS opérateur','Carrier SMS inbox'),
@@ -1372,8 +1396,7 @@ return view.extend({
             line(box('label', '#' + m.id),
               Object.assign(action(t('Supprimer','Delete'), () => sendAction('sms-del:'+m.id), {id:'uw-sms-del-'+m.id}), {disabled: !win || sending})))))
             : note(t('Aucun SMS stocké sur la carte SIM.', 'No SMS stored on the SIM card.')),
-          !win ? note(t('Suppression disponible après armement de la console (ultra-mobile arm radio <IP_SONDE> --confirm).',
-            'Delete enabled after arming console (ultra-mobile arm radio <PROBE_IP> --confirm).')) : null)
+          !win && msgs.length ? lockedCard() : null)
       ].filter(Boolean);
     }
     function advanced(sys,g) {
@@ -1394,20 +1417,22 @@ return view.extend({
         const wifiLocked = () => {
           const sBytes = new TextEncoder().encode(wifiSsidDraft.trim()).length;
           const pBytes = new TextEncoder().encode(wifiPassDraft).length;
-          return !perfReady || sending || sBytes < 1 || sBytes > 32 || pBytes < 8 || pBytes > 63 ||
+          return sending || sBytes < 1 || sBytes > 32 || pBytes < 8 || pBytes > 63 ||
             /[\u0000-\u001f\u007f]/.test(wifiSsidDraft + wifiPassDraft);
         };
         const countries = ['CH','FR','BE','DE','IT','ES'];
         const countryBtns = box('flex', ...countries.map(cc =>
           action((wifiCountryDraft===cc?'✓ ':'')+cc, () => { wifiCountryDraft=cc; paint(); }, {id:'uw-wifi-cc-'+cc, 'aria-pressed':String(wifiCountryDraft===cc)})));
         const wifiApply = action(t('Activer / Enregistrer le Wi-Fi (5 GHz + 2,4 GHz)','Enable / Save Wi-Fi (5 GHz + 2.4 GHz)'), () => {
-          const payload = 'wifi:on:'+wifiCountryDraft+':'+encHex(wifiSsidDraft.trim())+':'+encHex(wifiPassDraft);
-          wifiPassDraft = '';
-          sendAction(payload);
+          if (wifiLocked() || !window.confirm(t('Enregistrer le Wi-Fi « ','Save Wi-Fi "')+wifiSsidDraft.trim()+t(' » et le relancer ? Les appareils connectés en Wi-Fi seront coupés quelques secondes.','" and restart it? Devices on Wi-Fi will drop for a few seconds.'))) return;
+          return saveWifi('on:'+wifiCountryDraft+':'+encHex(wifiSsidDraft.trim())+':'+encHex(wifiPassDraft));
         }, {id:'uw-wifi-apply', class:'uw-submit'});
         wifiApply.disabled = wifiLocked();
-        const wifiOff = action(t('Couper le Wi-Fi','Disable Wi-Fi'), () => { wifiPassDraft = ''; sendAction('wifi:off'); }, {id:'uw-wifi-off'});
-        wifiOff.disabled = !perfReady || sending || wifiInfo.enabled === false;
+        const wifiOff = action(t('Couper le Wi-Fi','Disable Wi-Fi'), () => {
+          if (!window.confirm(t('Couper le Wi-Fi ? Il faudra un câble ou une autre connexion au modem pour le rallumer.','Turn Wi-Fi off? You will need a cable or another connection to the modem to turn it back on.'))) return;
+          return saveWifi('off');
+        }, {id:'uw-wifi-off'});
+        wifiOff.disabled = sending || wifiInfo.enabled === false;
         const easyWifi = block(t('Wi-Fi 6 Facile (1 clic)','Easy Wi-Fi 6 (1-click)'),
           line(box('muted', wifiInfo.enabled === true ? t('Wi-Fi actif · SSID : ','Wi-Fi active · SSID: ') + curSsid : t('Wi-Fi actuellement coupé','Wi-Fi currently off')),
             box('badge', wifiInfo.enabled === true ? t('Activé','Enabled') : t('Désactivé','Disabled'))),
@@ -1420,8 +1445,10 @@ return view.extend({
           node('label', {'class':'uw-label'}, t('Pays (canaux autorisés)','Country (allowed channels)')),
           countryBtns,
           line(wifiApply, wifiOff),
-          !perfReady ? note(t('Déverrouillez l’enregistrement avec « Armer la console Radio & Perf » dans l’app UltraWRT (ou ultra-mobile arm radio 1.1.1.1 --confirm).',
-            'Unlock saving with "Arm Radio & Perf console" in the UltraWRT app (or ultra-mobile arm radio 1.1.1.1 --confirm).')) : null);
+          sending ? note(t('Enregistrement…','Saving…')) :
+          wifiResult==='applied' ? note(t('Réglage enregistré. Le Wi-Fi redémarre, comptez quelques secondes.','Saved. Wi-Fi is restarting, allow a few seconds.')) :
+          wifiResult==='error' ? box('warn',t('Réglage refusé par le modem. Vérifiez les champs puis réessayez.','The modem refused the settings. Check the fields and try again.')) :
+          wifiResult==='lost' ? box('warn',t('Pas de réponse du modem. Si vous étiez en Wi-Fi, reconnectez-vous puis actualisez pour vérifier l’état.','No reply from the modem. If you were on Wi-Fi, reconnect then refresh to check the state.')) : null);
         const wifiProInfo = expertBlock('Wi-Fi · 2,4 / 5 GHz',note(t('Vérifiez le pays réel, les canaux autorisés et la sécurité dans LuCI. Un réseau invité nécessite aussi une zone pare-feu distincte.',
           'Check the actual country, permitted channels and security in LuCI. Guest access also requires a separate firewall zone.')));
         const wifiProLinks = links([['network/wireless',t('Radios, canaux, sécurité et clients','Radios, channels, security and clients')],
@@ -1453,7 +1480,8 @@ return view.extend({
             action((dmzMode==='router'?'✓ ':'')+t('Routeur standard (NAT)','Standard router (NAT)'), ()=>{dmzMode='router';paint();}, {id:'uw-bridge-router','aria-pressed':String(dmzMode==='router')}),
             action((dmzMode==='dmz'?'✓ ':'')+t('DMZ / IP Passthrough','DMZ / IP Passthrough'), ()=>{dmzMode='dmz';paint();}, {id:'uw-bridge-dmz','aria-pressed':String(dmzMode==='dmz')})),
           dmzMode==='dmz' ? dmzIpIn : null,
-          dmzApply);
+          dmzApply,
+          perfReady ? null : lockedCard());
         return [dmzCard, interfaces(sys),
           links([['network/network',t('Interfaces, VLAN et IPv6','Interfaces, VLANs and IPv6')],
             ['network/dhcp',t('DHCP et réservations IP','DHCP and IP reservations')],['network/dns','DNS'],
@@ -1518,7 +1546,8 @@ return view.extend({
           action((schedModeDraft===m?'✓ ':'')+lbl, ()=>{schedModeDraft=m;paint();}, {id:'uw-sched-'+m,'aria-pressed':String(schedModeDraft===m)}))),
         schedModeDraft!=='off' ? box('flex', ...[2,3,4,5].map(h=>
           action((schedHourDraft===h?'✓ ':'')+String(h).padStart(2,'0')+':00', ()=>{schedHourDraft=h;paint();}, {id:'uw-sched-h-'+h,'aria-pressed':String(schedHourDraft===h)}))) : null,
-        schedApply);
+        schedApply,
+        perfReady ? null : note(t('Verrouillé : voir l’encadré ci-dessus.','Locked: see the box above.')));
       const extraTemps = [...g[5][1]];
       if (snapshot.temps?.md_4g != null) extraTemps.push(['Modem 4G', fmt(snapshot.temps.md_4g,'°C')]);
       if (snapshot.temps?.md_5g != null) extraTemps.push(['Modem 5G', fmt(snapshot.temps.md_5g,'°C')]);
@@ -1548,8 +1577,7 @@ return view.extend({
             counter(wanInfo.rx_dropped) && counter(wanInfo.tx_dropped) ? (wanInfo.rx_dropped + ' / ' + wanInfo.tx_dropped) : missing]
         ]), perfBtns, cakeIn, box('uw-expert-only', ttlBtns),
         line(benchIn, benchBtn), benchSummary,
-        note(t('Profil, TTL et benchmark pilotables via SSH (ultra-tune) ou ici après ultra-mobile arm radio <IP_SONDE> --confirm.',
-          'Profile, TTL and benchmark controllable via SSH (ultra-tune) or here after ultra-mobile arm radio <PROBE_IP> --confirm.'))),
+        perfReady ? null : lockedCard()),
         schedCard,
         hardware(sys,snapshot.temps),
         sysLinks,

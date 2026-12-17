@@ -1,6 +1,6 @@
 {
   "ultrawrt-radio-trial": {
-    "description": "Soumettre un essai radio unique autorisé par la console locale",
-    "write": {"ubus": {"ultra-radio": ["trial"]}}
+    "description": "Soumettre un essai radio autorisé par la console locale et régler le Wi-Fi",
+    "write": {"ubus": {"ultra-radio": ["trial", "wifi"]}}
   }
 }

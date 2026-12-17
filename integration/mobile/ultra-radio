@@ -2,12 +2,30 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # A separate write ACL. Only queue one typed request to an existing foreground
 # console window. This process never opens MIPC or runs any client-supplied text.
+# Wi-Fi needs no console window: LuCI already lets the same root session edit it.
 set -f
 umask 077
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
 case "$1:$2" in
-list:) echo '{"trial":{"proposal":"","window":""}}'; exit 0;;
+list:) echo '{"trial":{"proposal":"","window":""},"wifi":{"settings":""}}'; exit 0;;
 call:trial) ;;
+call:wifi)
+	fail() { echo '{"applied":false}'; exit 0; }
+	IFS= read -r payload || [ -n "$payload" ] || fail
+	[ "${#payload}" -le 768 ] || fail
+	settings=$(printf '%s\n' "$payload" | jsonfilter -q -e '@.settings') || fail
+	case "$settings" in ''|*[!A-Za-z0-9:]*) fail;; esac
+	printf '%s\n' "$settings" | grep -Eq '^(off|on:[A-Z]{2}:[0-9a-fA-F]{2,64}:[0-9a-fA-F]{16,126})$' || fail
+	busy=/tmp/ultrawrt-wifi.lock
+	mkdir "$busy" 2>/dev/null || fail
+	trap 'rmdir "$busy"' EXIT
+	# ultra-tune checks the country, name and key again before writing anything.
+	IFS=:
+	set -- $settings
+	unset IFS
+	ultra-tune wifi "$@" >/dev/null 2>&1 || fail
+	echo '{"applied":true}'
+	exit 0;;
 *) exit 1;;
 esac
 deny() { echo '{"queued":false}'; exit 0; }
