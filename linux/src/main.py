@@ -69,7 +69,7 @@ class Window(QMainWindow):
         for index in (0,1,2,3,4,6,5):
             self.add(side,self.nav[index])
         self.lang=self.btn('English' if not self.en else 'Français',self.language,'lang')
-        self.add(side,None,self.label('Linux    ·    0.1  ALPHA 3','model'),self.lang)
+        self.add(side,None,self.label('Linux    ·    0.1  BETA 1','model'),self.lang)
         main=self.box(False,14);main.layout().setContentsMargins(26,22,26,20)
         self.path=QLineEdit();self.path.setReadOnly(True);self.path.setPlaceholderText(self.tr2('Dossier privé de l’appareil|Private device folder'))
         self.stack=QStackedWidget();self.title=self.label('','title')
@@ -104,7 +104,7 @@ class Window(QMainWindow):
                               self.tr2('Linux 6.12.122 · kit local signé|Linux 6.12.122 · signed local kit')])
         self.sdk=QLineEdit();self.sdk.setReadOnly(True);self.sdk.setPlaceholderText('hsm_test_keys')
         self.add(self.pages[2],self.label('Construction expérimentale depuis votre sauvegarde. La première compilation peut prendre plusieurs heures.|Experimental build from your backup. The first build may take several hours.'),
-            self.card(self.label('OpenWrt 25.12.6','lead'),self.kernel,self.label('Git, Docker, Internet et clés SDK compatibles requis. Débranchez le modem pour cette étape. Les sources dpusta sont téléchargées puis exécutées localement.|Requires Git, Docker, Internet and matching SDK keys. Disconnect the modem for this step. Downloads and runs dpusta sources locally.'),self.row(self.btn('Vérifier les outils|Check tools',lambda:self.act('pre')),self.btn('Guide Linux|Linux guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.3/linux'))),self.row(self.sdk,self.btn('Clés SDK|SDK keys',self.choose_sdk)),self.btn('Construire et signer|Build and sign',lambda:self.act('build'),'primary')),
+            self.card(self.label('OpenWrt 25.12.6','lead'),self.kernel,self.label('Git, Docker, Internet et clés SDK compatibles requis. Débranchez le modem pour cette étape. Les sources dpusta sont téléchargées puis exécutées localement.|Requires Git, Docker, Internet and matching SDK keys. Disconnect the modem for this step. Downloads and runs dpusta sources locally.'),self.row(self.btn('Vérifier les outils|Check tools',lambda:self.act('pre')),self.btn('Guide Linux|Linux guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-beta.1/linux'))),self.row(self.sdk,self.btn('Clés SDK|SDK keys',self.choose_sdk)),self.btn('Construire et signer|Build and sign',lambda:self.act('build'),'primary')),
             self.card(self.label('boot-A.img    +    racine-A.img','lead'),self.btn('Contrôler les images locales|Check local images',lambda:self.act('images'))),None)
         self.target=QComboBox();self.target.addItems([self.tr2('A    •    Installation UltraWRT|A    •    Install UltraWRT'),self.tr2('B    •    Système d’origine|B    •    Stock system')])
         self.explain=self.label('')
@@ -118,7 +118,7 @@ class Window(QMainWindow):
             self.card(self.label('A    /    UltraWRT','lead'),self.label('Premier accès LuCI sur A · définissez un mot de passe unique avec passwd via SSH. SSH reste limité aux clés.|First LuCI login on A · set a unique password using passwd over SSH. SSH remains key-only.'),self.btn('Vérifier le noyau, les radios et le secours|Check kernel, radios and recovery',lambda:self.act('health')),self.btn('Tableau de bord par SSH|Dashboard over SSH',lambda:self.act('luci')),self.btn('Conserver A au démarrage|Keep A as the default',lambda:self.act('commit'),'primary')),
             self.card(self.label('B    /    Système d’origine|B    /    Original system','lead'),self.btn('Réactiver B et redémarrer|Reactivate B and restart',lambda:self.act('back'),'danger')),None)
         self.add(self.pages[5],self.card(self.label('Arcadyan AW1000 Ultra   /   MT6890','lead'),self.label('Alpha non validée sur matériel. Utilisez une liaison Ethernet directe et isolée. Comparez la clé SSH avant de saisir le mot de passe. Le dossier privé contient des secrets. Conservez-le sur un disque chiffré. Ne le partagez jamais.|Alpha, untested on hardware. Use an isolated direct Ethernet link. Check the SSH key before entering a password. The private folder contains secrets. Keep it on an encrypted drive and never share it.'),
-            self.btn('Guide du projet|Project guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.3/linux')),
+            self.btn('Guide du projet|Project guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-beta.1/linux')),
             self.btn('Atelier hors ligne|Offline workshop',lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(RES/'Atelier.html'))))),
             self.card(self.label('Linux   •   Docker','lead'),self.label('La détection Ethernet utilise iproute2 et ping. La construction nécessite Docker avec émulation ARM64. Lancez UltraWRT sans sudo.|Ethernet discovery uses iproute2 and ping. Builds require Docker with ARM64 emulation. Run UltraWRT without sudo.'),
             self.row(self.btn('Docker',lambda:self.link('https://docs.docker.com/engine/install/')))),None)
@@ -341,7 +341,7 @@ if __name__=='__main__':
             w.language()
         w.go(3);w.target.setCurrentIndex(1)
         required=('build.sh','tools/release/bundle.py','Atelier.html','Profil-initial.json','integration/preparer.py',
-                  'integration/mobile/passive-monitor.patch','integration/mobile/ultra-mobile',
+                  'integration/mobile/passive-monitor.patch','integration/mobile/wan.sh','integration/mobile/ultra-mobile',
                   'integration/mobile/ultra-radio','integration/mobile/ultra-radio.json',
                   'integration/mobile/ultra-cell.c','integration/extensions/ultra-extensions',
                   'integration/racine/usr/libexec/rpcd/telstra-cell',

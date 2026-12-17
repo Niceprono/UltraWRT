@@ -4,11 +4,11 @@
 
 UltraWRT is an independent project for the **Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). It adds a bilingual cellular status view to LuCI and includes offline tools for exploring the software and reviewing test results.
 
-**[Desktop 0.1.0 Alpha 3](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3)** · [A/B assistant](docs/Alpha-3.md). Install a prepared private build or retrieve a signed, encrypted update from a private GitHub repository. Downloading leaves installation disarmed. The desktop installer remains experimental.
+**[Desktop 0.1.0 Beta 1](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1)** · [A/B assistant](docs/Alpha-3.md). Install a prepared private build or retrieve a signed, encrypted update from a private GitHub repository. Downloading leaves installation disarmed. The desktop installer remains experimental.
 
 ## 4G and 5G dashboard on the AW1000 Ultra
 
-The [4e984ffc hardware test](docs/Essais.md#dashboard-4e984ffc) confirmed automatic boot on A, all nine dashboard tabs and unchanged recovery partitions on one AW1000 Ultra. The system tab shows the running build and both boot markers. Live LTE and NR measurements and cell locking still require testing with an active SIM.
+On one AW1000 Ultra, [build 125a1f9d](docs/Essais.md#dashboard-125a1f9d) booted automatically on A with all nine LuCI tabs working. Recovery slot B remained unchanged across the reboot. After a deliberate loss of the mobile IPv4 route, the WAN supervisor recovered on a new CCMNI interface in 29 seconds. DNS and HTTPS worked again. A separate radio trial reached 5G NSA on n8 with LTE B3. Cell locking and long-term reliability still need testing.
 
 Open **LuCI → Network → UltraWRT** for a bilingual dashboard with nine sections, signal placement comparisons, live charts and CSV export. Advanced settings stay in classic LuCI. Trial requests use a separate write permission. Local SSH diagnostics and temporary radio trials have separate safeguards. The pinned port already drains the CCMNI receive list. Physical latency gains remain unmeasured.
 
@@ -16,15 +16,15 @@ The Captures tab compares LTE and NR serving cells in saved ECELL frames and inc
 
 [Installation](docs/Installation.md) · [Recovery](docs/Recovery.md) · [Security](docs/Security.md) · [Hardware tests](docs/Hardware-validation.md) · [Dashboard](docs/Dashboard.md) · [Mobile](docs/Mobile.md) · [Networking](docs/Network.md) · [Extensions](docs/Extensions.md) · [Architecture](docs/Architecture.md) · [CCMNI](docs/CCMNI.md) · [Benchmarks](docs/Performance.md) · [Build and signatures](docs/Build.md) · [Comparison](docs/Competitive-analysis.md) · [Roadmap](docs/Roadmap.md). The detailed engineering notes are in French.
 
-## Desktop downloads · Alpha 3
+## Desktop downloads · Beta 1
 
-Alpha 3 bundles the LuCI sources for private builds. No flashable image is included. The default kernel remains 6.12.118. The optional signed 6.12.122 kit needs separate verification.
+Beta 1 bundles the LuCI sources for private builds. No flashable image is included. The default kernel remains 6.12.118. The optional signed 6.12.122 kit needs separate verification.
 
-**Windows x64 · alpha 3** — [Download](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3) · [English guide](windows/README.en.md) · [Source](windows/). Unsigned executable, hardware validation pending. Start by reading device versions. Only A is an installation target. B remains the fallback.
+**Windows x64 · beta 1** — [Download](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1) · [English guide](windows/README.en.md) · [Source](windows/). Unsigned executable, hardware validation pending. Start by reading device versions. Only A is an installation target. B remains the fallback.
 
-**Mac · alpha 3** — [Apple Silicon and Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3) · [English guide](macos/README.en.md) · [Source](macos/). Requires macOS 14 or later. No Apple notarization. Device installation through the app is unverified.
+**Mac · beta 1** — [Apple Silicon and Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1) · [English guide](macos/README.en.md) · [Source](macos/). Requires macOS 14 or later. No Apple notarization. Device installation through the app is unverified.
 
-**Linux x86-64 · alpha 3** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-alpha.3) · [English guide](linux/README.en.md) · [Source](linux/). First alpha launched in a Debian 13 virtual machine. Hardware tests pending.
+**Linux x86-64 · beta 1** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1) · [English guide](linux/README.en.md) · [Source](linux/). First alpha launched in a Debian 13 virtual machine. Hardware tests pending.
 
 ## Why UltraWRT?
 

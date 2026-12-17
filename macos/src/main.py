@@ -69,7 +69,7 @@ class Window(QMainWindow):
         for index in (0,1,2,3,4,6,5):
             self.add(side,self.nav[index])
         self.lang=self.btn('English' if not self.en else 'Français',self.language,'lang')
-        self.add(side,None,self.label('macOS    ·    0.1  ALPHA 3','model'),self.lang)
+        self.add(side,None,self.label('macOS    ·    0.1  BETA 1','model'),self.lang)
         main=self.box(False,14);main.layout().setContentsMargins(26,22,26,20)
         self.path=QLineEdit();self.path.setReadOnly(True);self.path.setPlaceholderText(self.tr2('Dossier privé de l’appareil|Private device folder'))
         self.stack=QStackedWidget();self.title=self.label('','title')
@@ -118,7 +118,7 @@ class Window(QMainWindow):
             self.card(self.label('A    /    UltraWRT','lead'),self.label('Premier accès LuCI sur A · définissez un mot de passe unique avec passwd via SSH. SSH reste limité aux clés.|First LuCI login on A · set a unique password using passwd over SSH. SSH remains key-only.'),self.btn('Vérifier le noyau, les radios et le secours|Check kernel, radios and recovery',lambda:self.act('health')),self.btn('Tableau de bord par SSH|Dashboard over SSH',lambda:self.act('luci')),self.btn('Conserver A au démarrage|Keep A as the default',lambda:self.act('commit'),'primary')),
             self.card(self.label('B    /    Système d’origine|B    /    Original system','lead'),self.btn('Réactiver B et redémarrer|Reactivate B and restart',lambda:self.act('back'),'danger')),None)
         self.add(self.pages[5],self.card(self.label('Arcadyan AW1000 Ultra   /   MT6890','lead'),self.label('Alpha non validée sur matériel. Utilisez une liaison Ethernet directe et isolée. Comparez la clé SSH avant de saisir le mot de passe. Le dossier privé contient des secrets. Conservez-le sur un disque chiffré. Ne le partagez jamais.|Alpha, untested on hardware. Use an isolated direct Ethernet link. Check the SSH key before entering a password. The private folder contains secrets. Keep it on an encrypted drive and never share it.'),
-            self.btn('Guide du projet|Project guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-alpha.3/macos')),
+            self.btn('Guide du projet|Project guide',lambda:self.link('https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-beta.1/macos')),
             self.btn('Atelier hors ligne|Offline workshop',lambda:QDesktopServices.openUrl(QUrl.fromLocalFile(str(RES/'Atelier.html'))))),
             self.card(self.label('macOS   •   Docker Desktop','lead'),self.label('Les outils en ligne de commande Apple et Docker Desktop sont requis uniquement pour construire les images. Autorisez le réseau local pour la détection Ethernet.|Apple Command Line Tools and Docker Desktop are required only to build images. Allow local network access for Ethernet detection.'),
             self.row(self.btn('Docker Desktop',lambda:self.link('https://www.docker.com/products/docker-desktop/')))),None)
@@ -339,7 +339,7 @@ if __name__=='__main__':
             w.language()
         w.go(3);w.target.setCurrentIndex(1)
         required=('build.sh','tools/release/bundle.py','Atelier.html','Profil-initial.json','integration/preparer.py',
-                  'integration/mobile/passive-monitor.patch','integration/mobile/ultra-mobile',
+                  'integration/mobile/passive-monitor.patch','integration/mobile/wan.sh','integration/mobile/ultra-mobile',
                   'integration/mobile/ultra-radio','integration/mobile/ultra-radio.json',
                   'integration/mobile/ultra-cell.c','integration/extensions/ultra-extensions',
                   'integration/racine/usr/libexec/rpcd/telstra-cell',

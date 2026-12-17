@@ -10,13 +10,17 @@ esac
 export LC_ALL=C
 wan=$(ifstatus wan 2>/dev/null)
 get() { printf '%s\n' "$wan" | jsonfilter -q -e "@.$1"; }
-dev=$(get l3_device)
-[ -n "$dev" ] || dev=$(get device)
-case "$dev" in ''|*[!a-zA-Z0-9_.-]*|.*) dev= ;; esac
+. /usr/libexec/telstra/wan.sh || exit 1
+dev=$(uw_snapshot "$wan"); health=$?
+case "$health" in
+    0) up=true;;
+    1) up=false;;
+    *) dev=; up=unknown; [ "$(get up)" != false ] || up=false;;
+esac
 # Emit a closed vocabulary of system fields, then the modem response.
 {
-    echo "up $(get up)"
-    echo "connected $(get uptime)"
+    echo "up $up"
+    [ "$up" != true ] || echo "connected $(get uptime)"
     echo "device $dev"
     if [ -n "$dev" ]; then
         for c in rx_bytes tx_bytes; do

@@ -42,6 +42,7 @@ def add_file(source, target, mode='100755'):
     return (f'diff --git a/{target} b/{target}\nnew file mode {mode}\n' +
             ''.join(difflib.unified_diff([],content.splitlines(True),'/dev/null','b/'+target)))
 prefix='openwrt612/files/usr/'
+patch+=add_file('mobile/wan.sh', prefix+'libexec/telstra/wan.sh','100644')
 patch+=add_file('mobile/ultra-mobile', prefix+'sbin/ultra-mobile')
 patch+=add_file('mobile/ultra-radio', prefix+'libexec/rpcd/ultra-radio')
 patch+=add_file('mobile/ultra-radio.json', prefix+'share/rpcd/acl.d/ultra-radio.json','100644')

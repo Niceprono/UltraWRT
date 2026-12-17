@@ -8,13 +8,8 @@ lock=/tmp/ultrawrt-radio
 die() { echo "$1" >&2; exit 1; }
 bounded() { timeout -k 3 20 "$@" 2>/dev/null; }
 field() { printf '%s\n' "$1" | jsonfilter -q -e "$2" 2>/dev/null; }
-mobile_dev() {
-	[ "$(field "$1" '@.proto')" = telstra ] && [ "$(field "$1" '@.up')" = true ] || return 1
-	d=$(field "$1" '@.l3_device')
-	case "$d" in ccmni[0-9]*) ;; *) return 1;; esac
-	case "${d#ccmni}" in *[!0-9]*) return 1;; esac
-	[ "${#d}" -le 15 ] && [ -d "/sys/class/net/$d" ] && echo "$d"
-}
+. /usr/libexec/telstra/wan.sh || exit 1
+mobile_dev() { uw_snapshot "$1"; }
 read_at() { bounded telstra-at "$1" || return 1; }
 sim() {
 	reply=$(read_at 'AT+CPIN?') || { echo unknown; return; }
@@ -27,8 +22,8 @@ sim() {
 status() {
 	w=$(bounded ifstatus wan) || w=
 	v=$(bounded ifstatus wan_6) || v=
-	if dev=$(mobile_dev "$w"); then echo "wan=$dev"; else echo wan=down_or_unknown; fi
-	case "$(field "$w" '@["ipv4-address"][0].address')" in
+	if dev=$(mobile_dev "$w"); then echo "wan=$dev"; else dev=; echo wan=down_or_unknown; fi
+	case "$dev" in
 		?*) echo ipv4_address=reported;; *) echo ipv4_address=unknown;;
 	esac
 	case "$(field "$v" '@["ipv6-address"][0].address')$(field "$v" '@["ipv6-prefix"][0].address')" in
@@ -181,7 +176,7 @@ valid_probe() {
 		{for(i=1;i<=4;i++) if($i=="" || $i~/^0[0-9]/ || $i>255) exit 1}'
 }
 reachable() {
-	[ "$(mobile_dev "$(bounded ifstatus wan)")" = "$dev" ] &&
+	dev=$(mobile_dev "$(bounded ifstatus wan)") &&
 		ping -n -c 1 -W 2 -I "$dev" "$probe" >/dev/null 2>&1
 }
 write_checked() {
@@ -197,7 +192,7 @@ write_checked() {
 	fi
 }
 finish() {
-	rc=$?
+	rc=$?; trial_rc=$rc
 	trap - EXIT
 	trap '' INT TERM HUP PIPE
 	if [ "$armed" = yes ]; then
@@ -205,8 +200,15 @@ finish() {
 			echo 'radio=restored'
 			if ! reachable; then
 				echo 'link=unverified'
-				protected && bounded ifup wan >/dev/null
+				# An unreachable remote probe alone is not proof of a broken WAN.
 				rc=3
+				stale=$(uw_current); why=$?
+				if [ "$why" = 1 ] && protected && uw_resume "$stale"; then
+					for wait_s in 1 2 3 4 5; do
+						sleep 2
+						if reachable; then echo 'link=recovered'; rc=$trial_rc; break; fi
+					done
+				fi
 			fi
 		else
 			echo 'radio=restore_failed' >&2

@@ -18,15 +18,21 @@ class Backend(unittest.TestCase):
         self.base = Path(tmp.name)
         # Keep Linux CPU accounting deterministic, even on hosts without procfs.
         self.rpc = self.base / 'rpc'
-        self.rpc.write_text(RPC.read_text().replace('/proc/stat', './cpu-stat')
+        self.rpc.write_text(RPC.read_text().replace('/usr/libexec/telstra/wan.sh','./wan.sh')
+                            .replace('/sys/class/net/', './net/').replace('/proc/stat', './cpu-stat')
                             .replace('/rom/etc/telstra-image', './image-id')
                             .replace('/tmp/bootguard.ok', './guard-ok')
                             .replace('/tmp/telstra/OK', './platform-ok'))
         (self.base / 'cpu-stat').write_text('cpu  41 1 12 90 6 3 4 2 7 0\n')
+        lib=(ROOT/'integration/mobile/wan.sh').read_text().replace('/sys/class/net/', './net/')
+        (self.base/'wan.sh').write_text(lib.replace('ip -4 ','./ip -4 '))
+        (self.base/'net/ccmni2').mkdir(parents=True)
+        (self.base/'net/ccmni2/carrier').write_text('1\n')
         for name, code in {
+            'ip': 'echo "inet 192.0.2.42/32"; echo "default dev ccmni2"',
             'ifstatus': 'echo "{}"',
             'uci': 'echo 0',
-            'jsonfilter': 'case "$3" in @.up) echo true;; @.uptime) echo 304;; esac',
+            'jsonfilter': 'case "$3" in @.up) echo true;; @.uptime) echo 304;; @.proto) echo telstra;; @.pending) echo false;; @.l3_device) echo ccmni2;; *ipv4*) echo 192.0.2.42;; esac',
             'telstra-at': 'printf "%s\\n" "$AT"',
         }.items():
             path = self.base/name
@@ -75,6 +81,13 @@ class Backend(unittest.TestCase):
         self.assertEqual(r['nr'], [1,3,5,7,8,20,28,38,40,41,77,78,79])
         for bad in [mask+'\n'+mask,mask[:-3],mask.replace('D','X')]:
             self.assertEqual(self.call(bad)['radioTrial']['lte'], [])
+
+    def test_stale_wan(self):
+        self.assertEqual(self.call()['wan']['device'], 'ccmni2')
+        (self.base/'net/ccmni2/carrier').write_text('0\n')
+        data = self.call()['wan']
+        self.assertIs(data['up'], False)
+        self.assertIsNone(data['uptime'])
 
     def test_lte(self):
         s = self.call('+CPIN: READY\r\n+COPS: 0,2,"22801",7\n+CEREG: 2,5\n+ERAT: 0,0,19\n'
