@@ -123,10 +123,14 @@ esac
               echo "sms_used $su"; echo "sms_total $st_tot"
               if [ "$su" -gt 0 ] 2>/dev/null; then
                   "$cell_bin" sms-text >/dev/null 2>&1
-                  echo "SMS_BEGIN"
-                  "$cell_bin" sms-list 2>/dev/null | tr -d '\r' | head -c 16384
-                  echo ""
-                  echo "SMS_END"
+                  # Prefer the listing that keeps messages unread. Fall back if unsupported.
+                  sms_raw=$("$cell_bin" sms-peek 2>/dev/null | tr -d '\r' | head -c 16384)
+                  case "$sms_raw" in
+                      *+CMGL:*) ;;
+                      *) sms_raw=$("$cell_bin" sms-list 2>/dev/null | tr -d '\r' | head -c 16384);;
+                  esac
+                  # Senders choose the text: the prefix keeps it apart from status fields.
+                  printf '%s\n' "$sms_raw" | sed 's/^/SMS|/'
               fi
           fi
         )
@@ -152,7 +156,7 @@ esac
     [ "$w_dis0" = 0 ] || [ "$w_dis1" = 0 ] && echo "wifi_on 1" || echo "wifi_on 0"
     w_ssid=$(uci -q get wireless.default_radio0.ssid 2>/dev/null)
     [ -n "$w_ssid" ] || w_ssid=$(uci -q get wireless.default_radio1.ssid 2>/dev/null)
-    [ -n "$w_ssid" ] && echo "wifi_name $w_ssid"
+    [ -n "$w_ssid" ] && printf 'wifi_name %s\n' "$w_ssid"
     w_cc=$(uci -q get wireless.radio0.country 2>/dev/null)
     [ -n "$w_cc" ] || w_cc=$(uci -q get wireless.radio1.country 2>/dev/null)
     [ -n "$w_cc" ] && echo "wifi_country $w_cc"
@@ -179,18 +183,34 @@ esac
     TELSTRA_WAIT=15 telstra-at "AT+COPS?" "AT+CEREG?" "AT+C5GREG?" "AT+ERAT?" AT+ECSQ AT+ECELL "AT+ECAINFO?" "AT+CPIN?" AT+CGMR "AT+EPBSEH?" 2>/dev/null | tr -d '\r' | head -c 16384
 } | awk -v plmn_db="${ULTRAWRT_PLMN_DB:-/usr/share/telstra/plmn.tsv}" '
 function q(x) { return (x ~ /^[A-Za-z0-9 ._()+:-]+$/ && length(x)<=64) ? "\"" x "\"" : "null" }
-function jesc(s, max) {
- gsub(/[\001-\037\177]/, " ", s); gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s)
- if (max>0 && length(s)>max) s=substr(s,1,max)
- return "\"" s "\""
+# Quote untrusted bytes as JSON: cut to max bytes between characters, then escape.
+function jesc(s, max,  i,j,k,n,c,b,x,out,used) {
+ if (!high) for (high=128; high<256; high++) ord[sprintf("%c",high)]=high
+ n=length(s)
+ for (i=1; i<=n; i+=k) {
+  c=substr(s,i,1); k=1; b=(c in ord) ? ord[c] : 0
+  if (b) {
+   k=(b>=194 && b<=223) ? 2 : (b>=224 && b<=239) ? 3 : (b>=240 && b<=244) ? 4 : 1
+   for (j=1; j<k; j++) {
+    c=substr(s,i+j,1); x=(c in ord) ? ord[c] : 0
+    if (x<128 || x>191 || (j==1 && ((b==224 && x<160) || (b==237 && x>159) || (b==240 && x<144) || (b==244 && x>143)))) k=1
+   }
+   c=(k>1) ? substr(s,i,k) : "?"
+  } else if (c=="\\" || c=="\"") c="\\" c
+  else if (c ~ /[\001-\037\177]/) c=" "
+  used+=k; if (used>max) break
+  out=out c
+ }
+ return "\"" out "\""
 }
 function sms_flush() {
  if (sms_cur_id!="" && sms_cnt<20) {
   sms_cnt++
   sms_list=arr(sms_list,"{\"id\":" sms_cur_id ",\"unread\":" (sms_cur_unr?"true":"false") ",\"sender\":" jesc(sms_cur_snd,40) ",\"timestamp\":" jesc(sms_cur_ts,40) ",\"text\":" jesc(sms_cur_txt,200) "}")
  }
- sms_cur_id=""; sms_cur_txt=""
+ sms_cur_id=""; sms_cur_txt=""; sms_end=""
 }
+function sms_add(x) { sms_cur_txt=(sms_cur_txt=="" ? x : sms_cur_txt " " x) }
 function uint(x) { return x ~ /^(0|[1-9][0-9]*)$/ && length(x)<=16 ? x : "null" }
 function num(x) { return x ~ /^[0-9]+([.][0-9]+)?$/ && length(x)<=16 ? x : "null" }
 function kb(x) {return uint(x)!="null" ? sprintf("%.0f",1024*x) : "null"}
@@ -210,26 +230,28 @@ function radio(r) {
  return "\"band\":" q(band[r]) ",\"pci\":" uint(pci[r]) ",\"rssi\":" db(rssi[r],-150,-1) ",\"rsrp\":" db(rsrp[r],-160,-1) ",\"rsrq\":" db(rsrq[r],-45,20) ",\"sinr\":" db(sinr[r],-50,60)
 }
 !modem {
- if ($0=="MODEM") {in_sms=0; sms_flush(); modem=1; next}
- if ($0=="SMS_BEGIN") {in_sms=1; next}
- if ($0=="SMS_END") {in_sms=0; sms_flush(); next}
- if (in_sms) {
-  if ($0 ~ /^\+CMGL: [0-9]+,/) {
+ if ($0=="MODEM") {sms_flush(); modem=1; next}
+ if (substr($0,1,4)=="SMS|") {
+  row=substr($0,5)
+  if (row ~ /^\+CMGL: [0-9]+,/) {
+   if (sms_end!="") sms_add(sms_end)
    sms_flush()
-   line=substr($0,8); k=split(line,sp,",")
+   line=substr(row,8); k=split(line,sp,",")
    if (sp[1]~/^[0-9]+$/ && sp[1]+0<=255) {
     sms_cur_id=sp[1]
     sms_cur_unr=(index(sp[2],"UNREAD")>0)
     gsub(/"/,"",sp[3]); sms_cur_snd=sp[3]
     ts=(k>=6 ? sp[5] "," sp[6] : sp[5]); gsub(/"/,"",ts); sms_cur_ts=ts
    }
-  } else if ($0=="OK" || $0 ~ /^\+?CME ERROR/ || $0 ~ /^\+?CMS ERROR/) {
-   sms_flush()
-  } else if (sms_cur_id!="" && $0!="") {
-   sms_cur_txt=(sms_cur_txt=="" ? $0 : sms_cur_txt " " $0)
+  } else if (sms_cur_id!="" && row!="") {
+   # Only the last status line ends the listing. Earlier ones belong to a message.
+   if (sms_end!="") {sms_add(sms_end); sms_end=""}
+   if (row=="OK" || row ~ /^\+?CM[ES] ERROR/) sms_end=row
+   else sms_add(row)
   }
   next
  }
+ if ($1=="wifi_name") {wifi_name=substr($0,11); next}
  if ($1=="link" && $2 ~ /^(eth[0-9]+|lan[0-9]+|br-lan|ccmni[0-9]+|phy[0-9]+-ap[0-9]+|wlan[0-9]+)$/)
     links=arr(links,"{\"name\":" q($2) ",\"up\":" ($3=="up"?"true":($3=="down"?"false":"null")) "}")
  if ($1=="thermal" && $3 ~ /^-?[0-9]+$/ && $3>=-50000 && $3<=180000) tmap[$2]=$3/1000
@@ -379,7 +401,7 @@ END {
  printf "\"schedule\":{\"mode\":%s,\"hour\":%s},",q(smode),shour
  printf "\"sms\":{\"used\":%s,\"total\":%s,\"messages\":[%s]},",uint(v["sms_used"]),uint(v["sms_total"]),sms_list
  wcc=(v["wifi_country"] ~ /^[A-Z][A-Z]$/ ? "\"" v["wifi_country"] "\"" : "null")
- printf "\"wifi\":{\"enabled\":%s,\"ssid\":%s,\"country\":%s},",bool01(v["wifi_on"]),(v["wifi_name"]!=""?jesc(v["wifi_name"],32):"null"),wcc
+ printf "\"wifi\":{\"enabled\":%s,\"ssid\":%s,\"country\":%s},",bool01(v["wifi_on"]),(wifi_name!=""?jesc(wifi_name,32):"null"),wcc
  printf "\"system\":{\"uptime\":%s,\"kernel\":%s,\"release\":%s,\"slot\":%s,\"clients\":%s,",uint(v["uptime"]),q(v["kernel"]),q(v["release"]),q(v["slot"]),uint(v["leases"])
  printf "\"image\":%s,\"bootguard\":%s,\"platform\":%s,",q(v["image"]),flag(v["bootguard"]),flag(v["platform"])
  printf "\"cpu_total\":%s,\"cpu_idle\":%s,\"memory_total\":%s,\"memory_available\":%s,",uint(v["ticks"]),uint(w["ticks"]),kb(v["MemTotal:"]),kb(v["MemAvailable:"])

@@ -144,7 +144,7 @@ const richFixture={
   apn:{apn:'internet',roaming:true},
   dmz:{target_ip:'192.168.1.50'},
   schedule:{mode:'reconnect',hour:4},
-  wifi:{enabled:false,ssid:'OpenWrt',country:'CH'},
+  wifi:{enabled:false,ssid:'Le Wi-Fi',country:'CH'},
   sms:{used:1,total:30,messages:[{id:1,unread:true,sender:'CarrierInfo',timestamp:'26/12/17,22:00:00+04',text:'Welcome to 5G'}]},
   wan:{...fixture.wan,mtu:1500,rx_dropped:0,tx_dropped:0}
 };
@@ -247,9 +247,25 @@ assert.deepEqual(api.readPlaces(),[]);
   assert(text().includes('TTL 65'));assert(text().includes('52 ms'));
   find('button','SMS').click();
   assert(text().includes('CarrierInfo'));assert(text().includes('Welcome to 5G'));
+  // An armed console enables the typed forms at once, not at the next refresh.
+  answer={...richFixture,radioTrial:{...richFixture.radioTrial,kind:'radio',window:'a'.repeat(32)}};
+  await btn.click();
+  const byId=id=>page.all.find(x=>x.attrs.id===id);
+  const type=(id,value)=>{const x=byId(id);x.value=value;x.input();};
+  find('button','Wi-Fi').click();
+  assert.equal(byId('uw-wifi-ssid').value,'Le Wi-Fi');
+  assert.equal(byId('uw-wifi-apply').disabled,true);
+  type('uw-wifi-pass','a'.repeat(8));assert.equal(byId('uw-wifi-apply').disabled,false);
+  type('uw-wifi-pass','a'.repeat(7));assert.equal(byId('uw-wifi-apply').disabled,true);
+  find('button','Mobile').click();
+  type('uw-apn-input','-bad');assert.equal(byId('uw-apn-apply').disabled,true);
+  type('uw-apn-input','orange');assert.equal(byId('uw-apn-apply').disabled,false);
+  find('button','Réseau local').click();
+  type('uw-bridge-ip','8.8.8.8');assert.equal(byId('uw-bridge-apply').disabled,true);
+  type('uw-bridge-ip','192.168.1.60');assert.equal(byId('uw-bridge-apply').disabled,false);
   find('button','Captures').click();
   clock+=15000;await tick();await btn.click();
-  assert.equal(calls,10);
+  assert.equal(calls,11);
   assert(text().includes('Aucune capture'));
   page.isConnected=false;await tick();assert.equal(tick,null);
   console.log('OK · ACL, 5 lectures simulées, FR/EN, polling, débits, CPU, placement, CSV');
