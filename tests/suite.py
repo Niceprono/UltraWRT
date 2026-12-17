@@ -58,7 +58,7 @@ def integration(upstream):
                              ('ultra-radio.json', 'openwrt612/files/usr/share/rpcd/acl.d/ultra-radio.json')]:
             assert (tree/dest).read_bytes() == (INT/'mobile'/source).read_bytes()
         assert (tree/'openwrt612/files/usr/libexec/rpcd/ultra-radio').stat().st_mode & 0o111
-        for path in ['mobile/ultra-mobile','extensions/ultra-extensions']:
+        for path in ['mobile/ultra-mobile','mobile/ultra-tune','extensions/ultra-extensions']:
             installed = tree/'openwrt612/files/usr/sbin'/Path(path).name
             if not installed.stat().st_mode & 0o111 or installed.read_bytes()!=(INT/path).read_bytes():
                 raise RuntimeError(installed)
@@ -86,7 +86,7 @@ def main():
     run(*py,'-m','unittest','discover','-s','tests/security')
     run('node','integration/test-luci.cjs')
     for file in sorted([ROOT/"tests/qemu-user.sh",*INT.rglob('*.sh'),INT/'racine/usr/libexec/rpcd/telstra-cell',
-                        INT/'mobile/ultra-radio',INT/'mobile/ultra-mobile',INT/'extensions/ultra-extensions',
+                        INT/'mobile/ultra-radio',INT/'mobile/ultra-mobile',INT/'mobile/ultra-tune',INT/'extensions/ultra-extensions',
                         ROOT/'linux/AppRun', *ROOT.glob('*/**/resources/build.sh')]):
         shell = 'bash' if 'bash' in file.read_text().splitlines()[0] else 'sh'
         run(shell,'-n',file)

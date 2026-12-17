@@ -21,6 +21,7 @@ src/resources/integration/racine/usr/libexec/rpcd/telstra-cell integration/racin
 src/resources/integration/mobile/passive-monitor.patch integration/mobile/passive-monitor.patch
 src/resources/integration/mobile/wan.sh integration/mobile/wan.sh
 src/resources/integration/mobile/ultra-mobile integration/mobile/ultra-mobile
+src/resources/integration/mobile/ultra-tune integration/mobile/ultra-tune
 src/resources/integration/extensions/ultra-extensions integration/extensions/ultra-extensions
 src/resources/tools/release/bundle.py tools/release/bundle.py
 src/resources/integration/mobile/ultra-radio integration/mobile/ultra-radio

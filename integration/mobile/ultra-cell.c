@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only
  * MIPC transport adapted from dpusta/telstra-5g-modem-2 full/at/telstra-bands.c.
- * Only called by the local trial worker while holding the shared CLI lock.
+ * Supports native MediaTek T750 cell lock (AT+EMMCHLCK) and Fibocom fallback
+ * (AT+GTCELLLOCK). Only called by local radio helpers holding cli.lock.
  */
 #include <ctype.h>
 #include <dlfcn.h>
@@ -27,11 +28,22 @@ static int number(const char *s, unsigned max)
 
 static int command(int argc, char **argv, char cmd[64])
 {
-	if (argc == 2 && !strcmp(argv[1], "test")) strcpy(cmd, "AT+GTCELLLOCK=?");
-	else if (argc == 2 && !strcmp(argv[1], "read")) strcpy(cmd, "AT+GTCELLLOCK?");
-	else if (argc == 2 && !strcmp(argv[1], "clear")) strcpy(cmd, "AT+GTCELLLOCK=0");
+	/* Native MediaTek T750 cell lock (AT+EMMCHLCK) */
+	if (argc == 2 && !strcmp(argv[1], "test")) strcpy(cmd, "AT+EMMCHLCK=?");
+	else if (argc == 2 && !strcmp(argv[1], "read")) strcpy(cmd, "AT+EMMCHLCK?");
+	else if (argc == 2 && !strcmp(argv[1], "clear")) strcpy(cmd, "AT+EMMCHLCK=0");
 	else if (argc == 4 && (!strcmp(argv[1], "4") || !strcmp(argv[1], "5"))) {
 		int nr = argv[1][0] == '5';
+		if (!number(argv[2], nr ? 3279165 : 262143) ||
+		    !number(argv[3], nr ? 1007 : 503)) return 0;
+		snprintf(cmd, 64, "AT+EMMCHLCK=1,%d,0,%s,%s", nr ? 11 : 7, argv[2], argv[3]);
+	}
+	/* Fibocom / GTCELLLOCK fallback for alternate T750 firmware variants */
+	else if (argc == 2 && !strcmp(argv[1], "gt-test")) strcpy(cmd, "AT+GTCELLLOCK=?");
+	else if (argc == 2 && !strcmp(argv[1], "gt-read")) strcpy(cmd, "AT+GTCELLLOCK?");
+	else if (argc == 2 && !strcmp(argv[1], "gt-clear")) strcpy(cmd, "AT+GTCELLLOCK=0");
+	else if (argc == 4 && (!strcmp(argv[1], "gt4") || !strcmp(argv[1], "gt5"))) {
+		int nr = argv[1][2] == '5';
 		if (!number(argv[2], nr ? 3279165 : 262143) ||
 		    !number(argv[3], nr ? 1007 : 503)) return 0;
 		snprintf(cmd, 64, "AT+GTCELLLOCK=1,%d,0,%s,%s", nr, argv[2], argv[3]);

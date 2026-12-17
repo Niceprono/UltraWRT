@@ -96,7 +96,7 @@ class Netifd(Sandbox):
             self.run_sh('-n', path)
         source = (self.root / names[0]).read_text()
         self.write('setup', 'INCLUDE_ONLY=1\n' + source.replace('/tmp/telstra/OK', './missing') + """
-json_get_vars() { apn=$APN; rat_mode=$RAT; band_mask=$MASK; probe_ipv4=$PROBE; }
+json_get_vars() { apn=$APN; rat_mode=$RAT; band_mask=$MASK; band_mask_hw=$MASK_HW; cell_lock=$CELL_LOCK; probe_ipv4=$PROBE; }
 tfail() { echo "$2"; }
 proto_telstra_setup wan
 """)
@@ -123,7 +123,10 @@ proto_telstra_setup wan
             ('PROBE', '192.0.2.1', 'MODEM_DATA_NOT_READY'),
             ('PROBE', '111.2.3.256', 'BAD_PROBE'), ('PROBE', '127.0.0.1', 'BAD_PROBE'),
             ('PROBE', '224.0.0.1', 'BAD_PROBE'), ('PROBE', '10.0.0.01', 'BAD_PROBE'),
-            ('PROBE', '10.0.0.1\ntext', 'BAD_PROBE'), ('PROBE', 'example.org', 'BAD_PROBE')
+            ('PROBE', '10.0.0.1\ntext', 'BAD_PROBE'), ('PROBE', 'example.org', 'BAD_PROBE'),
+            ('CELL_LOCK', '4:1850:235', 'MODEM_DATA_NOT_READY'),
+            ('CELL_LOCK', '3:1850:235', 'BAD_CELL_LOCK'),
+            ('CELL_LOCK', '4:1850:235;id', 'BAD_CELL_LOCK')
         ]:
             with self.subTest(k=k, v=v):
                 self.assertEqual(self.run_sh('setup', code=1, **{k: v}), expected)
@@ -313,12 +316,72 @@ esac
         self.assertEqual(self.writes(),['5 640320 1007','clear'])
 
     def test_lock_refused(self):
-        for opts in [dict(ACT="13"), dict(CAPS="ERROR"), dict(CAPS="(0,1),(0,1),(0,1),(0-900),(0-503)"), dict(INITIAL="1,0,0,1500,17"),
+        for opts in [dict(CAPS="ERROR"), dict(CAPS="(0,1),(0,1),(0,1),(0-900),(0-503)"), dict(INITIAL="1,0,0,1500,17"),
                      dict(CH="1600"),dict(PCI="503"),dict(SIM="SIM PIN")]:
             self.dashboard("cell:4:1500:17",code=1,**opts)
             self.assertFalse((self.root/'writes').exists())
+        # 5G SA lock must still be refused when modem is on 5G NSA (act=13)
+        self.dashboard("cell:5:640320:1007",code=1,ACT="13",RAT="11",CH="640320",PCI="1007")
+        self.assertFalse((self.root/'writes').exists())
         self.dashboard("cell:4:1500:504",PCI="504",code=1)
         self.assertFalse((self.root/'writes').exists())
+
+    def test_nsa_anchor_and_mtk_emmchlck(self):
+        # Real AW1000 Ultra T750 uses AT+EMMCHLCK with +ECELL rat=7 and supports LTE anchor lock on 5G NSA (act=13).
+        self.fake("flock", "exit 0")
+        self.fake("ultra-cell", """
+case "$1" in
+    test) echo "+EMMCHLCK: (0-1),(0,2,7),(0,1),(0-46589),(0-511)";;
+    read) echo "+EMMCHLCK: $(cat cell)";;
+    clear) echo clear >> writes; echo 0 > cell;;
+    4) echo "$*" >> writes; echo "1,7,0,$2,$3,0" > cell;;
+    *) exit 1;;
+esac
+""")
+        self.write("cell", "0\n")
+        out = self.run_sh("ultra-mobile", "try", "cell", "4:1850:235", "192.0.2.2", "--confirm",
+                          ACT="13", RAT="7", CH="1850", PCI="235")
+        self.assertIn("radio=restored", out)
+        self.assertEqual(self.writes(), ["4 1850 235", "clear"])
+
+    def test_apply_persistent_commit_and_rollback(self):
+        self.fake("uci", """
+case "$1:$2:$3" in
+    -q:get:network.wan.proto) echo telstra;;
+    -q:get:network.wan.band_steer) echo "$STEER";;
+    -q:get:network.wan.band_mask) cat uci_mask 2>/dev/null;;
+    -q:get:network.wan.band_mask_hw) cat uci_hw 2>/dev/null;;
+    -q:get:network.wan.rat_mode) cat uci_rat 2>/dev/null;;
+    -q:get:network.wan.cell_lock) cat uci_lock 2>/dev/null;;
+    set:network.wan.band_mask_hw=*) printf '%s\\n' "${2#*=}" > uci_hw;;
+    set:network.wan.band_mask=*) printf '%s\\n' "${2#*=}" > uci_mask;;
+    set:network.wan.rat_mode=*) printf '%s\\n' "${2#*=}" > uci_rat;;
+    set:network.wan.cell_lock=*) printf '%s\\n' "${2#*=}" > uci_lock;;
+    -q:delete:network.wan.cell_lock) rm -f uci_lock;;
+    -q:delete:network.wan.band_mask) rm -f uci_mask;;
+    commit:network:*) echo commit >> uci_commits;;
+esac
+""")
+        # 8-hex LTE mask from real AW1000 Ultra T750 must normalize cleanly and persist on apply
+        self.write("mask", "0000009a 00000091 080000D5 080800D5000001A000007000\n")
+        out = self.run_sh("ultra-mobile", "apply", "bands", "3,7:78", "192.0.2.2", "--confirm")
+        self.assertIn("radio=applied", out)
+        self.assertIn("persistent=yes", out)
+        self.assertEqual((self.root/"uci_hw").read_text().strip(), "0000009A 00000091 080000D500000000 080800D5000001A000007000")
+        self.assertEqual((self.root/"uci_mask").read_text().strip(), "0000009A 00000091 0000004400000000 000000000000000000002000")
+        # Re-enabling a previously disabled band (B1, n28) works because band_mask_hw is preserved
+        out2 = self.run_sh("ultra-mobile", "apply", "bands", "1,3,7:28,78", "192.0.2.2", "--confirm")
+        self.assertIn("radio=applied", out2)
+        # If probe drops during apply, it rolls back and does NOT overwrite UCI
+        before_rat = (self.root/"uci_rat").read_text() if (self.root/"uci_rat").exists() else None
+        out3 = self.run_sh("ultra-mobile", "apply", "rat", "15", "192.0.2.2", "--confirm", code=1, DROP="1")
+        self.assertIn("radio=restored", out3)
+        self.assertEqual((self.root/"uci_rat").read_text() if (self.root/"uci_rat").exists() else None, before_rat)
+        # Reset bands restores full hardware mask and clears network.wan.band_mask
+        out4 = self.run_sh("ultra-mobile", "reset-bands", "--confirm")
+        self.assertIn("bands=reset", out4)
+        self.assertFalse((self.root/"uci_mask").exists())
+        self.assertEqual((self.root/"uci_rat").read_text().strip(), "21")
 
     def test_lock_restore_failed(self):
         self.dashboard("cell:4:1500:17",code=4,STUCK="1")
@@ -334,6 +397,15 @@ esac
             self.assertIn("wan=ccmni2", out)
             self.assertIn("ipv6_address_or_prefix=reported", out)
             self.assertNotRegex(out, r'private|untrusted|192\.0|db8')
+            self.assertIn("ipv4_address=reported", out)
+        # An IPv6-only link is usable, but must never claim an IPv4 address.
+        out = self.run_sh('ultra-mobile', 'status', IPV6_ONLY='1')
+        self.assertIn("wan=ccmni2", out)
+        self.assertIn("ipv4_address=unknown", out)
+        # An address on a link the kernel contradicts is not reported either.
+        out = self.run_sh('ultra-mobile', 'status', ROUTE='eth0')
+        self.assertIn("wan=down_or_unknown", out)
+        self.assertIn("ipv4_address=unknown", out)
         self.assertFalse((self.root / "writes").exists())
 
     def test_refusals(self):
@@ -409,6 +481,101 @@ esac
         self.write('mask', self.mask + '\n+EPBSEH: ' + self.mask)
         self.trial('lte', '3', code=1)
         self.assertFalse((self.root / 'writes').exists())
+
+
+class Tune(Sandbox):
+    def setUp(self):
+        super().setUp()
+        source = (HERE / "ultra-tune").read_text()
+        self.run_sh('-n', HERE / "ultra-tune")
+        source = source.replace('PATH=/usr/sbin:/usr/bin:/sbin:/bin', 'PATH=./bin:/usr/bin:/bin')
+        source = source.replace('/proc/interrupts', './interrupts')
+        source = source.replace('/proc/irq/', './irq/')
+        source = source.replace('/proc/sys/', './sysproc/')
+        source = source.replace('/sys/class/net/', './net/')
+        source = source.replace('/etc/init.d/firewall', './bin/fw-init')
+        self.write('ultra-tune', source)
+        self.write('interrupts',
+                   '240: 10 0 0 0 GICv3 226 Level CCIF_AP_DATA\n'
+                   '241: 0 0 0 0 GICv3 227 Level CCIF0_AP\n'
+                   '243: 0 10 0 0 GICv3 241 Level DPMAIF_AP\n'
+                   '245: 50 0 0 0 GICv3 426 Level 15100000.ethernet\n'
+                   '246: 50 0 0 0 GICv3 434 Level 15100000.ethernet\n'
+                   '256: 20 0 0 0 MSI 1 Edge mt7915e\n'
+                   '257: 20 0 0 0 MSI 2 Edge mt7915e\n')
+        for irq in (240, 241, 243, 245, 246, 256, 257):
+            self.write(f'irq/{irq}/smp_affinity', '1\n')
+        for f, val in [
+            ('sysproc/net/ipv4/tcp_available_congestion_control', 'reno bbr cubic\n'),
+            ('sysproc/net/ipv4/tcp_congestion_control', 'cubic\n'),
+            ('sysproc/net/core/rps_sock_flow_entries', '0\n'),
+            ('sysproc/net/core/rmem_max', '212992\n'),
+            ('sysproc/net/core/wmem_max', '212992\n'),
+            ('sysproc/net/core/netdev_max_backlog', '1000\n'),
+            ('sysproc/net/ipv4/tcp_rmem', '4096 131072 4194304\n'),
+            ('sysproc/net/ipv4/tcp_wmem', '4096 65536 4194304\n'),
+            ('sysproc/net/ipv4/tcp_fastopen', '1\n'),
+            ('sysproc/net/ipv4/tcp_mtu_probing', '0\n'),
+            ('net/ccmni1/queues/rx-0/rps_cpus', '0\n'),
+            ('net/ccmni1/queues/rx-0/rps_flow_cnt', '0\n'),
+            ('net/eth1/queues/rx-0/rps_cpus', '0\n'),
+            ('net/eth1/queues/rx-0/rps_flow_cnt', '0\n'),
+            ('net/phy0-ap0/queues/rx-0/rps_cpus', '0\n'),
+            ('net/phy0-ap0/queues/rx-0/rps_flow_cnt', '0\n'),
+            ('net/phy1-ap0/queues/rx-0/rps_cpus', '0\n'),
+            ('net/phy1-ap0/queues/rx-0/rps_flow_cnt', '0\n'),
+        ]:
+            self.write(f, val)
+        for q in range(4):
+            self.write(f'net/eth1/queues/tx-{q}/xps_cpus', '0\n')
+        self.write('uci_offload', '0\n')
+        self.fake('uci', r"""
+case "$1:$2:$3" in
+    -q:get:network.wan.perf_profile) cat uci_prof 2>/dev/null;;
+    -q:get:network.wan.cake_ul_kbit) cat uci_cake 2>/dev/null;;
+    -q:get:firewall.@defaults\[0\].flow_offloading) cat uci_offload 2>/dev/null;;
+    set:network.wan.perf_profile=*) printf '%s\n' "${2#*=}" > uci_prof;;
+    set:network.wan.cake_ul_kbit=*) printf '%s\n' "${2#*=}" > uci_cake;;
+    -q:delete:network.wan.cake_ul_kbit) rm -f uci_cake;;
+    set:firewall.@defaults\[0\].flow_offloading=*) printf '%s\n' "${2#*=}" > uci_offload;;
+    commit:*) echo "$2" >> uci_commits;;
+esac
+""")
+        self.fake('tc', 'echo "$*" >> tc_calls')
+        self.fake('fw-init', 'echo "$*" >> fw_reloads')
+
+    def test_profiles_irq_rfs_xps_bbr_and_cake(self):
+        out = self.run_sh('ultra-tune', 'set', 'balanced')
+        self.assertIn('profile=balanced', out)
+        # IRQ affinity balanced across all 4 cores
+        self.assertEqual((self.root/'irq/245/smp_affinity').read_text().strip(), '1')
+        self.assertEqual((self.root/'irq/246/smp_affinity').read_text().strip(), '4')
+        self.assertEqual((self.root/'irq/243/smp_affinity').read_text().strip(), '2')
+        self.assertEqual((self.root/'irq/240/smp_affinity').read_text().strip(), '2')
+        self.assertEqual((self.root/'irq/256/smp_affinity').read_text().strip(), '4')
+        self.assertEqual((self.root/'irq/257/smp_affinity').read_text().strip(), '8')
+        # BBR + RFS + XPS + buffers
+        self.assertEqual((self.root/'sysproc/net/ipv4/tcp_congestion_control').read_text().strip(), 'bbr')
+        self.assertEqual((self.root/'sysproc/net/core/rps_sock_flow_entries').read_text().strip(), '32768')
+        self.assertEqual((self.root/'net/ccmni1/queues/rx-0/rps_flow_cnt').read_text().strip(), '4096')
+        self.assertEqual([(self.root/f'net/eth1/queues/tx-{q}/xps_cpus').read_text().strip() for q in range(4)],
+                         ['1', '2', '4', '8'])
+        self.assertIn('qdisc replace dev ccmni1 root fq_codel', (self.root/'tc_calls').read_text())
+        self.assertEqual((self.root/'uci_offload').read_text().strip(), '0')
+
+        # Throughput enables flow_offloading
+        self.run_sh('ultra-tune', 'set', 'throughput')
+        self.assertEqual((self.root/'uci_offload').read_text().strip(), '1')
+        self.assertIn('reload', (self.root/'fw_reloads').read_text())
+
+        # Lowlatency disables flow_offloading and switches to CAKE with optional shaping
+        self.write('tc_calls', '')
+        self.run_sh('ultra-tune', 'set', 'lowlatency', '80000')
+        self.assertEqual((self.root/'uci_offload').read_text().strip(), '0')
+        self.assertIn('root cake bandwidth 80000kbit diffserv4 nat wash', (self.root/'tc_calls').read_text())
+
+        # Invalid profile refused
+        self.run_sh('ultra-tune', 'set', 'turbo', code=1)
 
 
 if __name__ == '__main__':

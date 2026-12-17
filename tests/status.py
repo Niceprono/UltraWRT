@@ -173,6 +173,49 @@ class Backend(unittest.TestCase):
         # Fallback table still works if plmn.tsv is absent
         self.assertEqual(self.call('+COPS: 0,2,"22801",7\n', plmn_db='/nonexistent/plmn.tsv')['network']['operator'], 'Swisscom')
 
+    def test_live_t750_ecell_epbseh_endc_and_celllock(self):
+        # Exact formats observed on AW1000 Ultra T750 (81107.7000.00.08.01.27):
+        # - +ECELL uses rat=7 for LTE
+        # - +EPBSEH returns 8-hex LTE word
+        # - +ECAINFO returns 6 fields (active, bw0..bw4)
+        # - telstra-cli --show_register_detail reports endc=1, nr_available=2
+        (self.base/'telstra-cli').write_text(
+            '#!/bin/sh\necho "status:MIPC_NW_REGISTER_STATE_HOME rat:4096 endc:1 dcnr_restricted:0 nr_available:2 vops:0 cell_id:999999"\n'
+        )
+        (self.base/'telstra-cli').chmod(0o700)
+        at_live = (
+            '+CPIN: READY\n'
+            '+COPS: 0,2,"22802",7\n'
+            '+CEREG: 0,1\n'
+            '+C5GREG: 0,0\n'
+            '+ERAT: 7,0,21,0,0\n'
+            '+EPBSEH: "0000009a","00000091","080000D5","080800D5000001A000007000"\n'
+            '+ECAINFO: 1,200,150,0,0,0\n'
+            '+ECSQ: 19,31,-398,1,1,-41,-439,4096,32,3\n'
+            '+ECSQ: 64,51,-376,1,1,-45,-422,32768,4,8\n'
+            '+ECELL: 3,7,"000501D1D","A47E",228,2,235,31,19,-440,-42,,6,,1,1850,'
+            '7,"00FFFFFFF","FFFF",,,238,15,13,-504,-54,,0,,,2850,'
+            '7,"00FFFFFFF","FFFF",,,110,15,5,-504,-70,,2,,,50\n'
+        )
+        s = self.call(at_live)
+        self.assertEqual(s['network']['operator'], 'Sunrise')
+        self.assertEqual(s['network']['tech'], '5G NSA (4G + 5G)')
+        self.assertIs(s['ca']['endc'], True)
+        self.assertIs(s['ca']['lte_active'], True)
+        self.assertEqual(s['ca']['nr_available'], 2)
+        self.assertIs(s['ca']['dcnr_restricted'], False)
+        self.assertNotIn('999999', json.dumps(s))
+        self.assertEqual(s['lte']['pci'], 235)
+        self.assertEqual(s['lte']['earfcn'], 1850)
+        self.assertEqual(s['lte']['carriers'], 2)
+        self.assertEqual(s['lte']['bandwidths'], [20, 15])
+        self.assertEqual(s['lte']['total_mhz'], 35)
+        self.assertEqual(s['ecell']['status'], 'cells')
+        self.assertEqual(len(s['ecell']['observations']), 3)
+        self.assertEqual(len(s['cells']), 2)
+        self.assertEqual(s['radioTrial']['lte'], [1, 3, 5, 7, 8, 28])
+        self.assertEqual(s['radioTrial']['nr'], [1, 3, 5, 7, 8, 20, 28, 38, 40, 41, 77, 78, 79])
+
     def test_noise(self):
         s = self.call('+ECAINFO: 2,0,150\n+ECSQ: 0,0,0,0,0,0,-9999,4096,0,na\n'
                       '+CPIN: 1234\n+COPS: 0,0,"<bad>",null\n+ECELL: 1,13,x\nslot B')

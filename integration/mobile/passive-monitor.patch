@@ -1,21 +1,25 @@
 --- a/openwrt612/files/lib/netifd/proto/telstra.sh
 +++ b/openwrt612/files/lib/netifd/proto/telstra.sh
-@@ -5,6 +5,7 @@
+@@ -5,8 +5,11 @@
  	no_device=1
  	available=1
  	proto_config_add_string apn
 +	proto_config_add_string probe_ipv4
  	proto_config_add_boolean roaming
  	proto_config_add_string band_mask
++	proto_config_add_string band_mask_hw
++	proto_config_add_string cell_lock
  	proto_config_add_int rat_mode
-@@ -18,11 +19,26 @@
+ 	proto_config_add_defaults
+ }
+@@ -18,11 +21,30 @@
  }
  tprotected() { /usr/sbin/telstra-sigs | cmp -s - /tmp/telstra/sigs; }
  proto_telstra_setup() {
 -	local interface="$1" apn roaming band_mask rat_mode t s r ifn a mtu d
 -	json_get_vars apn roaming band_mask rat_mode $PROTO_DEFAULT_OPTIONS
-+	local interface="$1" apn roaming probe_ipv4 band_mask rat_mode t s r ifn a mtu d
-+	json_get_vars apn roaming probe_ipv4 band_mask rat_mode $PROTO_DEFAULT_OPTIONS
++	local interface="$1" apn roaming probe_ipv4 band_mask band_mask_hw cell_lock rat_mode t s r ifn a mtu d
++	json_get_vars apn roaming probe_ipv4 band_mask band_mask_hw cell_lock rat_mode $PROTO_DEFAULT_OPTIONS
  	apn=${apn:-internet}
  	rat_mode=${rat_mode:-21}
 -	echo "$apn" | grep -qE '^[A-Za-z0-9._-]{1,63}$' || { tfail "$interface" BAD_APN block; return 1; }
@@ -34,11 +38,33 @@
 +		printf '%s\n' "$1" | awk -F '[.]' 'NF!=4 || $1==0 || $1==127 || $1>=224 {exit 1}
 +			{for(i=1;i<=4;i++) if($i=="" || $i~/^0[0-9]/ || $i>255) exit 1}'
 +	}
++	if [ -n "$cell_lock" ]; then
++		printf '%s\n' "$cell_lock" | grep -Eq '^[45]:(0|[1-9][0-9]{0,6}):(0|[1-9][0-9]{0,3})$' ||
++			{ tfail "$interface" BAD_CELL_LOCK block; return 1; }
++	fi
 +	[ -z "$probe_ipv4" ] || ip4 "$probe_ipv4" || { tfail "$interface" BAD_PROBE block; return 1; }
  	[ -e /tmp/telstra/OK ] || { tfail "$interface" MODEM_DATA_NOT_READY block; return 1; }
  	t=$(tnow); while [ "$(/usr/sbin/telstra-state)" != 4 ]; do [ $(( $(tnow) - t )) -ge 90 ] && { tfail "$interface" MODEM_NOT_READY; return 1; }; sleep 1; done
  	# the modem must not transmit if its protected data changed
-@@ -62,8 +78,9 @@
+@@ -33,9 +55,17 @@
+ 		t=$(tnow); while [ "$(radio)" != MIPC_NW_RADIO_STATE_ON ]; do [ $(( $(tnow) - t )) -ge 60 ] && { tfail "$interface" RADIO_NOT_ON; return 1; }; sleep 2; done
+ 	fi
+ 	telstra-cli --check_ia "$apn" "$rat_mode" 3 3 0 > /dev/null
++	if [ -z "$band_mask" ] && [ -z "$band_mask_hw" ] && command -v telstra-at >/dev/null 2>&1; then
++		hw_m=$(TELSTRA_WAIT=15 telstra-at 'AT+EPBSEH?' 2>/dev/null | tr -d '\r"' | sed -n 's/^+EPBSEH: *//p' | tr ',a-f' ' A-F' | awk 'NF>=4 && $1~/^[0-9A-F]{8}$/ && $2~/^[0-9A-F]{8}$/ && $4~/^[0-9A-F]{24}$/ { if($3~/^[0-9A-F]{8}$/) $3=$3 "00000000"; if($3~/^[0-9A-F]{16}$/) print $1,$2,$3,$4; exit }')
++		[ -n "$hw_m" ] && uci set network."$interface".band_mask_hw="$hw_m" && uci commit network 2>/dev/null || :
++	fi
+ 	if [ -n "$band_mask" ] && [ -x /usr/sbin/telstra-bands ]; then
+ 		# shellcheck disable=SC2086
+ 		/usr/sbin/telstra-bands $band_mask > /dev/null || echo "warn: telstra-bands failed"
++	fi
++	if [ -n "$cell_lock" ] && [ -x /usr/libexec/telstra/ultra-cell ]; then
++		_cf=${cell_lock%%:*}; _cp=${cell_lock#*:}; _cc=${_cp%:*}; _ci=${_cp#*:}
++		( exec 9>/tmp/telstra/cli.lock; flock -w 15 9 || exit 1; LD_LIBRARY_PATH=/opt/telstra/lib /usr/libexec/telstra/ultra-cell "$_cf" "$_cc" "$_ci" >/dev/null 2>&1 || LD_LIBRARY_PATH=/opt/telstra/lib /usr/libexec/telstra/ultra-cell "gt$_cf" "$_cc" "$_ci" >/dev/null 2>&1 ) || echo "warn: cell_lock failed"
+ 	fi
+ 	t=$(tnow); while :; do
+ 		s=$(telstra-cli --show_sim_status | grep -o 'MIPC_SIM_STATUS_[A-Z_]*' | tail -n 1)
+@@ -62,8 +92,9 @@
  	[ "$(j result)" = 0 ] || { tfail "$interface" CONNECTION_REFUSED; return 1; }
  	ifn=$(j ifname); a=$(j v4_addr); mtu=$(j v4_mtu)
  	j cid | tr -cd '0-9' > "/tmp/telstra/cid.$interface"
@@ -50,7 +76,15 @@
  	# IPv6 (6.12 build): the call (ip_type 3) may return only a link-local address; the global /64 comes in the
  	# network's router advertisement. ccmni is ARPHRD_RAWIP (no hardware address): random interface IDs. A DHCPv6
  	# child interface (odhcp6c) takes the RA and, with extendprefix, gives the /64 to the LAN (as OpenWrt's qmi does).
-@@ -79,7 +96,7 @@
+@@ -71,6 +102,7 @@
+ 	echo 0 > "$P6/disable_ipv6"; echo 3 > "$P6/addr_gen_mode"
+ 	case "$mtu" in 1[2-5][0-9][0-9]) ip link set dev "$ifn" mtu "$mtu";; esac
+ 	ip link set dev "$ifn" up
++	[ -x /usr/sbin/ultra-tune ] && /usr/sbin/ultra-tune apply "$ifn" >/dev/null 2>&1 || :
+ 	echo "connected on $ifn"
+ 	proto_init_update "$ifn" 1
+ 	proto_set_keep 1
+@@ -79,7 +111,7 @@
  	# IPv6 default route over the point-to-point link: the carrier's router advertisement gives the /64 but no default
  	# router (6.12 build, 2026-12-04: without this the router and the LAN had addresses but no IPv6 internet)
  	proto_add_ipv6_route :: 0
@@ -59,7 +93,7 @@
  	proto_send_update "$interface"
  	json_init
  	json_add_string name "${interface}_6"
-@@ -90,7 +107,7 @@
+@@ -90,7 +122,7 @@
  	json_add_string zone "$(fw4 -q network "$interface" 2>/dev/null || fw3 -q network "$interface" 2>/dev/null)"
  	json_close_object
  	ubus call network add_dynamic "$(json_dump)"

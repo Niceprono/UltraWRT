@@ -19,6 +19,7 @@ integration/racine/usr/libexec/rpcd/telstra-cell
 integration/mobile/passive-monitor.patch
 integration/mobile/wan.sh
 integration/mobile/ultra-mobile
+integration/mobile/ultra-tune
 integration/extensions/ultra-extensions
 tools/release/bundle.py
 integration/mobile/ultra-radio

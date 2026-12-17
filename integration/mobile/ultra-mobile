@@ -23,9 +23,10 @@ status() {
 	w=$(bounded ifstatus wan) || w=
 	v=$(bounded ifstatus wan_6) || v=
 	if dev=$(mobile_dev "$w"); then echo "wan=$dev"; else dev=; echo wan=down_or_unknown; fi
-	case "$dev" in
-		?*) echo ipv4_address=reported;; *) echo ipv4_address=unknown;;
-	esac
+	# A usable link may be IPv6 only. Report IPv4 from its own field.
+	if [ -n "$dev" ] && [ -n "$(field "$w" '@["ipv4-address"][0].address')" ]; then
+		echo ipv4_address=reported
+	else echo ipv4_address=unknown; fi
 	case "$(field "$v" '@["ipv6-address"][0].address')$(field "$v" '@["ipv6-prefix"][0].address')" in
 		?*) echo ipv6_address_or_prefix=reported;; *) echo ipv6_address_or_prefix=unknown;;
 	esac
@@ -39,7 +40,7 @@ status() {
 		echo "sim=$(sim)"
 	fi
 	case "$error" in
-		BAD_APN|BAD_MASK|BAD_MODE|BAD_PROBE|MODEM_DATA_NOT_READY|MODEM_NOT_READY|PROTECTED_DATA_CHANGED|RADIO_NOT_ON|SIM_LOCKED|NO_SIM|SIM_NOT_READY|ROAMING_NOT_ALLOWED|NO_NETWORK|CONNECTION_REFUSED|BAD_INTERFACE|NO_IPV4)
+		BAD_APN|BAD_MASK|BAD_MODE|BAD_PROBE|BAD_CELL_LOCK|MODEM_DATA_NOT_READY|MODEM_NOT_READY|PROTECTED_DATA_CHANGED|RADIO_NOT_ON|SIM_LOCKED|NO_SIM|SIM_NOT_READY|ROAMING_NOT_ALLOWED|NO_NETWORK|CONNECTION_REFUSED|BAD_INTERFACE|NO_IPV4)
 			echo "netifd=$error";;
 		'') if [ -n "$w" ]; then echo netifd=no_error_reported; else echo netifd=unknown; fi;; *) echo netifd=other;;
 	esac
@@ -66,11 +67,26 @@ read_mode() {
 	reply=$(read_at 'AT+ERAT?') || return 1
 	printf '%s\n' "$reply" | tr -d '\r' | awk -F, '/^\+ERAT:/ { gsub(/ /,"",$3); print $3 }'
 }
+normalize_mask() {
+	# Accept 4 or 5 words; pad 8-hex LTE word to 16-hex (low word first).
+	printf '%s\n' "$1" | awk '
+	NF==4 || NF==5 {
+		if (++n > 1) exit 1
+		if ($1 !~ /^[0-9A-F]{8}$/ || $2 !~ /^[0-9A-F]{8}$/ || $4 !~ /^[0-9A-F]{24}$/) exit 1
+		if ($3 ~ /^[0-9A-F]{8}$/) $3 = $3 "00000000"
+		else if ($3 !~ /^[0-9A-F]{16}$/) exit 1
+		out = $1 " " $2 " " $3 " " $4
+	}
+	END { if (n != 1 || out == "") exit 1; print out }'
+}
 read_mask() {
 	reply=$(read_at 'AT+EPBSEH?') || return 1
 	mask=$(printf '%s\n' "$reply" | tr -d '\r"' | sed -n 's/^+EPBSEH: *//p' | tr ',a-f' ' A-F')
+	[ -n "$mask" ] || return 1
+	# Reject multi-line or non-hex replies before normalization.
+	[ "$(printf '%s\n' "$mask" | wc -l)" -eq 1 ] || return 1
 	case "$mask" in *[!0-9A-F\ ]*) return 1;; esac
-	printf '%s\n' "$mask" | grep -Eq '^[0-9A-F]{8} [0-9A-F]{8} [0-9A-F]{16} [0-9A-F]{24}$' && echo "$mask"
+	normalize_mask "$mask"
 }
 # Only restrict the LTE words as decoded in upstream telstra-bandsteer.
 # Preserve GSM, UMTS and NR verbatim. Never enable a bit outside the snapshot.
@@ -115,13 +131,45 @@ cell_cmd() (
 	export LD_LIBRARY_PATH=/opt/telstra/lib
 	bounded /usr/libexec/telstra/ultra-cell "$@" 9>&-
 )
-cell_reply() {
-	resp=$(cell_cmd "$1") || return 1
-	printf '%s\n' "$resp" | tr -d '\r ' | awk '
+cell_parse_reply() {
+	printf '%s\n' "$1" | tr -d '\r ' | awk '
 	/^OK$/ || /^$/ {next}
-	/^\+GTCELLLOCK:/ {count++; sub(/^[^:]+:/,""); result=$0; next}
+	/^\+EMMCHLCK:/ {count++; kind="mtk"; sub(/^[^:]+:/,""); result=$0; next}
+	/^\+GTCELLLOCK:/ {count++; kind="gt"; sub(/^[^:]+:/,""); result=$0; next}
 	{bad=1}
-	END {if(bad || count!=1) exit 1; print result}'
+	END {if(bad || count!=1) exit 1; print kind ":" result}'
+}
+cell_detect() {
+	[ -x /usr/libexec/telstra/ultra-cell ] || return 1
+	raw=$(cell_cmd test) && parsed=$(cell_parse_reply "$raw") && {
+		kind_seen=${parsed%%:*}
+		caps=${parsed#*:}
+		if [ "$kind_seen" = mtk ]; then
+			cell_backend=mtk
+		else
+			cell_backend=compat
+		fi
+		return 0
+	}
+	raw=$(cell_cmd gt-test) && parsed=$(cell_parse_reply "$raw") && {
+		cell_backend=gt
+		caps=${parsed#*:}
+		return 0
+	}
+	return 1
+}
+cell_read_val() {
+	if [ "$cell_backend" = gt ]; then
+		raw=$(cell_cmd gt-read) || return 1
+	else
+		raw=$(cell_cmd read) || return 1
+	fi
+	parsed=$(cell_parse_reply "$raw") || return 1
+	printf '%s\n' "${parsed#*:}"
+}
+cell_is_unlocked() {
+	val=$(cell_read_val) || return 1
+	case "$val" in 0|0,*) return 0;; *) return 1;; esac
 }
 cell_seen() {
 	reply=$(read_at AT+ECELL) || return 1
@@ -130,44 +178,76 @@ cell_seen() {
 		sub(/^\+ECELL:/,"",$1)
 		if(++count!=1 || $1!~/^[1-9][0-9]?$/ || $1>32 || NF!=15*$1+1) exit 1
 		for(i=2;i<=NF;i+=15) {
-			rat=($i==13?4:($i==11?5:0))
+			rat=($i==7 || $i==13 ? 4 : ($i==11 || $i==12 ? 5 : 0))
 			if((!first || i==2) && key==rat ":" $(i+14) ":" $(i+5)) found=1
 		}
 	}
 	END {if(!found) exit 1}'
 }
 cell_ready() {
-	[ -x /usr/libexec/telstra/ultra-cell ] || return 1
-	caps=$(cell_reply test) || return 1
-	printf '%s\n' "$caps" | grep -Eq '^\(0[,-]1\),\(0[,-]1([,-]2)?\),\(0[,-]1\),\([0-9,-]+\),\([0-9,-]+\)$' &&
-		[ "$(cell_reply read)" = 0 ]
+	allow_locked=${1:-0}
+	cell_detect || return 1
+	printf '%s\n' "$caps" | grep -Eq '^\(0[,-]1\),\([0-9,-]+\),\(0[,-]1\),\([0-9,-]+\),\([0-9,-]+\)$' || return 1
+	[ "$allow_locked" = 1 ] || cell_is_unlocked
 }
 cell_write() {
 	if [ "$1" = clear ]; then
-		cell_cmd clear >/dev/null && [ "$(cell_reply read)" = 0 ]
+		if [ "$cell_backend" = gt ]; then
+			cell_cmd gt-clear >/dev/null
+		else
+			cell_cmd clear >/dev/null
+		fi && cell_is_unlocked
 	else
-		cell_cmd "$family" "$channel" "$pci" >/dev/null &&
-			[ "$(cell_reply read)" = "1,$((family-4)),0,$channel,$pci" ]
+		t_fam=${1%%:*}; t_pair=${1#*:}; t_chan=${t_pair%:*}; t_pci=${t_pair#*:}
+		if [ "$cell_backend" = gt ]; then
+			cell_cmd "gt$t_fam" "$t_chan" "$t_pci" >/dev/null
+		else
+			cell_cmd "$t_fam" "$t_chan" "$t_pci" >/dev/null
+		fi || return 1
+		got=$(cell_read_val) || return 1
+		if [ "$cell_backend" = mtk ]; then
+			rat_num=7; [ "$t_fam" = 5 ] && rat_num=11
+			case "$got" in "1,$rat_num,0,$t_chan,$t_pci"|"1,$rat_num,0,$t_chan,$t_pci,"*) return 0;; *) return 1;; esac
+		else
+			[ "$got" = "1,$((t_fam-4)),0,$t_chan,$t_pci" ]
+		fi
 	fi
 }
 prepare_cell() {
-	case "$1" in ''|*[!0-9:]*) return 1;; esac
-	printf '%s\n' "$1" | grep -Eq '^[45]:(0|[1-9][0-9]{0,6}):(0|[1-9][0-9]{0,3})$' || return 1
-	family=${1%%:*}; pair=${1#*:}; channel=${pair%:*}; pci=${pair#*:}
+	spec=$1; allow_locked=${2:-0}
+	case "$spec" in ''|*[!0-9:]*) return 1;; esac
+	printf '%s\n' "$spec" | grep -Eq '^[45]:(0|[1-9][0-9]{0,6}):(0|[1-9][0-9]{0,3})$' || return 1
+	family=${spec%%:*}; pair=${spec#*:}; channel=${pair%:*}; pci=${pair#*:}
 	reply=$(read_at 'AT+COPS?') || return 1
 	act=$(printf '%s\n' "$reply" | tr -d '\r' | awk -F, '/^\+COPS:/ {print $4}')
+	# Allow LTE cell lock on both LTE (act=7) and 5G NSA anchor (act=13); NR lock on 5G SA (act=11).
 	case "$family:$act" in
-		4:7) [ "$pci" -le 503 ] && [ "$channel" -le 262143 ] || return 1;;
+		4:7|4:13) [ "$pci" -le 503 ] && [ "$channel" -le 262143 ] || return 1;;
 		5:11) [ "$pci" -le 1007 ] && [ "$channel" -le 3279165 ] || return 1;;
 		*) return 1;;
 	esac
-	cell_ready || return 1
-	# Reject incomplete or narrower advertised channel/PCI ranges.
-	printf '%s\n' "$caps" | awk -F '[)][,][(]' -v c="$channel" -v p="$pci" '
-	{ sub(/[)]$/,"",$5)
+	cell_ready "$allow_locked" || return 1
+	# Reject incomplete or narrower advertised channel/PCI ranges (and verify RAT in MTK mode).
+	printf '%s\n' "$caps" | awk -F '[)][,][(]' -v c="$channel" -v p="$pci" -v bk="$cell_backend" -v fam="$family" '
+	{ sub(/^\(/,"",$1); sub(/[)]$/,"",$5)
 	  if(NF!=5 || $4!~/^0-[0-9]+$/ || $5!~/^0-[0-9]+$/ ||
-	     c+0>substr($4,3)+0 || p+0>substr($5,3)+0) exit 1 }' &&
-		cell_seen "$1" 0
+	     c+0>substr($4,3)+0 || p+0>substr($5,3)+0) exit 1
+	  if(bk=="mtk") {
+	     want=(fam==5?"11":"7")
+	     n=split($2,r,","); ok=0
+	     for(i=1;i<=n;i++) if(r[i]==want) ok=1
+	     if(!ok) exit 1
+	  } }' &&
+		cell_seen "$spec" 0
+}
+parse_current_cell_lock() {
+	val=$(cell_read_val) || return 1
+	case "$val" in 0|0,*) echo clear; return 0;; esac
+	if [ "$cell_backend" = mtk ]; then
+		printf '%s\n' "$val" | awk -F, '$1==1 && ($2==7 || $2==11) && $4~/^[0-9]+$/ && $5~/^[0-9]+$/ {print ($2==11?5:4) ":" $4 ":" $5}'
+	else
+		printf '%s\n' "$val" | awk -F, '$1==1 && ($2==0 || $2==1) && $4~/^[0-9]+$/ && $5~/^[0-9]+$/ {print ($2+4) ":" $4 ":" $5}'
+	fi
 }
 
 valid_probe() {
@@ -190,6 +270,25 @@ write_checked() {
 		# shellcheck disable=SC2086
 		bounded telstra-bands $1 >/dev/null && [ "$(read_mask)" = "$1" ]
 	fi
+}
+ensure_hw_mask() {
+	hw_cur=$(uci -q get network.wan.band_mask_hw)
+	if [ -z "$hw_cur" ] && [ -z "$(uci -q get network.wan.band_mask)" ]; then
+		if cur_m=$(read_mask); then
+			uci set network.wan.band_mask_hw="$cur_m" >/dev/null 2>&1 && uci commit network >/dev/null 2>&1 || :
+		fi
+	fi
+}
+persist_uci() {
+	case "$kind" in
+		rat)
+			uci set network.wan.rat_mode="$next" && uci commit network;;
+		bands|lte)
+			uci set network.wan.band_mask="$next" && uci commit network;;
+		cell)
+			uci set network.wan.cell_lock="$next" && uci commit network;;
+		*) return 1;;
+	esac
 }
 finish() {
 	rc=${abort_rc:-$?}; trial_rc=$rc
@@ -221,35 +320,54 @@ finish() {
 	exit "$rc"
 }
 trial() {
-	kind=$1; choice=$2; probe=$3
+	kind=$1; choice=$2; probe=$3; persist=${4:-no}
 	valid_probe "$probe" || die invalid_probe
 	mkdir "$lock" 2>/dev/null || die trial_locked
-	armed=no; abort_rc=
+	armed=no; abort_rc=; cell_backend=
 	trap finish EXIT
 	trap 'abort_rc=2; exit 2' INT TERM HUP PIPE
 	[ "$(uci -q get network.wan.proto)" = telstra ] || die wrong_protocol
 	case "$(uci -q get network.wan.band_steer)" in ''|0) ;; *) die steering_enabled;; esac
-	[ -z "$(uci -q get network.wan.band_mask)" ] || die mask_override
+	if [ "$persist" != yes ]; then
+		[ -z "$(uci -q get network.wan.band_mask)" ] || die mask_override
+	fi
 	if ! protected || ! supported || [ "$(sim)" != ready ]; then die unsupported_or_not_ready; fi
 	case "$kind" in
 		rat)
 			case "$choice" in 3|15|19|21) ;; *) die invalid_mode;; esac
 			original=$(read_mode) || die unknown_mode
 			case "$original" in 3|15|19|21) ;; *) die unknown_mode;; esac
-			configured=$(uci -q get network.wan.rat_mode)
-			[ "${configured:-21}" = "$original" ] || die mode_override
+			if [ "$persist" != yes ]; then
+				configured=$(uci -q get network.wan.rat_mode)
+				[ "${configured:-21}" = "$original" ] || die mode_override
+			fi
 			next=$choice;;
 		cell)
-			prepare_cell "$choice" || die cell_unavailable
-			original=clear; next=$choice;;
+			allow_l=0; [ "$persist" = yes ] && allow_l=1
+			prepare_cell "$choice" "$allow_l" || die cell_unavailable
+			if [ "$persist" = yes ]; then
+				original=$(parse_current_cell_lock) || die lock_changed
+				[ -n "$original" ] || die lock_changed
+			else
+				original=clear
+			fi
+			next=$choice;;
 		bands|lte)
 			[ -x /usr/libexec/telstra/telstra-bands ] || die missing_helper
 			original=$(read_mask) || die unknown_mask
+			base_mask=$original
+			if [ "$persist" = yes ]; then
+				ensure_hw_mask
+				hw=$(uci -q get network.wan.band_mask_hw)
+				if [ -n "$hw" ]; then
+					base_mask=$(normalize_mask "$hw") || base_mask=$original
+				fi
+			fi
 			# shellcheck disable=SC2086
 			if [ "$kind" = bands ]; then
-				next=$(restrict_bands "$choice" $original) || die invalid_bands
+				next=$(restrict_bands "$choice" $base_mask) || die invalid_bands
 			else
-				next=$(restrict_lte "$choice" $original) || die invalid_bands
+				next=$(restrict_lte "$choice" $base_mask) || die invalid_bands
 			fi;;
 		*) die invalid_trial;;
 	esac
@@ -258,7 +376,12 @@ trial() {
 	reachable || die no_baseline
 	case "$kind" in
 		bands) [ "$(read_mask)" = "$original" ] || die mask_changed;;
-		cell) [ "$(cell_reply read)" = 0 ] || die lock_changed;;
+		cell)
+			if [ "$persist" = yes ]; then
+				[ "$(parse_current_cell_lock)" = "$original" ] || die lock_changed
+			else
+				cell_is_unlocked || die lock_changed
+			fi;;
 	esac
 	echo 'trial=starting'
 	# Even a timeout may mean the modem applied a change.
@@ -273,11 +396,51 @@ trial() {
 	done
 	if [ "$kind" = cell ]; then
 		cell_seen "$choice" 1 || die serving_cell_unverified
-		[ "$(cell_reply read)" = "1,$((family-4)),0,$channel,$pci" ] || die lock_unverified
-	elif [ "$kind" = bands ]; then
+		got=$(cell_read_val) || die lock_unverified
+		if [ "$cell_backend" = mtk ]; then
+			rat_num=7; [ "$family" = 5 ] && rat_num=11
+			case "$got" in "1,$rat_num,0,$channel,$pci"|"1,$rat_num,0,$channel,$pci,"*) ;; *) die lock_unverified;; esac
+		else
+			[ "$got" = "1,$((family-4)),0,$channel,$pci" ] || die lock_unverified
+		fi
+	elif [ "$kind" = bands ] || [ "$kind" = lte ]; then
 		[ "$(read_mask)" = "$next" ] || die bands_unverified
+	elif [ "$kind" = rat ]; then
+		[ "$(read_mode)" = "$next" ] || die mode_unverified
 	fi
-	echo 'trial=complete'
+	if [ "$persist" = yes ]; then
+		persist_uci || die persist_failed
+		armed=no
+		echo 'radio=applied'
+		echo 'persistent=yes'
+	else
+		echo 'trial=complete'
+	fi
+}
+unlock_cell() {
+	mkdir "$lock" 2>/dev/null || die trial_locked
+	trap 'rmdir "$lock"' EXIT
+	if ! protected || ! supported; then die unsupported_or_not_ready; fi
+	cell_detect || die cell_unavailable
+	cell_write clear || die unlock_failed
+	uci -q delete network.wan.cell_lock >/dev/null 2>&1 || :
+	uci commit network >/dev/null 2>&1 || :
+	echo 'cell_lock=cleared'
+}
+reset_bands() {
+	mkdir "$lock" 2>/dev/null || die trial_locked
+	trap 'rmdir "$lock"' EXIT
+	if ! protected || ! supported; then die unsupported_or_not_ready; fi
+	[ -x /usr/libexec/telstra/telstra-bands ] || die missing_helper
+	hw=$(uci -q get network.wan.band_mask_hw)
+	[ -n "$hw" ] || die missing_hw_mask
+	norm=$(normalize_mask "$hw") || die invalid_hw_mask
+	# shellcheck disable=SC2086
+	bounded telstra-bands $norm >/dev/null && [ "$(read_mask)" = "$norm" ] || die reset_failed
+	bounded telstra-cli --nw_set_rat 21 >/dev/null && [ "$(read_mode)" = 21 ] || die reset_failed
+	uci -q delete network.wan.band_mask >/dev/null 2>&1 || :
+	uci set network.wan.rat_mode=21 && uci commit network
+	echo 'bands=reset'
 }
 # One short-lived window, owned by the local operator, who sets the probe.
 window=/tmp/ultrawrt-window
@@ -287,11 +450,13 @@ end_window() {
 	rmdir "$window" 2>/dev/null || :
 }
 arm_window() {
-	case "$1" in bands|cell) ;; *) die invalid_trial;; esac
+	case "$1" in bands|cell|rat|radio) ;; *) die invalid_trial;; esac
 	valid_probe "$2" && protected && supported && [ "$(sim)" = ready ] || die not_ready
 	[ ! -d "$lock" ] || die trial_locked
 	if [ "$1" = cell ]; then cell_ready || die unsupported_or_already_locked
-	else read_mask >/dev/null && [ -x /usr/libexec/telstra/telstra-bands ] || die missing_bands; fi
+	elif [ "$1" = bands ]; then read_mask >/dev/null && [ -x /usr/libexec/telstra/telstra-bands ] || die missing_bands
+	elif [ "$1" = rat ]; then read_mode >/dev/null || die unknown_mode
+	else read_mask >/dev/null || die missing_bands; fi
 	mkdir "$window" 2>/dev/null || die window_locked
 	trap end_window EXIT
 	trap 'exit 2' HUP INT TERM PIPE
@@ -303,12 +468,26 @@ arm_window() {
 	while [ "$i" -lt 120 ]; do
 		if [ -f "$window/claim/request" ]; then
 			IFS= read -r request <"$window/claim/request" || die bad_request
-			[ "${request%%:*}" = "$1" ] || die wrong_request
+			action=${request%%:*}; payload=${request#*:}
+			case "$1:$action" in
+				bands:bands|bands:apply-bands|bands:reset-bands|cell:cell|cell:apply-cell|cell:unlock|rat:rat|rat:apply-rat|radio:bands|radio:apply-bands|radio:cell|radio:apply-cell|radio:rat|radio:apply-rat|radio:unlock|radio:reset-bands) ;;
+				*) die wrong_request;;
+			esac
 			rm -f "$window/ready"
 			printf 'running\n' > "$window/state"
-			( trial "$1" "${request#*:}" "$2" )
-			rc=$?
-			case "$rc" in 0) result=restored;; 4) result=restore_failed;; 3) result=link_unverified;; *) result=failed;; esac
+			case "$action" in
+				unlock) ( unlock_cell ); rc=$?;;
+				reset-bands) ( reset_bands ); rc=$?;;
+				apply-*) ( trial "${action#apply-}" "$payload" "$2" yes ); rc=$?;;
+				*) ( trial "$action" "$payload" "$2" no ); rc=$?;;
+			esac
+			case "$action:$rc" in
+				apply-*:0|unlock:0|reset-bands:0) result=applied;;
+				*:0) result=restored;;
+				*:4) result=restore_failed;;
+				*:3) result=link_unverified;;
+				*) result=failed;;
+			esac
 			printf '%s\n' "$result" > "$window/state"
 			sleep 25
 			return "$rc"
@@ -322,7 +501,10 @@ arm_window() {
 target || die unsupported_target
 case "$#:$1" in
 	1:status) status;;
+	2:unlock) [ "$2" = --confirm ] || die confirmation_required; unlock_cell;;
+	2:reset-bands) [ "$2" = --confirm ] || die confirmation_required; reset_bands;;
 	4:arm) [ "$4" = --confirm ] || die confirmation_required; arm_window "$2" "$3";;
-	5:try) case "$2" in rat|lte) ;; *) die invalid_trial;; esac; [ "$5" = --confirm ] || die confirmation_required; trial "$2" "$3" "$4";;
-	*) die 'usage: ultra-mobile status | ultra-mobile try rat|lte VALUE PROBE_IPV4 --confirm | ultra-mobile arm bands|cell PROBE_IPV4 --confirm';;
+	5:try) case "$2" in rat|lte|bands|cell) ;; *) die invalid_trial;; esac; [ "$5" = --confirm ] || die confirmation_required; trial "$2" "$3" "$4" no;;
+	5:apply) case "$2" in rat|lte|bands|cell) ;; *) die invalid_trial;; esac; [ "$5" = --confirm ] || die confirmation_required; trial "$2" "$3" "$4" yes;;
+	*) die 'usage: ultra-mobile status | ultra-mobile unlock --confirm | ultra-mobile reset-bands --confirm | ultra-mobile try|apply rat|lte|bands|cell VALUE PROBE_IPV4 --confirm | ultra-mobile arm bands|cell|rat|radio PROBE_IPV4 --confirm';;
 esac

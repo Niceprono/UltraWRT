@@ -457,6 +457,7 @@ return view.extend({
     let today = {}, month = {};
     const simulation = false;
     let editor='bands', selected=null, cellKey='', savedMask='', review='', outcome='', demoResult='', sending=false;
+    let persistApply=false, ratChoice=null;
 
     function header() {
       page.lang = lang.code;
@@ -708,7 +709,7 @@ return view.extend({
     }
 
     function mobile(s,g) {
-      const l = s.lte || {}, n = s.nr || {};
+      const l = s.lte || {}, n = s.nr || {}, caInfo = s.ca || {}, lock = s.cellLock || {};
       const ca = Array.isArray(l.bandwidths) && l.bandwidths.length === l.carriers &&
         l.carriers > 0 && l.carriers <= 16 && l.bandwidths.every(v=>valid(v,.1,100));
       const report=s.ecell, raw=report ? report.observations : s.cells;
@@ -718,9 +719,34 @@ return view.extend({
         report?.status==='missing'?t('Aucun relevé ECELL reçu.','No ECELL report received.'):
         report?.status==='ambiguous'?t('Plusieurs réponses ECELL reçues. Comparaison impossible.','Multiple ECELL replies received. Comparison unavailable.'):
         report?.status==='unknown'?t('Format ECELL non reconnu.','Unrecognised ECELL format.'):null;
+      const comboParts = [];
+      if (latest.lte.band !== missing) {
+        comboParts.push(latest.lte.band + (ca ? ' (' + l.bandwidths.join(' + ') + ' MHz)' : ''));
+      }
+      if (latest.nr.band !== missing) comboParts.push(latest.nr.band);
+      const comboLabel = comboParts.length ? comboParts.join('  +  ') : missing;
+      const yesNo = v => v === true ? t('Actif','Active') : v === false ? t('Inactif','Inactive') : missing;
+      const lockText = lock.active === true
+        ? (clean(lock.rat) + ' · PCI ' + fmt(lock.pci) + ' · ' + (lock.rat==='5G'?'NR-ARFCN ':'EARFCN ') + fmt(lock.arfcn) +
+            (lock.persistent === true ? t(' · Persistant',' · Persistent') : t(' · Temporaire',' · Temporary')))
+        : lock.active === false ? t('Aucun verrouillage','Unlocked') : missing;
       return [
-        grid(block(g[0][0],rows([...g[0][1].slice(0,4),[t('Accès radio','Radio access'),technology(s)]])),
+        grid(block(g[0][0],rows([...g[0][1].slice(0,4),[t('Accès radio','Radio access'),technology(s)],
+            [t('Verrouillage cellule','Cell lock'),lockText]])),
           block('Modem',rows(g[1][1]))),
+        block(t('Agrégation & EN-DC','Carrier aggregation & EN-DC'),
+          line(box('hero',comboLabel),
+            box(caInfo.endc===true || caInfo.lte_active===true ? 'teal' : 'muted',
+              caInfo.endc===true ? 'EN-DC · 5G NSA' : caInfo.lte_active===true ? t('CA LTE active','LTE CA active') : technology(s))),
+          rows([
+            [t('CA 4G LTE','LTE CA'), yesNo(caInfo.lte_active)],
+            [t('Porteuses LTE (PCC + SCC)','LTE carriers (PCC + SCC)'), ca ? (l.carriers + ' · ' + l.bandwidths.join(' + ') + ' MHz (' + fmt(l.total_mhz,'MHz') + ')') : missing],
+            [t('EN-DC (ancre 4G + 5G)','EN-DC (4G anchor + 5G)'), yesNo(caInfo.endc)],
+            [t('5G NR disponible sur cellule','5G NR available on cell'), counter(caInfo.nr_available) ? (caInfo.nr_available > 0 ? t('Oui','Yes') + ' (' + caInfo.nr_available + ')' : t('Non','No')) : missing],
+            [t('Restriction DCNR opérateur','Carrier DCNR restricted'), caInfo.dcnr_restricted===true ? t('Oui','Yes') : caInfo.dcnr_restricted===false ? t('Non','No') : missing],
+            [t('VoPS (voix PS)','VoPS'), yesNo(caInfo.vops)],
+            [t('Band steering auto','Auto band steering'), s.bandsteer?.enabled===true ? t('Activé','Enabled') : s.bandsteer?.enabled===false ? t('Désactivé','Disabled') : missing]
+          ])),
         grid(...['lte','nr'].map(key => {
           const r = latest[key];
           return block(radioName(key),rows([
@@ -732,23 +758,28 @@ return view.extend({
           ]));
         })),
         block(t('Cellules observées','Observed cells'),
-          reason?note(reason):note(t('Classement par puissance RSRP. Une cellule observée peut être voisine. Le relevé ne confirme aucune agrégation.',
-            'Sorted by RSRP. Observed cells may be neighbours. The report does not confirm aggregation.')),
+          reason?note(reason):note(t('Classement par puissance RSRP. Cliquez sur une cellule pour préparer son verrouillage dans l’onglet Radio.',
+            'Sorted by RSRP. Click a cell to prepare a cell lock in the Radio tab.')),
           reason?null:grid(...['4G','5G'].map(rat=>{
-            const nr=rat==='5G', key=nr?'nr':'lte';
+            const nr=rat==='5G', key=nr?'nr':'lte', fam=nr?5:4;
             const list=cells.filter(c=>c.rat===rat).map(c=>({...radioSample(c),channel:c.arfcn}))
               .sort((a,b)=>(b.rsrp??-999)-(a.rsrp??-999));
             return box('rf uw-'+key,title(radioName(key)),
               !list.length?note(t('Aucune entrée disponible','No entries available')):null,
               ...list.map(c=>{
-                const channel=counter(c.channel) && c.channel<=(nr?3279165:262143) ? c.channel : missing;
-                const pci=c.pci!=null && c.pci<=(nr?1007:503) ? c.pci : missing;
+                const okCh=counter(c.channel) && c.channel<=(nr?3279165:262143);
+                const okPci=c.pci!=null && c.pci<=(nr?1007:503);
+                const channel=okCh ? c.channel : missing;
+                const pci=okPci ? c.pci : missing;
                 const width=c.rsrp==null?0:Math.max(0,Math.min(100,(c.rsrp+140)*100/96));
                 return box('observation',
                   line(node('strong',{},'PCI '+pci), box('muted',(nr?'NR-ARFCN ':'EARFCN ')+channel)),
                   box('reception',c.rsrp==null?box('muted',t('RSRP inconnu','Unknown RSRP')):box('bar',node('div',{style:'width:'+width+'%'})),
                     node('strong',{},power(c.rsrp))),
-                  line(box('muted','RSRQ '+fmt(c.rsrq,'dB')),c.band!==missing?box('freq',c.band):null));
+                  line(box('muted','RSRQ '+fmt(c.rsrq,'dB')),c.band!==missing?box('freq',c.band):null,
+                    okCh && okPci ? action(t('Verrouiller','Lock'),()=>{
+                      cellKey=[fam,c.channel,c.pci].join(':'); editor='cell'; tab='tune'; review=''; header(); paint();
+                    }) : null));
               }));
           }))),
         links([['network/network',t('APN · Interfaces → WAN → Modifier','APN · Interfaces → WAN → Edit')]]),
@@ -758,19 +789,36 @@ return view.extend({
 
 
     function tune(s) {
-      const r = s.radioTrial || {}, isBands = editor === 'bands';
+      const r = s.radioTrial || {}, lock = s.cellLock || {}, caInfo = s.ca || {};
+      const isBands = editor === 'bands', isRat = editor === 'rat', isCell = editor === 'cell';
       const list = (v,max) => Array.isArray(v) && v.length <= max &&
         v.every((b,i) => Number.isInteger(b) && b>0 && b<=max && (!i || b>v[i-1])) ? v : [];
-      const allowed = {lte:list(r.lte,64), nr:list(r.nr,96)};
-      const baseline = allowed.lte.join(',')+':'+allowed.nr.join(',');
-      const chosen = selected || allowed;
+      const currentActive = {lte:list(r.lte,64), nr:list(r.nr,96)};
+      const hwLte = list(r.hwLte,64), hwNr = list(r.hwNr,96);
+      const allowed = {lte:hwLte.length ? hwLte : currentActive.lte, nr:hwNr.length ? hwNr : currentActive.nr};
+      const baseline = currentActive.lte.join(',')+':'+currentActive.nr.join(',');
+      const chosen = selected || currentActive;
       const stale = !!selected && savedMask !== baseline;
       const tag = (k,b) => (k==='lte'?'B':'n')+b;
+      const ratModes = [
+        [21, t('Auto · 5G SA + NSA + 4G','Auto · 5G SA + NSA + 4G')],
+        [19, t('5G NSA + 4G LTE','5G NSA + 4G LTE')],
+        [15, t('5G SA uniquement','5G SA only')],
+        [3,  t('4G LTE uniquement','4G LTE only')]
+      ];
+      const currentRat = [3,15,19,21].includes(r.ratMode) ? r.ratMode : ([3,15,19,21].includes(s.network?.mode) ? s.network.mode : 21);
+      const chosenRat = ratChoice != null ? ratChoice : currentRat;
       function change(fn) {
         fn(); review=''; demoResult=''; paint();
       }
       function choose(k, values) {
         change(() => { savedMask=baseline; selected={...chosen,[k]:values}; });
+      }
+      function preset(lteSet, nrSet) {
+        const l = allowed.lte.filter(b => lteSet.includes(b));
+        const n = allowed.nr.filter(b => nrSet.includes(b));
+        if (!l.length || !n.length) return;
+        change(() => { savedMask=baseline; selected={lte:l, nr:n}; });
       }
       function bandCard(k) {
         const bands=allowed[k], picks=chosen[k], observed=s[k]?.band;
@@ -792,6 +840,20 @@ return view.extend({
           })) : note(t('Masque indisponible. Aucune bande proposée.','Mask unavailable. No bands offered.')),
           box('flex',all,shortcut));
       }
+      const lowLte = [5,8,12,13,14,17,18,19,20,26,28,29];
+      const presetsBar = block(t('Profils rapides 4G / 5G','Quick 4G / 5G presets'),
+        box('flex',
+          action(t('Toutes matérielles','All hardware'),()=>preset(allowed.lte,allowed.nr),{id:'uw-preset-all'}),
+          action(t('5G n78 + ancres 4G','5G n78 + 4G anchors'),()=>preset([1,3,7,20,28],[78]),{id:'uw-preset-n78'}),
+          action(t('Haute capacité (sans < 1 GHz)','High capacity (no < 1 GHz)'),
+            ()=>preset(allowed.lte.filter(b=>!lowLte.includes(b)),allowed.nr),{id:'uw-preset-high'})));
+      const ratCard = block(t('Mode réseau (RAT)','Network mode (RAT)'),
+        note(t('Choisissez la technologie préférée du modem. En mode « Appliquer et garder », le mode survit au redémarrage.',
+          'Select preferred modem technology. In "Apply and keep" mode, the setting persists across reboots.')),
+        box('choices uw-stacked',...ratModes.map(([code,label])=>action(
+          (chosenRat===code?'✓ ':'')+label+(currentRat===code?t('  (actuel)','  (current)'):''),
+          ()=>change(()=>{ratChoice=code;}),
+          {id:'uw-rat-'+code,'aria-pressed':String(chosenRat===code)}))));
       const cells=new Map();
       function addCell(f,chan,pci,rsrp,first) {
         if (![4,5].includes(f) || !Number.isInteger(chan) || chan<0 || chan>(f===4?262143:3279165) ||
@@ -819,68 +881,102 @@ return view.extend({
               {id:'uw-cell-'+c.key.replaceAll(':','-'),'aria-pressed':String(c.key===cellKey)});
           })) : note(t('Aucune cellule observée','No observed cells')));
       }
+      const lockStatusCard = isCell && (lock.active === true || lock.persistent === true) ? block(
+        t('Verrouillage actuellement actif','Currently active cell lock'),
+        line(box('summary', (lock.active===true ? (clean(lock.rat)+' · PCI '+fmt(lock.pci)+' · '+fmt(lock.arfcn)) : t('Enregistré en UCI','Saved in UCI'))),
+          box('teal', lock.persistent===true ? t('Persistant (UCI)','Persistent (UCI)') : t('Temporaire','Temporary')))) : null;
       const summary = isBands ? ['lte','nr'].map(k=>chosen[k].map(b=>tag(k,b)).join(', ') || missing).join('  /  ')
+        : isRat ? (ratModes.find(([c])=>c===chosenRat)?.[1] || String(chosenRat))
         : target?cellName(target):t('Choisir une cellule ci-dessus','Select a cell above');
       const proposed = chosen.lte.join(',')+':'+chosen.nr.join(',');
-      const proposal=isBands?'bands:'+proposed:'cell:'+cellKey;
-      const ready = r.kind===editor && typeof r.window==='string' && /^[a-f0-9]{32}$/.test(r.window);
+      const prefixAct = persistApply ? 'apply-' : '';
+      const proposal = isBands ? prefixAct+'bands:'+proposed : isRat ? prefixAct+'rat:'+chosenRat : prefixAct+'cell:'+cellKey;
+      const ready = (r.kind===editor || r.kind==='radio') && typeof r.window==='string' && /^[a-f0-9]{32}$/.test(r.window);
       const labels={
-        running:t('Essai en cours. Restauration prévue après les contrôles.','Trial running. Restore follows the checks.'),
+        running:t('Opération en cours. Contrôles du lien avant validation ou restauration.','Operation running. Checking link before commit or restore.'),
         restored:t('Essai terminé. Réglage initial relu.','Trial completed. Initial setting read back.'),
+        applied:t('Réglage appliqué et persisté en UCI après validation du lien.','Setting applied and saved to UCI after link verification.'),
         restore_failed:t('Retour non confirmé. Contrôler sur la console locale.','Restore unverified. Check the local console.'),
-        failed:t('Essai refusé ou interrompu. Consulter la console.','Trial refused or interrupted. Check the console.'),
+        failed:t('Opération refusée ou interrompue. Consulter la console.','Operation refused or interrupted. Check the console.'),
         locked:t('Verrou radio présent. Vérifier la console.','Radio busy or locked. Check the console.'),
         link_unverified:t('Réglage rétabli, liaison à vérifier.','Setting restored, check the link.'),
         queued:t('Demande transmise. Attente du contrôle local.','Request submitted. Waiting for the local check.'),
         error:t('Envoi non confirmé. Vérifier la console avant de réessayer.','Submission unconfirmed. Check the console before retrying.')
       };
+      const nsaActive = s.network?.act === 13 || (s.network?.act === 7 && caInfo.endc === true);
+      const cellActOk = !target ? false : target.f === 4 ? (s.network?.act === 7 || nsaActive) : (s.network?.act === 11);
       const invalid = isBands ? stale ? t('Le masque a changé. Réinitialiser la sélection.','Mask changed. Reset the selection.')
         : !chosen.lte.length || !chosen.nr.length ? t('Conserver au moins une bande par technologie.','Keep at least one band per technology.')
-        : proposed===baseline ? t('Modifier une bande pour préparer un essai.','Change a band to prepare a trial.') : ''
+        : proposed===baseline ? t('Modifier une bande pour préparer un changement.','Change a band to prepare a change.') : ''
+        : isRat ? (chosenRat===currentRat ? t('Sélectionner un mode différent du mode actuel.','Select a mode different from the current one.') : '')
         : !target ? (cellKey?t('Cellule disparue. Refaire la sélection.','Cell disappeared. Select again.'):summary)
-        : !simulation && s.network.act!==(target.f===4?7:11) ?
-          t('Essai limité à la 4G LTE ou à la 5G autonome déjà active. NSA exclue.','Requires active LTE or standalone 5G. NSA excluded.') : '';
+        : !simulation && !cellActOk ?
+          t('Verrouillage 4G disponible en 4G LTE et 5G NSA (ancre) ; verrouillage 5G uniquement en 5G SA.','4G lock available on LTE and 5G NSA (anchor); 5G lock requires 5G SA.') : '';
       const allowedNow=simulation || (ready && !r.state && s.modem.sim==='READY' && s.wan.up===true &&
         s.bandsteer?.enabled!==true && performance.now()-lastRead<30000 && live && outcome!=='queued');
       const signature=JSON.stringify([proposal,r.window,baseline,s.network.act,s.network.mccmnc,s.modem.firmware]);
       if (review!==signature || invalid || !allowedNow) review='';
-      const submit=action(review ? (simulation?t('Confirmer la simulation','Confirm simulation'):t('Confirmer l’essai','Confirm trial'))
+      async function sendProposal(prop) {
+        if (sending || !allowedNow || busy || !page.isConnected) return;
+        if (simulation) { demoResult=prop; paint(); return; }
+        sending=true; paint();
+        try {
+          const trial=rpc.declare({object:'ultra-radio',method:'trial',params:['proposal','window']});
+          const response=await trial(prop,r.window);
+          outcome=response?.queued===true?'queued':'error';
+        } catch(e) {outcome='error';}
+        finally {sending=false; paint();}
+      }
+      const submit=action(review ? (simulation?t('Confirmer la simulation','Confirm simulation'):
+          persistApply ? t('Confirmer et garder (UCI)','Confirm and keep (UCI)') : t('Confirmer l’essai','Confirm trial'))
         : t('Vérifier la sélection','Review selection'), async()=>{
         if (sending || invalid || !allowedNow || busy || !page.isConnected) return;
         if (!review) {review=signature; paint(); return;}
         if (review!==signature || (!simulation && performance.now()-lastRead>=30000)) {review='';paint();return;}
         review='';
         if (simulation) { demoResult=summary; paint();return; }
-        sending=true; paint();
-        try {
-          const trial=rpc.declare({object:'ultra-radio',method:'trial',params:['proposal','window']});
-          const response=await trial(proposal,r.window);
-          outcome=response?.queued===true?'queued':'error';
-        } catch(e) {outcome='error';}
-        finally {sending=false; paint();}
+        await sendProposal(proposal);
       },{id:'uw-radio-submit',class:'uw-submit'});
       submit.disabled=!!invalid || !allowedNow || sending;
-      const reset=action(t('Réinitialiser','Reset'),()=>change(()=>{selected=null; cellKey='';demoResult='';}),{id:'uw-reset'});
+      const reset=action(t('Réinitialiser','Reset'),()=>change(()=>{selected=null; cellKey=''; ratChoice=null; demoResult='';}),{id:'uw-reset'});
+      const unlockBtn = isCell && (lock.active===true || lock.persistent===true) ? action(
+        t('Déverrouiller la cellule','Unlock cell'), ()=>sendProposal('unlock:0'), {id:'uw-unlock-cell'}) : null;
+      if (unlockBtn) unlockBtn.disabled = !allowedNow || sending;
+      const resetBandsBtn = isBands && r.persistentMask===true ? action(
+        t('Restaurer toutes les bandes (UCI)','Restore all bands (UCI)'), ()=>sendProposal('reset-bands:0'), {id:'uw-reset-bands'}) : null;
+      if (resetBandsBtn) resetBandsBtn.disabled = !allowedNow || sending;
+      const modeSwitch = box('flex',
+        action(t('Essai 60 s (retour auto)','60 s trial (auto-revert)'),()=>change(()=>{persistApply=false;}),
+          {id:'uw-apply-trial','aria-pressed':String(!persistApply)}),
+        action(t('Appliquer et garder (UCI)','Apply and keep (UCI)'),()=>change(()=>{persistApply=true;}),
+          {id:'uw-apply-keep','aria-pressed':String(persistApply)}));
       const state=Object.prototype.hasOwnProperty.call(labels,r.state)?r.state:outcome;
       return [
-        box('flex uw-split',box('flex',...['bands','cell'].map((mode,i)=>action(
-          i?t('Verrouillage de cellule','Cell lock'):t('Bandes 4G / 5G','4G / 5G bands'),
-          ()=>change(()=>{editor=mode;demoResult='';}),{id:'uw-mode-'+mode,'aria-pressed':String(editor===mode)}))),
+        box('flex uw-split',box('flex',
+            action(t('Bandes 4G / 5G','4G / 5G bands'),()=>change(()=>{editor='bands';demoResult='';}),{id:'uw-mode-bands','aria-pressed':String(isBands)}),
+            action(t('Mode réseau (RAT)','Network mode (RAT)'),()=>change(()=>{editor='rat';demoResult='';}),{id:'uw-mode-rat','aria-pressed':String(isRat)}),
+            action(t('Verrouillage de cellule','Cell lock'),()=>change(()=>{editor='cell';demoResult='';}),{id:'uw-mode-cell','aria-pressed':String(isCell)})),
           box('badge',simulation?t('Simulation locale','Local simulation'):ready?t('Console prête','Console ready'):t('Préparation locale','Local draft'))),
-        note(isBands?t('Sélectionnez les bandes à conserver. Seules les bandes actives du masque sont proposées.',
-          'Select the bands to keep. Only bands enabled in the mask are offered.'):
-          t('Choisissez une fréquence et un PCI observés ensemble. Un PCI seul peut désigner plusieurs cellules.',
-          'Choose a frequency and PCI observed together. Several cells can share a PCI.')),
-        isBands?grid(bandCard('lte'),bandCard('nr')):grid(cellCard(4),cellCard(5)),
-        block(t('Votre sélection','Your selection'),box('summary',summary),
+        note(isBands?t('Sélectionnez les bandes LTE et 5G NR à activer. En mode « Appliquer et garder », toutes les bandes matérielles restent accessibles.',
+          'Select LTE and 5G NR bands to enable. In "Apply and keep" mode, all hardware bands remain selectable.'):
+          isRat?t('Choisissez le mode RAT (Auto 5G+4G, 5G NSA, 5G SA ou 4G seule). Rollback automatique si la liaison tombe.',
+          'Choose the RAT mode (Auto 5G+4G, 5G NSA, 5G SA or LTE only). Automatic rollback if the link drops.'):
+          t('Choisissez une fréquence et un PCI observés ensemble. En 5G NSA, verrouillez l’ancre 4G LTE.',
+          'Choose a frequency and PCI observed together. On 5G NSA, lock the 4G LTE anchor cell.')),
+        isBands ? presetsBar : null,
+        lockStatusCard,
+        isBands ? grid(bandCard('lte'),bandCard('nr')) : isRat ? ratCard : grid(cellCard(4),cellCard(5)),
+        block(t('Votre sélection','Your selection'),modeSwitch,box('summary',summary),
           invalid?box('warn',invalid):null,
-          !simulation && !allowedNow ? note(t('Application désactivée. Un administrateur doit ouvrir un essai unique sur la console locale. Suivi actif, SIM prête et liaison mobile requis.',
-            'Applying is disabled. An administrator must open a single trial on the local console. Live tracking, ready SIM and mobile link required.')):null,
+          !simulation && !allowedNow ? note(t('Application désactivée. Ouvrez une fenêtre sur la console locale (ultra-mobile arm radio <IP_SONDE> --confirm). Suivi actif, SIM prête et liaison mobile requis.',
+            'Applying is disabled. Open a local console window (ultra-mobile arm radio <PROBE_IP> --confirm). Live tracking, ready SIM and mobile link required.')):null,
           review ? box('warn',simulation?t('Simulation uniquement. Aucune commande envoyée.','Simulation only. No commands sent.'):
-            t('Risque de coupure mobile. Essai de 12 contrôles espacés de 5 secondes, puis tentative de restauration. Un verrouillage peut persister. Aucun redémarrage automatique.',
-              'The mobile link may drop. Twelve checks five seconds apart, then a restore attempt. A cell lock may persist. No automatic reboot.')):null,
-          line(box('flex',submit,review?action(t('Annuler','Cancel'),()=>{review='';paint();}):null),reset),
-          node('p',{role:'status'},demoResult?t('Simulation terminée · ','Simulation complete · ')+demoResult:labels[state]||''))];
+            persistApply ? t('Risque de coupure mobile. 12 contrôles de 5 s : si la liaison tient, le réglage est sauvegardé en UCI ; sinon restauration automatique.',
+              'The mobile link may drop. Twelve 5 s checks: if healthy, saved to UCI; otherwise automatic rollback.') :
+            t('Risque de coupure mobile. Essai de 12 contrôles espacés de 5 secondes, puis tentative de restauration. Aucun redémarrage automatique.',
+              'The mobile link may drop. Twelve checks five seconds apart, then a restore attempt. No automatic reboot.')):null,
+          line(box('flex',submit,review?action(t('Annuler','Cancel'),()=>{review='';paint();}):null,unlockBtn,resetBandsBtn),reset),
+          node('p',{role:'status'},demoResult?t('Simulation terminée · ','Simulation complete · ')+demoResult:labels[state]||''))].filter(Boolean);
     }
 
 
@@ -994,6 +1090,13 @@ return view.extend({
           ['status/overview',t('Baux et clients','Leases and clients')]])];
       const marker = value => value === true ? t('Présent','Present') :
         value === false ? t('Absent','Absent') : missing;
+      const perf = snapshot.perf || {}, wanInfo = snapshot.wan || {};
+      const profLabels = {
+        balanced: t('Équilibré (IRQ + RFS/XPS + BBR + fq_codel)','Balanced (IRQ + RFS/XPS + BBR + fq_codel)'),
+        throughput: t('Débit max (Flow Offload + BBR + fq_codel)','Max throughput (Flow Offload + BBR + fq_codel)'),
+        lowlatency: t('Latence min (CAKE anti-bufferbloat + BBR)','Low latency (CAKE anti-bufferbloat + BBR)'),
+        default: t('Standard','Default')
+      };
       return [
         grid(block(t('Versions et démarrage','Versions and boot'),rows([['UltraWRT',clean(sys.image)],['OpenWrt',clean(sys.release)],['Linux',clean(sys.kernel)],
           [t('Emplacement actif','Active slot'),['A','B'].includes(sys.slot) ? sys.slot : missing],
@@ -1001,6 +1104,17 @@ return view.extend({
           [t('Témoin plateforme','Platform marker'),marker(sys.platform)],
           ['RAM',mb(sys.memory_total)],[t('Stockage /overlay','Storage /overlay'),mb(sys.storage_total)]])),
           block(g[5][0],rows(g[5][1]))),
+        block(t('Performances & optimisation','Performance & tuning'),rows([
+          [t('Profil actif','Active profile'), profLabels[perf.profile] || clean(perf.profile)],
+          [t('Congestion TCP','TCP congestion'), clean(perf.tcp_cc)],
+          [t('File WAN (qdisc)','WAN qdisc'), clean(perf.qdisc)],
+          ['Flow Offloading', perf.flow_offload===true ? t('Activé','Enabled') : perf.flow_offload===false ? t('Désactivé','Disabled') : missing],
+          ['RFS (rps_sock_flow_entries)', fmt(perf.rfs)],
+          ['MTU WAN', fmt(wanInfo.mtu)],
+          [t('Paquets perdus WAN (RX / TX)','WAN dropped packets (RX / TX)'),
+            counter(wanInfo.rx_dropped) && counter(wanInfo.tx_dropped) ? (wanInfo.rx_dropped + ' / ' + wanInfo.tx_dropped) : missing]
+        ]), note(t('Profil configurable via SSH : ultra-tune set balanced | throughput | lowlatency.',
+          'Profile configurable over SSH: ultra-tune set balanced | throughput | lowlatency.'))),
         hardware(sys,snapshot.temps),
         links([['status/logs',t('Journaux','Logs')],['status/processes',t('Processus','Processes')],
           ['system/startup',t('Services au démarrage','Startup services')],
@@ -1080,7 +1194,7 @@ return view.extend({
         failCount++;
         previous = null;
         if (manual || !snapshot || failCount >= 3) {
-          review=''; selected=null; cellKey=''; snapshot = null;
+          review=''; selected=null; cellKey=''; ratChoice=null; snapshot = null;
         }
       } finally {
         busy = false;

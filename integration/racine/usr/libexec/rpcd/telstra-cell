@@ -23,12 +23,27 @@ esac
     [ "$up" != true ] || echo "connected $(get uptime)"
     echo "device $dev"
     if [ -n "$dev" ]; then
-        for c in rx_bytes tx_bytes; do
+        for c in rx_bytes tx_bytes rx_dropped tx_dropped; do
             echo "$c $(cat "/sys/class/net/$dev/statistics/$c" 2>/dev/null)"
         done
+        echo "wan_mtu $(cat "/sys/class/net/$dev/mtu" 2>/dev/null)"
+        if command -v tc >/dev/null 2>&1; then
+            echo "wan_qdisc $(tc qdisc show dev "$dev" 2>/dev/null | awk 'NR==1{print $2}')"
+        fi
     fi
     echo "antenna $(cat /tmp/antenna 2>/dev/null)"
     echo "steer $(uci -q get network.wan.band_steer)"
+    echo "uci_rat $(uci -q get network.wan.rat_mode)"
+    uci_mask=$(uci -q get network.wan.band_mask)
+    [ -n "$uci_mask" ] && echo "uci_mask_set true" || echo "uci_mask_set false"
+    hw_mask=$(uci -q get network.wan.band_mask_hw)
+    [ -n "$hw_mask" ] && echo "hw_mask $hw_mask"
+    uci_lock=$(uci -q get network.wan.cell_lock)
+    [ -n "$uci_lock" ] && echo "uci_lock $uci_lock"
+    echo "perf_profile $(uci -q get network.wan.perf_profile)"
+    echo "flow_offload $(uci -q get firewall.@defaults[0].flow_offloading)"
+    echo "tcp_cc $(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null)"
+    echo "rfs_entries $(cat /proc/sys/net/core/rps_sock_flow_entries 2>/dev/null)"
     echo "kernel $(uname -r)"
     # Only report the immutable image identifier, never an overlay replacement.
     if [ -f /rom/etc/telstra-image ]; then
@@ -65,13 +80,32 @@ esac
     elif [ -d /tmp/ultrawrt-radio ]; then
         echo "trial locked"
     fi
+    # Read-only MIPC EN-DC / NR availability flags (never expose cell_id).
+    if command -v telstra-cli >/dev/null 2>&1; then
+        reg_det=$(TELSTRA_WAIT=5 telstra-cli --show_register_detail 2>/dev/null | tr -d '\r')
+        if [ -n "$reg_det" ]; then
+            printf '%s\n' "$reg_det" | awk '{
+                for(i=1;i<=NF;i++) {
+                    if ($i ~ /^(endc|dcnr_restricted|nr_available|vops):[0-9-]+$/) {
+                        split($i, kv, ":"); print "regdet_" kv[1], kv[2]
+                    }
+                }
+            }'
+        fi
+    fi
+    # Read-only cell lock status via ultra-cell (non-blocking lock).
+    if [ -x /usr/libexec/telstra/ultra-cell ] && [ ! -d /tmp/ultrawrt-radio ]; then
+        cl_raw=$( ( exec 9>/tmp/telstra/cli.lock; flock -n 9 || exit 1; export LD_LIBRARY_PATH=/opt/telstra/lib; /usr/libexec/telstra/ultra-cell read 2>/dev/null || /usr/libexec/telstra/ultra-cell gt-read 2>/dev/null ) | tr -d '\r ' | awk '/^\+(EMMCHLCK|GTCELLLOCK):/{print; exit}' )
+        [ -n "$cl_raw" ] && echo "celllock_raw $cl_raw"
+    fi
     echo MODEM
-    TELSTRA_WAIT=15 telstra-at "AT+COPS?" "AT+CEREG?" "AT+ERAT?" AT+ECSQ AT+ECELL "AT+ECAINFO?" "AT+CPIN?" AT+CGMR "AT+EPBSEH?" 2>/dev/null | tr -d '\r' | head -c 16384
+    TELSTRA_WAIT=15 telstra-at "AT+COPS?" "AT+CEREG?" "AT+C5GREG?" "AT+ERAT?" AT+ECSQ AT+ECELL "AT+ECAINFO?" "AT+CPIN?" AT+CGMR "AT+EPBSEH?" 2>/dev/null | tr -d '\r' | head -c 16384
 } | awk -v plmn_db="${ULTRAWRT_PLMN_DB:-/usr/share/telstra/plmn.tsv}" '
 function q(x) { return (x ~ /^[A-Za-z0-9 ._()+:-]+$/ && length(x)<=64) ? "\"" x "\"" : "null" }
 function uint(x) { return x ~ /^(0|[1-9][0-9]*)$/ && length(x)<=16 ? x : "null" }
 function kb(x) {return uint(x)!="null" ? sprintf("%.0f",1024*x) : "null"}
 function flag(x) {return (x=="true" || x=="false") ? x : "null"}
+function bool01(x) {return x=="1" ? "true" : (x=="0" ? "false" : "null")}
 function db(x,lo,hi) {return x ~ /^-?[0-9]+$/ && x/4>=lo && x/4<=hi ? x/4 : "null"}
 function arr(x,y) {return x (x==""?"":",") y}
 function bands(x,  i,j,b,s,v) {
@@ -90,6 +124,12 @@ function radio(r) {
  if ($1=="link" && $2 ~ /^(eth[0-9]+|lan[0-9]+|br-lan|ccmni[0-9]+|phy[0-9]+-ap[0-9]+|wlan[0-9]+)$/)
     links=arr(links,"{\"name\":" q($2) ",\"up\":" ($3=="up"?"true":($3=="down"?"false":"null")) "}")
  if ($1=="thermal" && $3 ~ /^-?[0-9]+$/ && $3>=-50000 && $3<=180000) tmap[$2]=$3/1000
+ if ($1=="hw_mask" && NF>=5) {
+    hl=toupper($4); hn=toupper($5)
+    if (hl~/^[0-9A-F]{8}$/) hl=hl "00000000"
+    if (hl~/^[0-9A-F]{16}$/ && hn~/^[0-9A-F]{24}$/) { hwLte=bands(hl); hwNr=bands(hn) }
+    next
+ }
  v[$1]=$2; w[$1]=$3; next
 }
 /^\+CPIN: (READY|NOT INSERTED|SIM PIN|SIM PUK|NOT READY)$/ {sim=substr($0,8)}
@@ -101,52 +141,65 @@ function radio(r) {
  act=a[4]
 }
 /^\+CEREG: / {split(substr($0,9),a,","); st=a[2]}
+/^\+C5GREG: / {split(substr($0,10),a,","); st5=a[2]}
 /^\+EPBSEH: / {
  masks++; line=toupper(substr($0,10)); gsub(/"/,"",line)
- if (line ~ /[^0-9A-F,]/ || split(line,a,",")!=4 || length(a[1])!=8 || length(a[2])!=8 || length(a[3])!=16 || length(a[4])!=24) next
- lteList=bands(a[3]); nrList=bands(a[4])
-}
-/^\+ERAT: / {split(substr($0,8),a,","); if(a[3]~/^(3|15|19|21)$/) mode=a[3]}
-/^\+ECAINFO: / {
- n=split(substr($0,11),a,",")
- if(uint(a[1])=="null" || a[1]+1!=n || n>17) next
- bw=""; total=0; carriers=""
- for(i=2;i<=n;i++) {
-    if(uint(a[i])=="null" || a[i]<1 || a[i]>1000) {bw="";total="";next}
-    bw=arr(bw,a[i]/10); total+=a[i]/10
+ n=split(line,a,",")
+ if ((n==4 || n==5) && a[1]~/^[0-9A-F]{8}$/ && a[2]~/^[0-9A-F]{8}$/ && (a[3]~/^[0-9A-F]{8}$/ || a[3]~/^[0-9A-F]{16}$/) && a[4]~/^[0-9A-F]{24}$/) {
+    if (length(a[3])==8) a[3]=a[3] "00000000"
+    lteList=bands(a[3]); nrList=bands(a[4])
  }
- carriers=n-1
+}
+/^\+ERAT: / {split(substr($0,8),a,","); mode=a[3]}
+/^\+ECAINFO: / {
+ n=split(substr($0,11),a,","); bw=""; total=0; carriers=""
+ if (n==6 && (a[1]=="0" || a[1]=="1")) {
+    ca_active=(a[1]=="1"?"true":"false")
+    c=0; bad_ca=0
+    for(i=2;i<=6;i++) {
+       if (a[i]!~/^[0-9]+$/ || a[i]+0>2000) {bad_ca=1; break}
+       if (a[i]+0>0) {bw=arr(bw,a[i]/10); total+=a[i]/10; c++}
+    }
+    if (!bad_ca && c>0 && a[2]+0>0) carriers=c
+    else {bw=""; total=0; carriers=""}
+ } else if (a[1]~/^[1-5]$/ && n==a[1]+1) {
+    c=0; bad_ca=0
+    for(i=2;i<=n;i++) {
+       if (a[i]!~/^[0-9]+$/ || a[i]+0<=0 || a[i]+0>2000) {bad_ca=1; break}
+       bw=arr(bw,a[i]/10); total+=a[i]/10; c++
+    }
+    if (!bad_ca && c==a[1]+0) {carriers=c; ca_active=(c>1?"true":"false")}
+    else {bw=""; total=0; carriers=""}
+ }
 }
 /^\+ECSQ: / {
- if(split(substr($0,8),a,",")<10 || db(a[7],-160,-1)=="null") next
- if(a[8]==4096) r="lte"; else if(a[8]==32768) r="nr"; else next
- rssi[r]=a[3]; rsrq[r]=a[6]; rsrp[r]=a[7]; sinr[r]=a[9]
- if(a[10]~/^[1-9][0-9]?[0-9]?$/) band[r]=(r=="nr"?"n":"B") a[10]
+ split(substr($0,8),a,",")
+ if(a[8]==4096) {rssi["lte"]=a[3]; rsrq["lte"]=a[6]; rsrp["lte"]=a[7]; sinr["lte"]=a[9]; if(uint(a[10])!="null") band["lte"]="B" a[10]}
+ if(a[8]==32768) {rssi["nr"]=a[3]; rsrq["nr"]=a[6]; rsrp["nr"]=a[7]; sinr["nr"]=a[9]; if(uint(a[10])!="null") band["nr"]="n" a[10]}
 }
 /^\+ECELL: / {
- s=substr($0,9);gsub(/"/,"",s);n=split(s,f,",")
- # A separate display-only report keeps partial observations out of radio trials.
- reports++; report="unknown"
- if(uint(f[1])=="null" || f[1]>32) next
- if(f[1]==0 && n==1) {report="empty"; next}
- if(f[1]<1) next
+ reports++; line=substr($0,9); gsub(/ /,"",line); n=split(line,f,",")
+ if(f[1]!~/^[0-9]+$/ || f[1]+0>32) {report="unknown"; next}
+ if(f[1]==0) {report=(n==1?"empty":"unknown"); next}
  if(13*f[1]+1==n) {
     report="umts"
     for(i=2;i<=n;i+=13) if(f[i]!~/^2$/) report="unknown"
     next
  }
- if(15*f[1]+1!=n || n>481) next
+ if(15*f[1]+1!=n || n>481) {report="unknown"; next}
  for(i=2;i+14<=n;i+=15) {
-    if(f[i]==13) r="lte"; else if(f[i]==11 || f[i]==12) r="nr"; else continue
+    if(f[i]==7 || f[i]==13) r="lte"; else if(f[i]==11 || f[i]==12) r="nr"; else continue
     if(uint(f[i+5])=="null" || f[i+5]>(r=="nr"?1007:503) || uint(f[i+14])=="null") continue
+    is_srv=(!(r in pci))
     entry="{\"rat\":" q(r=="nr"?"5G":"4G") ",\"pci\":" uint(f[i+5]) ",\"arfcn\":" uint(f[i+14]) ",\"rsrp\":" db(f[i+8],-160,-1) ",\"rsrq\":" db(f[i+9],-45,20) "}"
-    if(f[i]~/^(11|12|13)$/ && f[i+14]<=(r=="nr"?3279165:262143)) {
+    if(f[i+14]+0<=(r=="nr"?3279165:262143)) {
        report="cells"
        observations=arr(observations,entry)
     }
-    if(i==2) {pci[r]=f[i+5]; channel[r]=f[i+14]}
+    if(is_srv) {pci[r]=f[i+5]; channel[r]=f[i+14]}
     else cells=arr(cells,entry)
  }
+ if(report=="") report="unknown"
 }
 END {
  regs[0]="not registered"; regs[1]="home network"; regs[2]="searching"; regs[3]="refused"; regs[5]="roaming"
@@ -163,21 +216,41 @@ END {
  }
  if (!("md_rf" in tmap) && ("rf_ntc" in tmap)) tmap["md_rf"]=tmap["rf_ntc"]
  for (tk in tmap) if (tk != "rf_ntc") temps=arr(temps,q(tk) ":" tmap[tk])
- tech=(act==13?"5G NSA (4G + 5G)":(act==11?"5G SA":(act==7?(carriers>1?"4G+ (LTE-A)":"4G (LTE)"):"unknown")))
+ endc_on=(v["regdet_endc"]=="1")
+ tech=(act==11?"5G SA":((act==13 || (act==7 && endc_on))?"5G NSA (4G + 5G)":(act==7?(carriers>1?"4G+ (LTE-A)":"4G (LTE)"):"unknown")))
  printf "{\"modem\":{\"firmware\":%s,\"sim\":%s,\"antenna\":%s},",q(fw),q(sim),q(v["antenna"]~/^(internal|external)$/?v["antenna"]:"")
  if(reports!=1) {report=(reports?"ambiguous":"missing"); observations=""}
  printf "\"ecell\":{\"status\":%s,\"observations\":[%s]},",q(report),observations
  if (masks!=1) {lteList="";nrList=""}
+ if (hwLte=="" && lteList!="") hwLte=lteList
+ if (hwNr=="" && nrList!="") hwNr=nrList
  kind=v["window"]; win=w["window"]
- if(kind!~/^(bands|cell)$/ || length(win)!=32 || win!~/^[a-f0-9]+$/) {kind="";win=""}
+ if(kind!~/^(bands|cell|rat|radio)$/ || length(win)!=32 || win!~/^[a-f0-9]+$/) {kind="";win=""}
  trial=v["trial"]
- if(trial!~/^(running|restored|restore_failed|failed|link_unverified|locked)$/) trial=""
- printf "\"radioTrial\":{\"lte\":[%s],\"nr\":[%s],\"kind\":%s,\"window\":%s,\"state\":%s},",lteList,nrList,q(kind),q(win),q(trial)
- printf "\"network\":{\"operator\":%s,\"mccmnc\":%s,\"registration\":%s,\"tech\":%s,\"act\":%s,\"mode\":%s},",q(operator!=""?operator:op[plmn]),q(plmn),q(regs[st]),q(tech),uint(act),uint(mode)
+ if(trial!~/^(running|restored|applied|restore_failed|failed|link_unverified|locked)$/) trial=""
+ uci_rat=v["uci_rat"]; if(uci_rat!~/^(3|15|19|21)$/) uci_rat=""
+ printf "\"radioTrial\":{\"lte\":[%s],\"nr\":[%s],\"hwLte\":[%s],\"hwNr\":[%s],\"ratMode\":%s,\"persistentMask\":%s,\"kind\":%s,\"window\":%s,\"state\":%s},",lteList,nrList,hwLte,hwNr,uint(uci_rat!=""?uci_rat:mode),flag(v["uci_mask_set"]),q(kind),q(win),q(trial)
+ cl_act="null"; cl_rat=""; cl_arfcn=""; cl_pci=""
+ if (v["celllock_raw"] ~ /^\+(EMMCHLCK|GTCELLLOCK):/) {
+    cl_body=v["celllock_raw"]; cl_is_mtk=(cl_body ~ /^\+EMMCHLCK:/)
+    sub(/^[^:]+:/,"",cl_body); cl_n=split(cl_body,cf,",")
+    if (cf[1]=="0") { cl_act="false" }
+    else if (cf[1]=="1" && cl_n>=5 && cf[4]~/^[0-9]+$/ && cf[5]~/^[0-9]+$/) {
+        cl_act="true"; cl_arfcn=cf[4]; cl_pci=cf[5]
+        if (cl_is_mtk) cl_rat=(cf[2]=="11"?"5G":(cf[2]=="7"?"4G":""))
+        else cl_rat=(cf[2]=="1"?"5G":(cf[2]=="0"?"4G":""))
+    }
+ }
+ cl_pers=(v["uci_lock"] ~ /^[45]:[0-9]{1,7}:[0-9]{1,4}$/ ? "true" : "false")
+ printf "\"cellLock\":{\"active\":%s,\"rat\":%s,\"arfcn\":%s,\"pci\":%s,\"persistent\":%s},",cl_act,q(cl_rat),uint(cl_arfcn),uint(cl_pci),cl_pers
+ printf "\"network\":{\"operator\":%s,\"mccmnc\":%s,\"registration\":%s,\"registration5g\":%s,\"tech\":%s,\"act\":%s,\"mode\":%s},",q(operator!=""?operator:op[plmn]),q(plmn),q(regs[st]),q(regs[st5]),q(tech),uint(act),uint(mode)
+ printf "\"ca\":{\"lte_active\":%s,\"endc\":%s,\"nr_available\":%s,\"dcnr_restricted\":%s,\"vops\":%s},",(ca_active!=""?ca_active:"null"),bool01(v["regdet_endc"]),uint(v["regdet_nr_available"]),bool01(v["regdet_dcnr_restricted"]),bool01(v["regdet_vops"])
  printf "\"lte\":{%s,\"earfcn\":%s,\"carriers\":%s,\"bandwidths\":[%s],\"total_mhz\":%s},",radio("lte"),uint(channel["lte"]),uint(carriers),bw,(carriers!=""?total:"null")
  if ("nr" in rsrp) printf "\"nr\":{%s,\"arfcn\":%s},",radio("nr"),uint(channel["nr"]); else printf "\"nr\":null,"
  printf "\"cells\":[%s],\"temps\":{%s},\"bandsteer\":{\"enabled\":%s},",cells,temps,(v["steer"]=="1"?"true":(v["steer"]=="0"?"false":"null"))
- printf "\"wan\":{\"up\":%s,\"uptime\":%s,\"device\":%s,\"rx_bytes\":%s,\"tx_bytes\":%s},",flag(v["up"]),uint(v["connected"]),q(v["device"]),uint(v["rx_bytes"]),uint(v["tx_bytes"])
+ printf "\"wan\":{\"up\":%s,\"uptime\":%s,\"device\":%s,\"rx_bytes\":%s,\"tx_bytes\":%s,\"mtu\":%s,\"rx_dropped\":%s,\"tx_dropped\":%s},",flag(v["up"]),uint(v["connected"]),q(v["device"]),uint(v["rx_bytes"]),uint(v["tx_bytes"]),uint(v["wan_mtu"]),uint(v["rx_dropped"]),uint(v["tx_dropped"])
+ prof=v["perf_profile"]; if (prof!~/^(balanced|throughput|lowlatency)$/) prof="default"
+ printf "\"perf\":{\"profile\":%s,\"tcp_cc\":%s,\"qdisc\":%s,\"flow_offload\":%s,\"rfs\":%s},",q(prof),q(v["tcp_cc"]),q(v["wan_qdisc"]),bool01(v["flow_offload"]),uint(v["rfs_entries"])
  printf "\"system\":{\"uptime\":%s,\"kernel\":%s,\"release\":%s,\"slot\":%s,\"clients\":%s,",uint(v["uptime"]),q(v["kernel"]),q(v["release"]),q(v["slot"]),uint(v["leases"])
  printf "\"image\":%s,\"bootguard\":%s,\"platform\":%s,",q(v["image"]),flag(v["bootguard"]),flag(v["platform"])
  printf "\"cpu_total\":%s,\"cpu_idle\":%s,\"memory_total\":%s,\"memory_available\":%s,",uint(v["ticks"]),uint(w["ticks"]),kb(v["MemTotal:"]),kb(v["MemAvailable:"])

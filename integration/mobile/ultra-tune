@@ -1,0 +1,163 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# UltraWRT MT6890 / AW1000 Ultra performance tuner (4x Cortex-A55).
+# Profiles: balanced (default), throughput (flow offload + BBR), lowlatency (CAKE + BBR).
+umask 077
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+die() { echo "$1" >&2; exit 1; }
+write_val() { [ -w "$1" ] && printf '%s\n' "$2" > "$1" 2>/dev/null || :; }
+
+pin_irqs() {
+	name=$1; shift
+	irqs=$(awk -v n="$name" '$NF == n { sub(":", "", $1); print $1 }' /proc/interrupts 2>/dev/null)
+	[ -n "$irqs" ] || return 0
+	for irq in $irqs; do
+		mask=$1
+		[ $# -gt 1 ] && shift
+		write_val "/proc/irq/$irq/smp_affinity" "$mask"
+	done
+}
+
+set_rps_rfs() {
+	dev=$1; mask=$2; flow=$3
+	for f in /sys/class/net/"$dev"/queues/rx-*/rps_cpus; do
+		write_val "$f" "$mask"
+	done
+	for f in /sys/class/net/"$dev"/queues/rx-*/rps_flow_cnt; do
+		write_val "$f" "$flow"
+	done
+}
+
+set_xps() {
+	dev=$1
+	idx=0
+	for f in /sys/class/net/"$dev"/queues/tx-*/xps_cpus; do
+		[ -w "$f" ] || continue
+		case $((idx % 4)) in
+			0) mask=1;;
+			1) mask=2;;
+			2) mask=4;;
+			3) mask=8;;
+		esac
+		write_val "$f" "$mask"
+		idx=$((idx + 1))
+	done
+}
+
+apply_qdisc() {
+	dev=$1; prof=$2
+	command -v tc >/dev/null 2>&1 || return 0
+	[ -d "/sys/class/net/$dev" ] || return 0
+	if [ "$prof" = lowlatency ]; then
+		ul_kbit=$(uci -q get network.wan.cake_ul_kbit 2>/dev/null)
+		case "$ul_kbit" in
+			[1-9][0-9]* )
+				tc qdisc replace dev "$dev" root cake bandwidth "${ul_kbit}kbit" diffserv4 nat wash 2>/dev/null && return 0;;
+		esac
+		tc qdisc replace dev "$dev" root cake diffserv4 nat wash 2>/dev/null && return 0
+	fi
+	tc qdisc replace dev "$dev" root fq_codel 2>/dev/null || :
+}
+
+apply_sysctl() {
+	# Enable BBR if compiled in, plus 5G-sized TCP/UDP buffers, RFS and PMTU probing.
+	if grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null; then
+		write_val /proc/sys/net/ipv4/tcp_congestion_control bbr
+	fi
+	write_val /proc/sys/net/core/rps_sock_flow_entries 32768
+	write_val /proc/sys/net/core/rmem_max 8388608
+	write_val /proc/sys/net/core/wmem_max 8388608
+	write_val /proc/sys/net/core/netdev_max_backlog 8192
+	write_val /proc/sys/net/ipv4/tcp_rmem "4096 262144 8388608"
+	write_val /proc/sys/net/ipv4/tcp_wmem "4096 131072 8388608"
+	write_val /proc/sys/net/ipv4/tcp_fastopen 3
+	write_val /proc/sys/net/ipv4/tcp_mtu_probing 1
+}
+
+apply_profile() {
+	prof=$1; only_dev=${2:-}
+	case "$prof" in balanced|throughput|lowlatency) ;; *) prof=balanced;; esac
+
+	# 1. Balance hardware IRQs across all 4 Cortex-A55 cores:
+	#    CPU0 (1): eth RX + CCIF0 | CPU1 (2): 5G DPMAIF/CCIF_DATA
+	#    CPU2 (4): eth TX + mt7915e #1 (5 GHz) | CPU3 (8): mt7915e #2 (2.4 GHz)
+	pin_irqs DPMAIF_AP 2
+	pin_irqs CCIF_AP_DATA 2
+	pin_irqs CCIF0_AP 1
+	pin_irqs 15100000.ethernet 1 4
+	pin_irqs mt7915e 4 8
+
+	# 2. Kernel TCP/RFS/buffer tuning
+	apply_sysctl
+
+	# 3. RPS/RFS/XPS + qdisc on cellular, Ethernet and Wi-Fi interfaces
+	if [ -n "$only_dev" ]; then
+		case "$only_dev" in ccmni[0-9]*)
+			set_rps_rfs "$only_dev" 4 4096
+			apply_qdisc "$only_dev" "$prof"
+		;; esac
+	else
+		for d in /sys/class/net/ccmni*; do
+			[ -d "$d" ] || continue
+			dev=${d##*/}
+			set_rps_rfs "$dev" 4 4096
+			apply_qdisc "$dev" "$prof"
+		done
+	fi
+	for eth in eth0 eth1; do
+		[ -d "/sys/class/net/$eth" ] || continue
+		set_rps_rfs "$eth" c 4096
+		set_xps "$eth"
+	done
+	set_rps_rfs phy0-ap0 4 4096
+	set_rps_rfs phy1-ap0 8 4096
+
+	# 4. Software Flow Offloading: enabled only for throughput (disabled for CAKE / balanced)
+	if command -v uci >/dev/null 2>&1; then
+		want_offload=0
+		[ "$prof" = throughput ] && want_offload=1
+		cur_offload=$(uci -q get firewall.@defaults[0].flow_offloading 2>/dev/null)
+		if [ -n "$cur_offload" ] && [ "$cur_offload" != "$want_offload" ]; then
+			uci set firewall.@defaults[0].flow_offloading="$want_offload" && uci commit firewall
+			[ -x /etc/init.d/firewall ] && /etc/init.d/firewall reload >/dev/null 2>&1 || :
+		fi
+	fi
+}
+
+show_status() {
+	prof=$(uci -q get network.wan.perf_profile 2>/dev/null)
+	case "$prof" in balanced|throughput|lowlatency) ;; *) prof=balanced;; esac
+	cc=$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || echo unknown)
+	rfs=$(cat /proc/sys/net/core/rps_sock_flow_entries 2>/dev/null || echo 0)
+	offload=$(uci -q get firewall.@defaults[0].flow_offloading 2>/dev/null || echo 0)
+	echo "profile=$prof"
+	echo "tcp_cc=$cc"
+	echo "rfs=$rfs"
+	echo "flow_offloading=$offload"
+}
+
+case "${1:-status}" in
+	status)
+		show_status;;
+	apply)
+		prof=$(uci -q get network.wan.perf_profile 2>/dev/null)
+		apply_profile "${prof:-balanced}" "${2:-}"
+		echo "applied=${prof:-balanced}";;
+	set)
+		prof=${2:-}
+		case "$prof" in balanced|throughput|lowlatency) ;; *) die 'usage: ultra-tune set balanced|throughput|lowlatency [CAKE_UL_KBIT]';; esac
+		uci set network.wan.perf_profile="$prof" || die uci_failed
+		if [ -n "${3:-}" ]; then
+			case "$3" in
+				0) uci -q delete network.wan.cake_ul_kbit || :;;
+				[1-9][0-9]*) uci set network.wan.cake_ul_kbit="$3";;
+				*) die invalid_cake_ul_kbit;;
+			esac
+		fi
+		uci commit network || die uci_failed
+		apply_profile "$prof"
+		echo "profile=$prof";;
+	*)
+		die 'usage: ultra-tune status | ultra-tune apply [DEV] | ultra-tune set balanced|throughput|lowlatency [CAKE_UL_KBIT]';;
+esac
