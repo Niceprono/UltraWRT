@@ -216,7 +216,7 @@ assert.deepEqual(api.readPlaces(),[]);
   clock+=10000;await tick();assert(text().includes('Lecture temporairement indisponible'));assert(text().includes('0 Mio'));
   clock+=10000;await tick();assert(text().includes('Lecture indisponible'));assert(!text().includes('0 Mio'));
   answer=richFixture;clock+=10000;await tick();assert(text().includes('Dernière lecture'));
-  assert(text().includes('Connexion excellente'));
+  assert(text().includes('Connexion stable'));assert(text().includes('Score signal'));
   find('button','Mode Simple').click();assert(page.attrs['class'].includes('uw-simple'));
   find('button','Mode Expert').click();assert(!page.attrs['class'].includes('uw-simple'));
   find('button','Mobile').click();
