@@ -527,6 +527,17 @@ apply_schedule() {
 	[ -x /usr/sbin/ultra-tune ] || die missing_tuner
 	/usr/sbin/ultra-tune schedule "$mode" "$hour"
 }
+apply_wifi() {
+	[ -x /usr/sbin/ultra-tune ] || die missing_tuner
+	if [ "$1" = off ]; then
+		/usr/sbin/ultra-tune wifi off
+		return $?
+	fi
+	spec=${1#on:}
+	c=${spec%%:*}; rest=${spec#*:}
+	hs=${rest%%:*}; hk=${rest#*:}
+	/usr/sbin/ultra-tune wifi on "$c" "$hs" "$hk"
+}
 delete_sms() {
 	idx=$1
 	case "$idx" in ''|*[!0-9]*|0[0-9]*) die invalid_sms_index;; esac
@@ -571,12 +582,12 @@ arm_window() {
 	while [ "$i" -lt 120 ]; do
 		if [ -f "$window/claim/request" ]; then
 			IFS= read -r request <"$window/claim/request" || die bad_request
+			rm -f "$window/ready" "$window/claim/request"
 			action=${request%%:*}; payload=${request#*:}
 			case "$1:$action" in
-				bands:bands|bands:apply-bands|bands:reset-bands|bands:ca|cell:cell|cell:apply-cell|cell:cell-manual|cell:apply-cell-manual|cell:unlock|rat:rat|rat:apply-rat|rat:e5g|rat:apn|rat:sms-del|rat:reconnect|rat:radio-reset|perf:perf|perf:ttl|perf:bench|perf:dmz|perf:schedule|radio:bands|radio:apply-bands|radio:cell|radio:apply-cell|radio:cell-manual|radio:apply-cell-manual|radio:rat|radio:apply-rat|radio:e5g|radio:ca|radio:apn|radio:sms-del|radio:perf|radio:ttl|radio:bench|radio:dmz|radio:schedule|radio:reconnect|radio:radio-reset|radio:unlock|radio:reset-bands) ;;
+				bands:bands|bands:apply-bands|bands:reset-bands|bands:ca|cell:cell|cell:apply-cell|cell:cell-manual|cell:apply-cell-manual|cell:unlock|rat:rat|rat:apply-rat|rat:e5g|rat:apn|rat:sms-del|rat:reconnect|rat:radio-reset|perf:perf|perf:ttl|perf:bench|perf:dmz|perf:schedule|perf:wifi|radio:bands|radio:apply-bands|radio:cell|radio:apply-cell|radio:cell-manual|radio:apply-cell-manual|radio:rat|radio:apply-rat|radio:e5g|radio:ca|radio:apn|radio:sms-del|radio:perf|radio:ttl|radio:bench|radio:dmz|radio:schedule|radio:wifi|radio:reconnect|radio:radio-reset|radio:unlock|radio:reset-bands) ;;
 				*) die wrong_request;;
 			esac
-			rm -f "$window/ready"
 			printf 'running\n' > "$window/state"
 			case "$action" in
 				unlock) ( unlock_cell ); rc=$?;;
@@ -589,6 +600,7 @@ arm_window() {
 				ttl) ( apply_ttl_fix "$payload" ); rc=$?;;
 				dmz) ( apply_dmz "$payload" ); rc=$?;;
 				schedule) ( apply_schedule "$payload" ); rc=$?;;
+				wifi) ( apply_wifi "$payload" ); rc=$?;;
 				bench) ( run_bench_probe "$payload" ); rc=$?;;
 				reconnect) ( do_reconnect ); rc=$?;;
 				radio-reset) ( do_radio_reset ); rc=$?;;
@@ -598,7 +610,7 @@ arm_window() {
 				*) ( trial "$action" "$payload" "$2" no 0 ); rc=$?;;
 			esac
 			case "$action:$rc" in
-				apply-*:0|unlock:0|reset-bands:0|e5g:0|ca:0|apn:0|sms-del:0|perf:0|ttl:0|dmz:0|schedule:0|bench:0|reconnect:0|radio-reset:0) result=applied;;
+				apply-*:0|unlock:0|reset-bands:0|e5g:0|ca:0|apn:0|sms-del:0|perf:0|ttl:0|dmz:0|schedule:0|wifi:0|bench:0|reconnect:0|radio-reset:0) result=applied;;
 				*:0) result=restored;;
 				*:4) result=restore_failed;;
 				*:3) result=link_unverified;;

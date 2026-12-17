@@ -294,6 +294,7 @@ const css = `
   --shadow:0 2px 10px rgba(0,0,0,.28); color-scheme:dark;
 }
 .uw.uw-simple .uw-expert-only { display:none !important }
+.uw.uw-simple .uw-nav button:is([data-tab="tune"],[data-tab="lan"],[data-tab="stats"],[data-tab="captures"]) { display:none !important }
 .uw *, .uw *::before, .uw *::after { min-width:0; box-sizing:border-box }
 .uw :is(p,h2,h3,strong,button,input,select,a,nav) {
   font:inherit; margin:0; padding:0; color:inherit; line-height:inherit; text-shadow:none;
@@ -521,10 +522,10 @@ return view.extend({
     });
     const brand = box('flex', logo(), node('h2',{'class':'uw-word'},'UltraWRT'), box('muted','AW1000 Ultra'));
     const controls = box('flex', language, theme);
-    const readUiMode = () => { try { return localStorage.getItem('ultrawrt.mode') === 'simple' ? 'simple' : 'expert'; } catch (e) { return 'expert'; } };
+    const readUiMode = () => { try { return localStorage.getItem('ultrawrt.mode') === 'expert' ? 'expert' : 'simple'; } catch (e) { return 'simple'; } };
     const saveUiMode = m => { try { localStorage.setItem('ultrawrt.mode', m); } catch (e) {} };
     let uiMode = readUiMode();
-    const modeSimpleBtn = action('', () => { uiMode = 'simple'; saveUiMode('simple'); header(); paint(); }, {id:'uw-mode-simple'});
+    const modeSimpleBtn = action('', () => { uiMode = 'simple'; saveUiMode('simple'); if (['tune','lan','stats','captures'].includes(tab)) tab = 'home'; header(); paint(); }, {id:'uw-mode-simple'});
     const modeExpertBtn = action('', () => { uiMode = 'expert'; saveUiMode('expert'); header(); paint(); }, {id:'uw-mode-expert'});
     const modeSwitch = box('mode-toggle', modeSimpleBtn, modeExpertBtn);
     const stamp = box('stamp uw-flex uw-split', status, box('flex', modeSwitch, auto, refresh));
@@ -548,14 +549,15 @@ return view.extend({
     let persistApply=false, ratChoice=null, manualCell=false, manualRat=4, manualChan='', manualPci='', cakeKbit='', benchProbe='1.1.1.1';
     let peakScore=null, peakRsrp=null, peakSinr=null, basePci=null;
     let apnDraft='', roamDraft=null, dmzMode=null, dmzIpDraft='', schedModeDraft=null, schedHourDraft=null;
+    let wifiSsidDraft='', wifiPassDraft='', wifiCountryDraft=null;
 
     function header() {
       page.lang = lang.code;
       page.setAttribute('class', 'uw' + (dark ? ' uw-dark' : '') + (uiMode === 'simple' ? ' uw-simple' : ''));
       theme.textContent = dark ? t('Mode clair','Light mode') : t('Mode sombre','Dark mode');
-      modeSimpleBtn.textContent = t('Mode Simple','Simple');
+      modeSimpleBtn.textContent = t('Mode Easy','Easy');
       modeSimpleBtn.setAttribute('aria-pressed', String(uiMode === 'simple'));
-      modeExpertBtn.textContent = t('Mode Expert','Expert');
+      modeExpertBtn.textContent = t('Mode Pro','Pro');
       modeExpertBtn.setAttribute('aria-pressed', String(uiMode === 'expert'));
       refresh.textContent = t('Actualiser','Refresh');
       auto.textContent = t('Suivi · 10 s','Live · 10 s');
@@ -697,6 +699,7 @@ return view.extend({
           box('flex', sigBars(score), box('badge', technology(s)))),
         line(box('muted', clean(connection[2][1]) + (score != null ? ' · ' + t('Score signal ','Signal score ') + score + '/100' : '')),
           box('flex',
+            s.wifi?.enabled === false ? jump('wifi', t('Activer le Wi-Fi','Enable Wi-Fi'), 'uw-jump-wifi') : null,
             jump('place', t('Optimiser le placement','Optimize placement'), 'uw-jump-place'),
             jump('sms', t('Lire les SMS','Read SMS') + (s.sms?.used ? ' ('+s.sms.used+')' : ''), 'uw-jump-sms'),
             jump('system', t('Profils & latence','Speed & latency'), 'uw-jump-sys'))));
@@ -707,8 +710,9 @@ return view.extend({
           ['RSRP · '+rname,power(r.rsrp)],[t('Durée WAN','WAN uptime'),duration(s.wan.uptime)]]),
         note(t('État de l’interface WAN. Accès Internet non testé.',
           'WAN interface status. Internet access untested.')));
-      return [banner, box('grid uw-overview',hero,traffic()),hardware(sys,s.temps),
-        grid(block(g[4][0],rows(g[4][1]),note(t('Compteurs de ','Counters for ')+latest.device)),interfaces(sys))];
+      const extraOverview = grid(block(g[4][0],rows(g[4][1]),note(t('Compteurs de ','Counters for ')+latest.device)),interfaces(sys));
+      extraOverview.setAttribute('class','uw-grid uw-expert-only');
+      return [banner, box('grid uw-overview',hero,traffic()),hardware(sys,s.temps), extraOverview];
     }
     function links(items) {
       const choices = [];
@@ -925,7 +929,7 @@ return view.extend({
             [t('VoPS (voix PS)','VoPS'), yesNo(caInfo.vops)],
             [t('Band steering auto','Auto band steering'), s.bandsteer?.enabled===true ? t('Activé','Enabled') : s.bandsteer?.enabled===false ? t('Désactivé','Disabled') : missing]
           ])),
-        grid(...['lte','nr'].map(key => {
+      const rfGrid = grid(...['lte','nr'].map(key => {
           const r = latest[key];
           return block(radioName(key),rows([
             [t('Bande annoncée','Reported band'),r.band],['RSRP',power(r.rsrp)],['RSRQ',fmt(r.rsrq,'dB')],
@@ -934,7 +938,19 @@ return view.extend({
               [t('Largeurs agrégées','Aggregate bandwidths'),ca?l.bandwidths.join(' + ')+' MHz':missing]] :
               [[t('NR-ARFCN observé','Observed NR-ARFCN'),fmt(n.arfcn)]])
           ]));
-        })),
+        }));
+      rfGrid.setAttribute('class','uw-grid uw-expert-only');
+      const mobileLinks = links([['network/network',t('APN · Interfaces → WAN → Modifier','APN · Interfaces → WAN → Edit')]]);
+      mobileLinks.setAttribute('class','uw-block uw-expert-only');
+      const tuneShortcut = action(t('Ouvrir les réglages radio','Open radio settings'),()=>{tab='tune';header();paint();});
+      tuneShortcut.setAttribute('class','uw-expert-only');
+      return [
+        apnCard,
+        grid(block(g[0][0],rows([...g[0][1].slice(0,4),[t('Accès radio','Radio access'),technology(s)],
+            [t('Verrouillage cellule','Cell lock'),lockText],[t('Watchdog WAN','WAN watchdog'),wdText]])),
+          block('Modem',rows(g[1][1]))),
+        expertBlock(t('Agrégation & EN-DC','Carrier aggregation & EN-DC'),
+        rfGrid,
         expertBlock(t('Cellules observées','Observed cells'),
           reason?note(reason):note(t('Classement par puissance RSRP. Cliquez sur une cellule pour préparer son verrouillage dans l’onglet Radio.',
             'Sorted by RSRP. Click a cell to prepare a cell lock in the Radio tab.')),
@@ -961,8 +977,8 @@ return view.extend({
                     }) : null));
               }));
           }))),
-        links([['network/network',t('APN · Interfaces → WAN → Modifier','APN · Interfaces → WAN → Edit')]]),
-        action(t('Ouvrir les réglages radio','Open radio settings'),()=>{tab='tune';header();paint();})
+        mobileLinks,
+        tuneShortcut
       ];
     }
 
@@ -1367,17 +1383,57 @@ return view.extend({
       ].filter(Boolean);
     }
     function advanced(sys,g) {
-      if (tab==='wifi') return [
-        block('Wi-Fi · 2,4 / 5 GHz',note(t('Vérifiez le pays réel, les canaux autorisés et la sécurité dans LuCI. Un réseau invité nécessite aussi une zone pare-feu distincte.',
-          'Check the actual country, permitted channels and security in LuCI. Guest access also requires a separate firewall zone.'))),
-        links([['network/wireless',t('Radios, canaux, sécurité et clients','Radios, channels, security and clients')],
-          ['status/channel_analysis',t('Analyse des canaux','Channel analysis')],
-          ['status/realtime/wireless',t('Signal des stations','Station signal')],
-          ['network/firewall',t('Zones du pare-feu','Firewall zones')]])
-      ];
-      const dmzInfo = snapshot.dmz || {}, schedInfo = snapshot.schedule || {};
+      const dmzInfo = snapshot.dmz || {}, schedInfo = snapshot.schedule || {}, wifiInfo = snapshot.wifi || {};
       const perf = snapshot.perf || {}, wanInfo = snapshot.wan || {}, rt = snapshot.radioTrial || {};
       const perfReady = (rt.kind==='perf' || rt.kind==='radio') && typeof rt.window==='string' && /^[a-f0-9]{32}$/.test(rt.window) && !rt.state;
+      if (tab==='wifi') {
+        const curSsid = clean(wifiInfo.ssid) !== missing ? clean(wifiInfo.ssid) : 'UltraWRT-5G';
+        if (!wifiSsidDraft) wifiSsidDraft = curSsid;
+        if (wifiCountryDraft == null) wifiCountryDraft = /^[A-Z]{2}$/.test(wifiInfo.country || '') ? wifiInfo.country : 'CH';
+        const ssidIn = node('input', {id:'uw-wifi-ssid', placeholder:'UltraWRT-5G', maxlength:32, autocomplete:'off'});
+        ssidIn.value = wifiSsidDraft;
+        ssidIn.addEventListener('input', () => { wifiSsidDraft = ssidIn.value; });
+        const passIn = node('input', {id:'uw-wifi-pass', type:'password', placeholder:t('Mot de passe Wi-Fi (8 à 63 caractères)','Wi-Fi passphrase (8–63 characters)'), maxlength:63, autocomplete:'new-password'});
+        passIn.value = wifiPassDraft;
+        passIn.addEventListener('input', () => { wifiPassDraft = passIn.value; });
+        const encHex = s => Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2,'0')).join('');
+        const sBytes = new TextEncoder().encode(wifiSsidDraft.trim()).length;
+        const pBytes = new TextEncoder().encode(wifiPassDraft).length;
+        const wifiOk = sBytes >= 1 && sBytes <= 32 && pBytes >= 8 && pBytes <= 63 && !/[\u0000-\u001f\u007f]/.test(wifiSsidDraft + wifiPassDraft);
+        const countries = ['CH','FR','BE','DE','IT','ES'];
+        const countryBtns = box('flex', ...countries.map(cc =>
+          action((wifiCountryDraft===cc?'✓ ':'')+cc, () => { wifiCountryDraft=cc; paint(); }, {id:'uw-wifi-cc-'+cc, 'aria-pressed':String(wifiCountryDraft===cc)})));
+        const wifiApply = action(t('Activer / Enregistrer le Wi-Fi (5 GHz + 2,4 GHz)','Enable / Save Wi-Fi (5 GHz + 2.4 GHz)'), () => {
+          const payload = 'wifi:on:'+wifiCountryDraft+':'+encHex(wifiSsidDraft.trim())+':'+encHex(wifiPassDraft);
+          wifiPassDraft = '';
+          sendAction(payload);
+        }, {id:'uw-wifi-apply', class:'uw-submit'});
+        wifiApply.disabled = !perfReady || sending || !wifiOk;
+        const wifiOff = action(t('Couper le Wi-Fi','Disable Wi-Fi'), () => { wifiPassDraft = ''; sendAction('wifi:off'); }, {id:'uw-wifi-off'});
+        wifiOff.disabled = !perfReady || sending || wifiInfo.enabled === false;
+        const easyWifi = block(t('Wi-Fi 6 Facile (1 clic)','Easy Wi-Fi 6 (1-click)'),
+          line(box('muted', wifiInfo.enabled === true ? t('Wi-Fi actif · SSID : ','Wi-Fi active · SSID: ') + curSsid : t('Wi-Fi actuellement coupé','Wi-Fi currently off')),
+            box('badge', wifiInfo.enabled === true ? t('Activé','Enabled') : t('Désactivé','Disabled'))),
+          note(t('Configure automatiquement les deux bandes Wi-Fi 6 (5 GHz rapide + 2,4 GHz longue portée) en WPA2/WPA3 sécurisé.',
+            'Automatically configures both Wi-Fi 6 bands (fast 5 GHz + long-range 2.4 GHz) with WPA2/WPA3 security.')),
+          node('label', {'class':'uw-label', 'for':'uw-wifi-ssid'}, t('Nom du réseau Wi-Fi (SSID)','Wi-Fi network name (SSID)')),
+          ssidIn,
+          node('label', {'class':'uw-label', 'for':'uw-wifi-pass'}, t('Mot de passe (8 caractères minimum)','Passphrase (8 chars minimum)')),
+          passIn,
+          node('label', {'class':'uw-label'}, t('Pays (canaux autorisés)','Country (allowed channels)')),
+          countryBtns,
+          line(wifiApply, wifiOff),
+          !perfReady ? note(t('Déverrouillez l’enregistrement avec « Armer la console Radio & Perf » dans l’app UltraWRT (ou ultra-mobile arm radio 1.1.1.1 --confirm).',
+            'Unlock saving with "Arm Radio & Perf console" in the UltraWRT app (or ultra-mobile arm radio 1.1.1.1 --confirm).')) : null);
+        const wifiProInfo = expertBlock('Wi-Fi · 2,4 / 5 GHz',note(t('Vérifiez le pays réel, les canaux autorisés et la sécurité dans LuCI. Un réseau invité nécessite aussi une zone pare-feu distincte.',
+          'Check the actual country, permitted channels and security in LuCI. Guest access also requires a separate firewall zone.')));
+        const wifiProLinks = links([['network/wireless',t('Radios, canaux, sécurité et clients','Radios, channels, security and clients')],
+          ['status/channel_analysis',t('Analyse des canaux','Channel analysis')],
+          ['status/realtime/wireless',t('Signal des stations','Station signal')],
+          ['network/firewall',t('Zones du pare-feu','Firewall zones')]]);
+        wifiProLinks.setAttribute('class','uw-block uw-expert-only');
+        return [easyWifi, wifiProInfo, wifiProLinks].filter(Boolean);
+      }
       if (tab==='lan') {
         const curDmzIp = typeof dmzInfo.target_ip==='string' ? dmzInfo.target_ip : '';
         if (dmzMode == null) dmzMode = curDmzIp ? 'dmz' : 'router';
@@ -1468,13 +1524,20 @@ return view.extend({
       const extraTemps = [...g[5][1]];
       if (snapshot.temps?.md_4g != null) extraTemps.push(['Modem 4G', fmt(snapshot.temps.md_4g,'°C')]);
       if (snapshot.temps?.md_5g != null) extraTemps.push(['Modem 5G', fmt(snapshot.temps.md_5g,'°C')]);
-      return [
-        grid(block(t('Versions et démarrage','Versions and boot'),rows([['UltraWRT',clean(sys.image)],['OpenWrt',clean(sys.release)],['Linux',clean(sys.kernel)],
+      const sysVersions = grid(block(t('Versions et démarrage','Versions and boot'),rows([['UltraWRT',clean(sys.image)],['OpenWrt',clean(sys.release)],['Linux',clean(sys.kernel)],
           [t('Emplacement actif','Active slot'),['A','B'].includes(sys.slot) ? sys.slot : missing],
           [t('Témoin bootguard','Bootguard marker'),marker(sys.bootguard)],
           [t('Témoin plateforme','Platform marker'),marker(sys.platform)],
           ['RAM',mb(sys.memory_total)],[t('Stockage /overlay','Storage /overlay'),mb(sys.storage_total)]])),
-          block(g[5][0],rows(extraTemps))),
+          block(g[5][0],rows(extraTemps)));
+      sysVersions.setAttribute('class','uw-grid uw-expert-only');
+      const sysLinks = links([['status/logs',t('Journaux','Logs')],['status/processes',t('Processus','Processes')],
+          ['system/startup',t('Services au démarrage','Startup services')],
+          ['system/package-manager',t('Gestionnaire de paquets','Package manager')]]);
+      sysLinks.setAttribute('class','uw-block uw-expert-only');
+      cakeIn.setAttribute('class','uw-expert-only');
+      return [
+        sysVersions,
         block(t('Performances & optimisation','Performance & tuning'),rows([
           [t('Profil actif','Active profile'), profLabels[perf.profile] || clean(perf.profile)],
           [t('Congestion TCP','TCP congestion'), clean(perf.tcp_cc)],
@@ -1491,9 +1554,7 @@ return view.extend({
           'Profile, TTL and benchmark controllable via SSH (ultra-tune) or here after ultra-mobile arm radio <PROBE_IP> --confirm.'))),
         schedCard,
         hardware(sys,snapshot.temps),
-        links([['status/logs',t('Journaux','Logs')],['status/processes',t('Processus','Processes')],
-          ['system/startup',t('Services au démarrage','Startup services')],
-          ['system/package-manager',t('Gestionnaire de paquets','Package manager')]]),
+        sysLinks,
         note(t('Ne flashez pas le modem avec la mise à jour générique LuCI. Consultez le guide de récupération UltraWRT.',
           'Do not flash the modem with the generic LuCI updater. See the UltraWRT recovery guide.'))
       ];
@@ -1527,7 +1588,7 @@ return view.extend({
         const next = document.getElementById(focus.id);
         if (next) {
           next.focus({preventScroll:true});
-          if (['uw-name','uw-apn-input','uw-bridge-ip','uw-cake-kbit','uw-bench-probe'].includes(next.id))
+          if (['uw-name','uw-apn-input','uw-bridge-ip','uw-cake-kbit','uw-bench-probe','uw-wifi-ssid','uw-wifi-pass'].includes(next.id))
             next.setSelectionRange(focus.selectionStart,focus.selectionEnd);
         }
       }

@@ -627,6 +627,32 @@ esac
         self.assertNotIn('# ultrawrt-schedule', (cdir / 'root').read_text())
         self.run_sh('ultra-tune', 'schedule', 'reboot', '25', code=1)
 
+        # Easy Wi-Fi UCI setup with hex decoding and key/country validation
+        self.fake('wifi', 'echo "$*" >> wifi_reloads')
+        self.fake('uci', r"""
+case "$1:$2" in
+    -q:get)
+        case "$3" in
+            network.lan.ipaddr) echo 192.168.1.1;;
+            firewall.@defaults\[0\].flow_offloading) echo 0;;
+        esac;;
+    set:wireless.*) printf '%s\n' "$2" >> uci_wifi;;
+    commit:wireless) echo "commit:wireless" >> uci_wifi;;
+esac
+""")
+        out = self.run_sh('ultra-tune', 'wifi', 'on', 'CH', '4d6169736f6e3547', '4162636431323334')
+        self.assertIn('wifi=on', out)
+        self.assertNotIn('4162636431323334', out)
+        wlog = (self.root / 'uci_wifi').read_text()
+        self.assertIn('wireless.radio0.country=CH', wlog)
+        self.assertIn('wireless.default_radio0.encryption=sae-mixed', wlog)
+        self.assertIn('wireless.default_radio0.disabled=0', wlog)
+        self.assertIn('reload', (self.root / 'wifi_reloads').read_text())
+        out = self.run_sh('ultra-tune', 'wifi', 'off')
+        self.assertIn('wifi=off', out)
+        self.run_sh('ultra-tune', 'wifi', 'on', 'ZZ', '4d6169736f6e', '4162636431323334', code=1)
+        self.run_sh('ultra-tune', 'wifi', 'on', 'CH', '4d6169736f6e', '31323334', code=1)
+
     def test_bench_latency_jitter_and_grade(self):
         self.write('net/ccmni2/statistics/rx_dropped', '0\n')
         self.write('net/ccmni2/statistics/tx_dropped', '1\n')
@@ -669,6 +695,7 @@ sed -n 's/.*"'"$key"'":"\([^"]*\)".*/\1/p'
             ('apn:internet:0', True), ('apn:gprs.swisscom.ch:1', True), ('apn:-bad:0', False),
             ('dmz:192.168.1.50', True), ('dmz:0', True), ('dmz:bad', False),
             ('schedule:reconnect:4', True), ('schedule:off:0', True), ('schedule:reboot:25', False),
+            ('wifi:off', True), ('wifi:on:CH:4d6169736f6e:4162636431323334', True), ('wifi:on:ZZ:4d61:4162636431323334', False),
             ('sms-del:12', True), ('sms-del:9999', False),
             ('ttl:65', True), ('ttl:0', True), ('ttl:99', False),
             ('bench:1.1.1.1', True), ('bench:bad', False),

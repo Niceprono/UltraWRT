@@ -144,6 +144,7 @@ const richFixture={
   apn:{apn:'internet',roaming:true},
   dmz:{target_ip:'192.168.1.50'},
   schedule:{mode:'reconnect',hour:4},
+  wifi:{enabled:false,ssid:'OpenWrt',country:'CH'},
   sms:{used:1,total:30,messages:[{id:1,unread:true,sender:'CarrierInfo',timestamp:'26/12/17,22:00:00+04',text:'Welcome to 5G'}]},
   wan:{...fixture.wan,mtu:1500,rx_dropped:0,tx_dropped:0}
 };
@@ -217,8 +218,12 @@ assert.deepEqual(api.readPlaces(),[]);
   clock+=10000;await tick();assert(text().includes('Lecture indisponible'));assert(!text().includes('0 Mio'));
   answer=richFixture;clock+=10000;await tick();assert(text().includes('Dernière lecture'));
   assert(text().includes('Connexion stable'));assert(text().includes('Score signal'));
-  find('button','Mode Simple').click();assert(page.attrs['class'].includes('uw-simple'));
-  find('button','Mode Expert').click();assert(!page.attrs['class'].includes('uw-simple'));
+  assert(page.attrs['class'].includes('uw-simple'));
+  find('button','Mode Pro').click();assert(!page.attrs['class'].includes('uw-simple'));
+  find('button','Mode Easy').click();assert(page.attrs['class'].includes('uw-simple'));
+  find('button','Mode Pro').click();
+  find('button','Wi-Fi').click();
+  assert(text().includes('Wi-Fi 6 Facile'));assert(text().includes('Activer / Enregistrer le Wi-Fi'));
   find('button','Mobile').click();
   assert(text().includes('APN & Itinérance'));
   assert(text().includes('EN-DC'));assert(text().includes('20 + 15 MHz'));assert(text().includes('PCI 235'));assert(text().includes('B7 · 2600 MHz'));

@@ -252,6 +252,9 @@ class Backend(unittest.TestCase):
                                        '  network.wan.roaming) echo 1;;\n'
                                        '  firewall.ultrawrt_dmz.enabled) echo 1;;\n'
                                        '  firewall.ultrawrt_dmz.dest_ip) echo 192.168.1.50;;\n'
+                                       '  wireless.default_radio0.disabled) echo 0;;\n'
+                                       '  wireless.default_radio0.ssid) echo Maison5G;;\n'
+                                       '  wireless.radio0.country) echo CH;;\n'
                                        '  *) echo 0;;\n'
                                        'esac\n')
         (self.base / 'flock').write_text('#!/bin/sh\nexit 0\n')
@@ -267,6 +270,7 @@ class Backend(unittest.TestCase):
         self.assertEqual(s['apn'], {'apn': 'internet', 'roaming': True})
         self.assertEqual(s['dmz'], {'target_ip': '192.168.1.50'})
         self.assertEqual(s['schedule'], {'mode': 'reconnect', 'hour': 4})
+        self.assertEqual(s['wifi'], {'enabled': True, 'ssid': 'Maison5G', 'country': 'CH'})
         self.assertEqual(s['sms']['used'], 2)
         self.assertEqual(s['sms']['total'], 30)
         self.assertEqual(len(s['sms']['messages']), 2)

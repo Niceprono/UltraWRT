@@ -147,6 +147,15 @@ esac
             *"/sbin/reboot"*) echo "sched_mode reboot"; echo "sched_hour $(printf '%s\n' "$sline" | awk '{print $2}')";;
         esac
     fi
+    w_dis0=$(uci -q get wireless.default_radio0.disabled 2>/dev/null)
+    w_dis1=$(uci -q get wireless.default_radio1.disabled 2>/dev/null)
+    [ "$w_dis0" = 0 ] || [ "$w_dis1" = 0 ] && echo "wifi_on 1" || echo "wifi_on 0"
+    w_ssid=$(uci -q get wireless.default_radio0.ssid 2>/dev/null)
+    [ -n "$w_ssid" ] || w_ssid=$(uci -q get wireless.default_radio1.ssid 2>/dev/null)
+    [ -n "$w_ssid" ] && echo "wifi_name $w_ssid"
+    w_cc=$(uci -q get wireless.radio0.country 2>/dev/null)
+    [ -n "$w_cc" ] || w_cc=$(uci -q get wireless.radio1.country 2>/dev/null)
+    [ -n "$w_cc" ] && echo "wifi_country $w_cc"
     if [ -f /tmp/telstra/watchdog.state ] && [ ! -L /tmp/telstra/watchdog.state ]; then
         while IFS='=' read -r wk wv; do
             case "$wk" in
@@ -369,6 +378,8 @@ END {
  shour=(smode!="off" && v["sched_hour"] ~ /^([0-9]|1[0-9]|2[0-3])$/ ? v["sched_hour"] : "null")
  printf "\"schedule\":{\"mode\":%s,\"hour\":%s},",q(smode),shour
  printf "\"sms\":{\"used\":%s,\"total\":%s,\"messages\":[%s]},",uint(v["sms_used"]),uint(v["sms_total"]),sms_list
+ wcc=(v["wifi_country"] ~ /^[A-Z][A-Z]$/ ? "\"" v["wifi_country"] "\"" : "null")
+ printf "\"wifi\":{\"enabled\":%s,\"ssid\":%s,\"country\":%s},",bool01(v["wifi_on"]),(v["wifi_name"]!=""?jesc(v["wifi_name"],32):"null"),wcc
  printf "\"system\":{\"uptime\":%s,\"kernel\":%s,\"release\":%s,\"slot\":%s,\"clients\":%s,",uint(v["uptime"]),q(v["kernel"]),q(v["release"]),q(v["slot"]),uint(v["leases"])
  printf "\"image\":%s,\"bootguard\":%s,\"platform\":%s,",q(v["image"]),flag(v["bootguard"]),flag(v["platform"])
  printf "\"cpu_total\":%s,\"cpu_idle\":%s,\"memory_total\":%s,\"memory_available\":%s,",uint(v["ticks"]),uint(w["ticks"]),kb(v["MemTotal:"]),kb(v["MemAvailable:"])
