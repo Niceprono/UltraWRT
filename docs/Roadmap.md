@@ -1,6 +1,6 @@
 # Priorités de validation et de développement
 
-**État actuel · branche de développement pour essai en laboratoire.** La première alpha précède le dashboard actuel. Aucun nouveau micrologiciel prêt à flasher ni kit officiel signé. La [matrice](Competitive-analysis.md) distingue les fonctionnalités du niveau de preuve.
+**État actuel · branche de développement pour essai en laboratoire.** La première alpha précède le dashboard actuel. Aucun nouveau micrologiciel prêt à flasher ni kit officiel signé. Le [bilan des essais](Essais.md) indique ce qui a été vérifié sur matériel.
 
 ## P0 · avant un essai public d’installation
 
