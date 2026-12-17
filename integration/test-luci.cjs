@@ -213,7 +213,7 @@ assert.deepEqual(api.readPlaces(),[]);
   find('button','Radio').click();
   assert(text().includes('Mode réseau (RAT)'));assert(text().includes('B20'));assert(text().includes('Appliquer et garder (UCI)'));
   find('button','Système').click();
-  assert(text().includes('cake'));assert(text().includes('bbr'));assert(text().includes('32768'));
+  assert(text().includes('cake'));assert(text().includes('bbr'));assert(/32\D?768/.test(text()));
   find('button','Captures').click();
   clock+=15000;await tick();await btn.click();
   assert.equal(calls,10);
