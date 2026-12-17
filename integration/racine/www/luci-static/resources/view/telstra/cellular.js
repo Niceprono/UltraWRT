@@ -895,40 +895,20 @@ return view.extend({
       const apnReady = !!consoleReady();
       const apnIn = node('input', {id:'uw-apn-input', placeholder:'internet', maxlength:63, autocomplete:'off'});
       apnIn.value = apnDraft;
-      apnIn.addEventListener('input', () => { apnDraft = apnIn.value; });
-      const apnValid = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(apnDraft.trim());
+      const apnLocked = () => !apnReady || sending || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(apnDraft.trim());
+      apnIn.addEventListener('input', () => { apnDraft = apnIn.value; apnApply.disabled = apnLocked(); });
       const apnPresets = box('flex', ...[['internet','Auto (internet)'],['gprs.swisscom.ch','Swisscom'],['free','Free'],['orange','Orange']].map(([val, lbl]) =>
         action((apnDraft.trim()===val?'✓ ':'')+lbl, () => { apnDraft = val; paint(); }, {id:'uw-apn-preset-'+val.replace(/[^a-z0-9]/gi,''), 'aria-pressed':String(apnDraft.trim()===val)})));
       const roamBtn = action(roamVal ? t('Itinérance autorisée (Oui)','Roaming allowed (Yes)') : t('Itinérance bloquée (Non)','Roaming blocked (No)'),
         () => { roamDraft = !roamVal; paint(); }, {id:'uw-roaming-toggle', 'aria-pressed':String(roamVal)});
       const apnApply = action(t('Appliquer APN & Itinérance','Apply APN & Roaming'),
         () => sendAction('apn:'+apnDraft.trim()+':'+(roamVal?1:0)), {id:'uw-apn-apply', class:'uw-submit'});
-      apnApply.disabled = !apnReady || sending || !apnValid;
+      apnApply.disabled = apnLocked();
       const apnCard = block(t('APN & Itinérance (1 clic)','APN & Roaming (1-click)'),
         line(box('muted', t('APN actif : ','Active APN: ') + curApn), box('badge', roamVal ? t('Roaming ON','Roaming ON') : t('Roaming OFF','Roaming OFF'))),
         apnPresets,
         apnIn,
         line(roamBtn, apnApply));
-      return [
-        apnCard,
-        grid(block(g[0][0],rows([...g[0][1].slice(0,4),[t('Accès radio','Radio access'),technology(s)],
-            [t('Verrouillage cellule','Cell lock'),lockText],[t('Watchdog WAN','WAN watchdog'),wdText]])),
-          block('Modem',rows(g[1][1]))),
-        expertBlock(t('Agrégation & EN-DC','Carrier aggregation & EN-DC'),
-          line(box('hero',comboLabel),
-            box(caInfo.endc===true || caInfo.lte_active===true ? 'teal' : 'muted',
-              caInfo.endc===true ? 'EN-DC · 5G NSA' : caInfo.lte_active===true ? t('CA LTE active','LTE CA active') : technology(s))),
-          rows([
-            [t('CA 4G LTE','LTE CA'), yesNo(caInfo.lte_active)],
-            [t('Interrupteur CA modem (ECASW)','Modem CA switch (ECASW)'), yesNo(caInfo.ca_switch)],
-            [t('Porteuses LTE (PCC + SCC)','LTE carriers (PCC + SCC)'), ca ? (l.carriers + ' · ' + l.bandwidths.join(' + ') + ' MHz (' + fmt(l.total_mhz,'MHz') + ')') : missing],
-            [t('Option 5G modem (E5GOPT)','Modem 5G option (E5GOPT)'), e5gLabel(caInfo.e5g_opt)],
-            [t('EN-DC (ancre 4G + 5G)','EN-DC (4G anchor + 5G)'), yesNo(caInfo.endc)],
-            [t('5G NR disponible sur cellule','5G NR available on cell'), counter(caInfo.nr_available) ? (caInfo.nr_available > 0 ? t('Oui','Yes') + ' (' + caInfo.nr_available + ')' : t('Non','No')) : missing],
-            [t('Restriction DCNR opérateur','Carrier DCNR restricted'), caInfo.dcnr_restricted===true ? t('Oui','Yes') : caInfo.dcnr_restricted===false ? t('Non','No') : missing],
-            [t('VoPS (voix PS)','VoPS'), yesNo(caInfo.vops)],
-            [t('Band steering auto','Auto band steering'), s.bandsteer?.enabled===true ? t('Activé','Enabled') : s.bandsteer?.enabled===false ? t('Désactivé','Disabled') : missing]
-          ])),
       const rfGrid = grid(...['lte','nr'].map(key => {
           const r = latest[key];
           return block(radioName(key),rows([
@@ -950,6 +930,20 @@ return view.extend({
             [t('Verrouillage cellule','Cell lock'),lockText],[t('Watchdog WAN','WAN watchdog'),wdText]])),
           block('Modem',rows(g[1][1]))),
         expertBlock(t('Agrégation & EN-DC','Carrier aggregation & EN-DC'),
+          line(box('hero',comboLabel),
+            box(caInfo.endc===true || caInfo.lte_active===true ? 'teal' : 'muted',
+              caInfo.endc===true ? 'EN-DC · 5G NSA' : caInfo.lte_active===true ? t('CA LTE active','LTE CA active') : technology(s))),
+          rows([
+            [t('CA 4G LTE','LTE CA'), yesNo(caInfo.lte_active)],
+            [t('Interrupteur CA modem (ECASW)','Modem CA switch (ECASW)'), yesNo(caInfo.ca_switch)],
+            [t('Porteuses LTE (PCC + SCC)','LTE carriers (PCC + SCC)'), ca ? (l.carriers + ' · ' + l.bandwidths.join(' + ') + ' MHz (' + fmt(l.total_mhz,'MHz') + ')') : missing],
+            [t('Option 5G modem (E5GOPT)','Modem 5G option (E5GOPT)'), e5gLabel(caInfo.e5g_opt)],
+            [t('EN-DC (ancre 4G + 5G)','EN-DC (4G anchor + 5G)'), yesNo(caInfo.endc)],
+            [t('5G NR disponible sur cellule','5G NR available on cell'), counter(caInfo.nr_available) ? (caInfo.nr_available > 0 ? t('Oui','Yes') + ' (' + caInfo.nr_available + ')' : t('Non','No')) : missing],
+            [t('Restriction DCNR opérateur','Carrier DCNR restricted'), caInfo.dcnr_restricted===true ? t('Oui','Yes') : caInfo.dcnr_restricted===false ? t('Non','No') : missing],
+            [t('VoPS (voix PS)','VoPS'), yesNo(caInfo.vops)],
+            [t('Band steering auto','Auto band steering'), s.bandsteer?.enabled===true ? t('Activé','Enabled') : s.bandsteer?.enabled===false ? t('Désactivé','Disabled') : missing]
+          ])),
         rfGrid,
         expertBlock(t('Cellules observées','Observed cells'),
           reason?note(reason):note(t('Classement par puissance RSRP. Cliquez sur une cellule pour préparer son verrouillage dans l’onglet Radio.',
@@ -1392,14 +1386,17 @@ return view.extend({
         if (wifiCountryDraft == null) wifiCountryDraft = /^[A-Z]{2}$/.test(wifiInfo.country || '') ? wifiInfo.country : 'CH';
         const ssidIn = node('input', {id:'uw-wifi-ssid', placeholder:'UltraWRT-5G', maxlength:32, autocomplete:'off'});
         ssidIn.value = wifiSsidDraft;
-        ssidIn.addEventListener('input', () => { wifiSsidDraft = ssidIn.value; });
+        ssidIn.addEventListener('input', () => { wifiSsidDraft = ssidIn.value; wifiApply.disabled = wifiLocked(); });
         const passIn = node('input', {id:'uw-wifi-pass', type:'password', placeholder:t('Mot de passe Wi-Fi (8 à 63 caractères)','Wi-Fi passphrase (8–63 characters)'), maxlength:63, autocomplete:'new-password'});
         passIn.value = wifiPassDraft;
-        passIn.addEventListener('input', () => { wifiPassDraft = passIn.value; });
+        passIn.addEventListener('input', () => { wifiPassDraft = passIn.value; wifiApply.disabled = wifiLocked(); });
         const encHex = s => Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2,'0')).join('');
-        const sBytes = new TextEncoder().encode(wifiSsidDraft.trim()).length;
-        const pBytes = new TextEncoder().encode(wifiPassDraft).length;
-        const wifiOk = sBytes >= 1 && sBytes <= 32 && pBytes >= 8 && pBytes <= 63 && !/[\u0000-\u001f\u007f]/.test(wifiSsidDraft + wifiPassDraft);
+        const wifiLocked = () => {
+          const sBytes = new TextEncoder().encode(wifiSsidDraft.trim()).length;
+          const pBytes = new TextEncoder().encode(wifiPassDraft).length;
+          return !perfReady || sending || sBytes < 1 || sBytes > 32 || pBytes < 8 || pBytes > 63 ||
+            /[\u0000-\u001f\u007f]/.test(wifiSsidDraft + wifiPassDraft);
+        };
         const countries = ['CH','FR','BE','DE','IT','ES'];
         const countryBtns = box('flex', ...countries.map(cc =>
           action((wifiCountryDraft===cc?'✓ ':'')+cc, () => { wifiCountryDraft=cc; paint(); }, {id:'uw-wifi-cc-'+cc, 'aria-pressed':String(wifiCountryDraft===cc)})));
@@ -1408,7 +1405,7 @@ return view.extend({
           wifiPassDraft = '';
           sendAction(payload);
         }, {id:'uw-wifi-apply', class:'uw-submit'});
-        wifiApply.disabled = !perfReady || sending || !wifiOk;
+        wifiApply.disabled = wifiLocked();
         const wifiOff = action(t('Couper le Wi-Fi','Disable Wi-Fi'), () => { wifiPassDraft = ''; sendAction('wifi:off'); }, {id:'uw-wifi-off'});
         wifiOff.disabled = !perfReady || sending || wifiInfo.enabled === false;
         const easyWifi = block(t('Wi-Fi 6 Facile (1 clic)','Easy Wi-Fi 6 (1-click)'),
@@ -1440,12 +1437,13 @@ return view.extend({
         if (!dmzIpDraft && curDmzIp) dmzIpDraft = curDmzIp;
         const dmzIpIn = node('input', {id:'uw-bridge-ip', placeholder:'192.168.1.2', maxlength:15, autocomplete:'off'});
         dmzIpIn.value = dmzIpDraft;
-        dmzIpIn.addEventListener('input', () => { dmzIpDraft = dmzIpIn.value; });
-        const dmzIpOk = /^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.([0-9]{1,3}\.)?[0-9]{1,3}\.[1-9][0-9]{0,2}$/.test(dmzIpDraft.trim()) &&
+        dmzIpIn.addEventListener('input', () => { dmzIpDraft = dmzIpIn.value; dmzApply.disabled = dmzLocked(); });
+        const dmzIpOk = () => /^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.([0-9]{1,3}\.)?[0-9]{1,3}\.[1-9][0-9]{0,2}$/.test(dmzIpDraft.trim()) &&
           /^([1-9][0-9]{0,2}\.){3}[1-9][0-9]{0,2}$/.test(dmzIpDraft.trim());
         const dmzApply = action(t('Appliquer le mode','Apply mode'),
           () => sendAction(dmzMode==='dmz' ? 'dmz:'+dmzIpDraft.trim() : 'dmz:0'), {id:'uw-bridge-apply', class:'uw-submit'});
-        dmzApply.disabled = !perfReady || sending || (dmzMode==='dmz' && !dmzIpOk);
+        const dmzLocked = () => !perfReady || sending || (dmzMode==='dmz' && !dmzIpOk());
+        dmzApply.disabled = dmzLocked();
         const dmzCard = block(t('Mode Pont / IP Passthrough (DMZ)','Bridge / IP Passthrough (DMZ)'),
           line(box('muted', curDmzIp ? t('DMZ actif vers ','DMZ active to ') + clean(curDmzIp) : t('Mode routeur standard (NAT)','Standard router mode (NAT)')),
             box('badge', curDmzIp ? 'DMZ' : 'NAT')),

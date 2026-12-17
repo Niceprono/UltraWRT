@@ -65,6 +65,8 @@ static int command(int argc, char **argv, char cmd[64])
 	/* Read-only SMS count/list and indexed delete via MIPC (never logged to disk) */
 	else if (argc == 2 && !strcmp(argv[1], "sms-count")) strcpy(cmd, "AT+CPMS?");
 	else if (argc == 2 && !strcmp(argv[1], "sms-text")) strcpy(cmd, "AT+CMGF=1");
+	/* MediaTek mode 1 lists messages without marking them as read */
+	else if (argc == 2 && !strcmp(argv[1], "sms-peek")) strcpy(cmd, "AT+CMGL=\"ALL\",1");
 	else if (argc == 2 && !strcmp(argv[1], "sms-list")) strcpy(cmd, "AT+CMGL=\"ALL\"");
 	else if (argc == 3 && !strcmp(argv[1], "sms-del")) {
 		if (!number(argv[2], 255)) return 0;
@@ -99,7 +101,7 @@ int main(int argc, char **argv)
 	} else {
 		uint32_t *res = gv(cnf, 0, NULL);
 		uint32_t len = 0;
-		uint32_t max_len = (argc == 2 && !strcmp(argv[1], "sms-list")) ? 16384 : 1024;
+		uint32_t max_len = (argc == 2 && (!strcmp(argv[1], "sms-list") || !strcmp(argv[1], "sms-peek"))) ? 16384 : 1024;
 		const char *txt = gv(cnf, 0x8100, &len);
 		len &= 0xffff;
 		if (!res || *res || !txt || !len || len > max_len) rc = 8;

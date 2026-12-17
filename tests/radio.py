@@ -51,6 +51,7 @@ int main(int argc, char **argv) {
                 ('ca-set 1', 'AT+ECASW=1'),
                 ('sms-count', 'AT+CPMS?'),
                 ('sms-text', 'AT+CMGF=1'),
+                ('sms-peek', 'AT+CMGL="ALL",1'),
                 ('sms-list', 'AT+CMGL="ALL"'),
                 ('sms-del 0', 'AT+CMGD=0'),
                 ('sms-del 12', 'AT+CMGD=12'),
@@ -65,7 +66,7 @@ int main(int argc, char **argv) {
                 'e5g-set 0', 'e5g-set 2', 'e5g-set 9', 'e5g-read extra',
                 'ca-set 2', 'ca-set -1', 'ca-read extra',
                 'sms-del', 'sms-del 01', 'sms-del 256', 'sms-del 1,4', 'sms-del -1',
-                'sms-list extra', 'sms-count extra',
+                'sms-list extra', 'sms-peek extra', 'sms-count extra',
             ):
                 self.assertEqual(subprocess.run([exe, *args.split()]).returncode, 2)
 
