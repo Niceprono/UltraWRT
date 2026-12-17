@@ -53,10 +53,10 @@ def check_private_permissions(path):
     if os.name != 'nt':
         require(path.stat().st_mode & 0o077 == 0, 'Droits privés requis|Private permissions required')
         return
-    icacls = Path(os.environ.get('SystemRoot', r'C:\Windows'))/'System32'/'icacls.exe'
+    icacls = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'icacls.exe')
     flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
     try:
-        res = subprocess.run([str(icacls), str(path)], capture_output=True, text=True, timeout=15, creationflags=flags)
+        res = subprocess.run([icacls, str(path)], capture_output=True, text=True, timeout=15, creationflags=flags)
     except (OSError, subprocess.SubprocessError) as exc:
         raise Refused('Droits privés NTFS invérifiables|Unable to verify NTFS private permissions') from exc
     require(res.returncode == 0 and ntfs_acl_private(res.stdout),
