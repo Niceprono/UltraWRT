@@ -756,9 +756,26 @@ return view.extend({
         ? (clean(lock.rat) + ' · PCI ' + fmt(lock.pci) + ' · ' + (lock.rat==='5G'?'NR-ARFCN ':'EARFCN ') + fmt(lock.arfcn) +
             (lock.persistent === true ? t(' · Persistant',' · Persistent') : t(' · Temporaire',' · Temporary')))
         : lock.active === false ? t('Aucun verrouillage','Unlocked') : missing;
+      const e5gLabel = v => v===7 ? t('5G NSA + SA (7)','5G NSA + SA (7)') : v===5 ? t('5G NSA seul (5)','5G NSA only (5)') : v===3 ? t('5G SA seul (3)','5G SA only (3)') : v===1 ? t('5G désactivée (1)','5G disabled (1)') : missing;
+      const wd = s.watchdog || {};
+      const wdReasons = {
+        none: t('Aucune coupure','No recovery'),
+        tx_stall: t('Gel RX détecté','RX stall detected'),
+        stale_wan: t('Contexte WAN figé','Stale WAN context'),
+        no_network: t('Perte réseau','Network lost'),
+        probe_failed: t('Sonde échouée','Probe failed'),
+        modem_stopped: t('Modem arrêté','Modem stopped'),
+        roaming_blocked: t('Itinérance bloquée','Roaming blocked')
+      };
+      const wdText = wd.state ? (
+        (wd.state==='ok' ? t('Actif','Active') : wd.state==='recovering' ? t('Récupération','Recovering') : t('Dégradé','Degraded')) +
+        ' · ' + (counter(wd.recoveries) ? wd.recoveries : 0) + ' ' + t('relance(s)','recovery(ies)') +
+        (wd.last_reason && wd.last_reason !== 'none' ? ' · ' + (wdReasons[wd.last_reason] || clean(wd.last_reason)) : '') +
+        (wd.probe_configured === true ? t(' · Sonde active',' · Active probe') : t(' · Gel RX passif',' · Passive RX-stall'))
+      ) : missing;
       return [
         grid(block(g[0][0],rows([...g[0][1].slice(0,4),[t('Accès radio','Radio access'),technology(s)],
-            [t('Verrouillage cellule','Cell lock'),lockText]])),
+            [t('Verrouillage cellule','Cell lock'),lockText],[t('Watchdog WAN','WAN watchdog'),wdText]])),
           block('Modem',rows(g[1][1]))),
         block(t('Agrégation & EN-DC','Carrier aggregation & EN-DC'),
           line(box('hero',comboLabel),
@@ -766,7 +783,9 @@ return view.extend({
               caInfo.endc===true ? 'EN-DC · 5G NSA' : caInfo.lte_active===true ? t('CA LTE active','LTE CA active') : technology(s))),
           rows([
             [t('CA 4G LTE','LTE CA'), yesNo(caInfo.lte_active)],
+            [t('Interrupteur CA modem (ECASW)','Modem CA switch (ECASW)'), yesNo(caInfo.ca_switch)],
             [t('Porteuses LTE (PCC + SCC)','LTE carriers (PCC + SCC)'), ca ? (l.carriers + ' · ' + l.bandwidths.join(' + ') + ' MHz (' + fmt(l.total_mhz,'MHz') + ')') : missing],
+            [t('Option 5G modem (E5GOPT)','Modem 5G option (E5GOPT)'), e5gLabel(caInfo.e5g_opt)],
             [t('EN-DC (ancre 4G + 5G)','EN-DC (4G anchor + 5G)'), yesNo(caInfo.endc)],
             [t('5G NR disponible sur cellule','5G NR available on cell'), counter(caInfo.nr_available) ? (caInfo.nr_available > 0 ? t('Oui','Yes') + ' (' + caInfo.nr_available + ')' : t('Non','No')) : missing],
             [t('Restriction DCNR opérateur','Carrier DCNR restricted'), caInfo.dcnr_restricted===true ? t('Oui','Yes') : caInfo.dcnr_restricted===false ? t('Non','No') : missing],
@@ -1001,6 +1020,31 @@ return view.extend({
       const resetBandsBtn = isBands && r.persistentMask===true ? action(
         t('Restaurer toutes les bandes (UCI)','Restore all bands (UCI)'), ()=>sendProposal('reset-bands:0'), {id:'uw-reset-bands'}) : null;
       if (resetBandsBtn) resetBandsBtn.disabled = !allowedNow || sending;
+      const e5gOpts = [
+        [7, t('5G NSA + SA (7)','5G NSA + SA (7)')],
+        [5, t('5G NSA seul (5)','5G NSA only (5)')],
+        [3, t('5G SA seul (3)','5G SA only (3)')],
+        [1, t('5G désactivée (1)','5G disabled (1)')]
+      ];
+      const e5gCard = isRat ? block(t('Architecture 5G modem (AT+E5GOPT)','Modem 5G architecture (AT+E5GOPT)'),
+        note(t('Débloque la 5G SA + NSA (7) sur les modems bridés d’origine en NSA seul (5). Persisté en UCI.',
+          'Unlocks 5G SA + NSA (7) on modems factory-locked to NSA only (5). Persisted to UCI.')),
+        box('flex',...e5gOpts.map(([val,lbl])=>{
+          const b = action((caInfo.e5g_opt===val?'✓ ':'')+lbl, ()=>sendProposal('e5g:'+val),
+            {id:'uw-e5g-'+val,'aria-pressed':String(caInfo.e5g_opt===val)});
+          b.disabled = !allowedNow || sending;
+          return b;
+        }))) : null;
+      const caCard = isBands ? block(t('Interrupteur d’agrégation CA (AT+ECASW)','Carrier Aggregation switch (AT+ECASW)'),
+        note(t('Active ou désactive l’agrégation de porteuses au niveau baseband et la persiste en UCI.',
+          'Toggles baseband Carrier Aggregation and persists it to UCI.')),
+        box('flex',...[[1,t('CA activée (1)','CA enabled (1)')],[0,t('CA désactivée (0)','CA disabled (0)')]].map(([val,lbl])=>{
+          const isCur = (val===1 && caInfo.ca_switch===true) || (val===0 && caInfo.ca_switch===false);
+          const b = action((isCur?'✓ ':'')+lbl, ()=>sendProposal('ca:'+val),
+            {id:'uw-ca-'+val,'aria-pressed':String(isCur)});
+          b.disabled = !allowedNow || sending;
+          return b;
+        }))) : null;
       const modeSwitch = box('flex',
         action(t('Essai 60 s (retour auto)','60 s trial (auto-revert)'),()=>change(()=>{persistApply=false;}),
           {id:'uw-apply-trial','aria-pressed':String(!persistApply)}),
@@ -1022,6 +1066,8 @@ return view.extend({
         isBands ? presetsBar : null,
         lockStatusCard,
         isBands ? grid(bandCard('lte'),bandCard('nr')) : isRat ? ratCard : grid(cellCard(4),cellCard(5)),
+        e5gCard,
+        caCard,
         manualCard,
         block(t('Votre sélection','Your selection'),modeSwitch,box('summary',summary),
           invalid?box('warn',invalid):null,
@@ -1120,9 +1166,12 @@ return view.extend({
         note(t('Uniquement les intervalles observés sur cette page, selon l’heure locale. Les totaux sont partiels. Les pauses et remises à zéro ne sont pas comptées.',
           'Only intervals observed on this page, using local time. Totals are partial. Pauses and resets are excluded.')),
         grid(totals(t('Aujourd’hui','Today'),today),totals(t('Ce mois','This month'),month)),
-        grid(traffic(),block('SINR',box('metrics',metric('4G LTE',fmt(latest.lte.sinr,'dB'),null,'uw-teal'),
+        grid(traffic(),block('SINR · 4G / 5G',box('metrics',metric('4G LTE',fmt(latest.lte.sinr,'dB'),null,'uw-teal'),
           metric('5G NR',fmt(latest.nr.sinr,'dB'),null,'uw-blue')),
           chart('SINR LTE / NR','dB',[p=>p.lte.sinr,p=>p.nr.sinr]))),
+        block('RSRP · 4G / 5G',box('metrics',metric('4G LTE',power(latest.lte.rsrp),null,'uw-teal'),
+          metric('5G NR',power(latest.nr.rsrp),null,'uw-blue')),
+          chart('RSRP LTE / NR','dBm',[p=>p.lte.rsrp,p=>p.nr.rsrp])),
         block(t('Coupures WAN observées','Observed WAN drops'),
           note(t('Derniers passages de l’état actif à inactif. Une lecture manquante ne compte pas comme une coupure.',
             'Latest up-to-down transitions. A missing reading is not counted as a drop.')),

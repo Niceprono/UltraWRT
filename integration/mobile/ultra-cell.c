@@ -47,6 +47,20 @@ static int command(int argc, char **argv, char cmd[64])
 		if (!number(argv[2], nr ? 3279165 : 262143) ||
 		    !number(argv[3], nr ? 1007 : 503)) return 0;
 		snprintf(cmd, 64, "AT+GTCELLLOCK=1,%d,0,%s,%s", nr, argv[2], argv[3]);
+	}
+	/* Native MediaTek T750 5G SA/NSA option (AT+E5GOPT) and CA switch (AT+ECASW) */
+	else if (argc == 2 && !strcmp(argv[1], "e5g-test")) strcpy(cmd, "AT+E5GOPT=?");
+	else if (argc == 2 && !strcmp(argv[1], "e5g-read")) strcpy(cmd, "AT+E5GOPT?");
+	else if (argc == 3 && !strcmp(argv[1], "e5g-set")) {
+		if (strcmp(argv[2], "1") && strcmp(argv[2], "3") &&
+		    strcmp(argv[2], "5") && strcmp(argv[2], "7")) return 0;
+		snprintf(cmd, 64, "AT+E5GOPT=%s", argv[2]);
+	}
+	else if (argc == 2 && !strcmp(argv[1], "ca-test")) strcpy(cmd, "AT+ECASW=?");
+	else if (argc == 2 && !strcmp(argv[1], "ca-read")) strcpy(cmd, "AT+ECASW?");
+	else if (argc == 3 && !strcmp(argv[1], "ca-set")) {
+		if (strcmp(argv[2], "0") && strcmp(argv[2], "1")) return 0;
+		snprintf(cmd, 64, "AT+ECASW=%s", argv[2]);
 	} else return 0;
 	return 1;
 }

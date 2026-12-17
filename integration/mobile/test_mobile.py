@@ -598,5 +598,32 @@ done
             self.run_sh('ultra-tune', 'bench', bad, code=1)
 
 
+    def test_e5g_and_ca_switch_cli_and_window(self):
+        # Verify ultra-radio grammar accepts e5g and ca actions and rejects invalid ones
+        self.fake('jsonfilter', r"""
+key=${3#@.}
+sed -n 's/.*"'"$key"'":"\([^"]*\)".*/\1/p'
+""")
+        win_dir = self.root / 'window'
+        win_dir.mkdir(exist_ok=True)
+        (win_dir / 'ready').write_text('radio ' + 'a' * 32 + '\n')
+        radio = (Path(__file__).resolve().parent / 'ultra-radio').read_text()
+        radio = radio.replace('/tmp/ultrawrt-window', str(win_dir)).replace(
+            'PATH=/usr/sbin:/usr/bin:/sbin:/bin', f'PATH={self.bin}:/usr/bin:/bin'
+        )
+        self.write('ultra-radio-test', radio)
+        (self.root / 'ultra-radio-test').chmod(0o755)
+        for prop, ok in [('e5g:7', True), ('e5g:3', True), ('e5g:9', False), ('ca:1', True), ('ca:0', True), ('ca:2', False)]:
+            (win_dir / 'claim/request').unlink(missing_ok=True)
+            if (win_dir / 'claim').is_dir():
+                (win_dir / 'claim').rmdir()
+            res = subprocess.run(
+                ['/bin/sh', str(self.root / 'ultra-radio-test'), 'call', 'trial'],
+                input=f'{{"proposal":"{prop}","window":"{"a"*32}"}}\n',
+                text=True, capture_output=True, check=True, env={**os.environ, 'PATH': f'{self.bin}:/usr/bin:/bin'}
+            )
+            self.assertEqual(res.stdout.strip(), f'{{"queued":{"true" if ok else "false"}}}')
+
+
 if __name__ == '__main__':
     unittest.main()

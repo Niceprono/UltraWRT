@@ -132,7 +132,8 @@ const fixture={
 const richFixture={
   ...fixture,
   network:{operator:'<b>Test</b>',act:13,mode:21},
-  ca:{lte_active:true,endc:true,nr_available:2,dcnr_restricted:false,vops:true},
+  ca:{lte_active:true,ca_switch:true,e5g_opt:5,endc:true,nr_available:2,dcnr_restricted:false,vops:true},
+  watchdog:{state:'ok',recoveries:1,last_reason:'tx_stall',probe_configured:false},
   cellLock:{active:true,rat:'4G',arfcn:1850,pci:235,persistent:true},
   radioTrial:{lte:[1,3,7,28],nr:[1,28,78],hwLte:[1,3,7,20,28],hwNr:[1,28,78],ratMode:21,persistentMask:true,kind:null,window:null,state:null},
   lte:{band:'B3',earfcn:1850,pci:235,carriers:2,bandwidths:[20,15],total_mhz:35,rsrp:-99,rsrq:-10,sinr:8},
@@ -212,10 +213,16 @@ assert.deepEqual(api.readPlaces(),[]);
   answer=richFixture;clock+=10000;await tick();assert(text().includes('Dernière lecture'));
   find('button','Mobile').click();
   assert(text().includes('EN-DC'));assert(text().includes('20 + 15 MHz'));assert(text().includes('PCI 235'));assert(text().includes('B7 · 2600 MHz'));
+  assert(text().includes('5G NSA seul (5)'));assert(text().includes('Gel RX détecté'));
   find('button','Radio').click();
   assert(text().includes('Mode réseau (RAT)'));assert(text().includes('B20'));assert(text().includes('Appliquer et garder (UCI)'));
+  assert(text().includes('AT+ECASW'));
+  find('button','Mode réseau (RAT)').click();
+  assert(text().includes('AT+E5GOPT'));assert(text().includes('5G NSA + SA (7)'));
   find('button','Verrouillage de cellule').click();
   assert(text().includes('Saisie manuelle'));
+  find('button','Statistiques').click();
+  assert(text().includes('RSRP · 4G / 5G'));
   find('button','Système').click();
   assert(text().includes('cake'));assert(text().includes('bbr'));assert(/32\D?768/.test(text()));assert(text().includes('Modem 5G'));
   find('button','Captures').click();

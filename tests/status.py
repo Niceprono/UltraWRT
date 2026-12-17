@@ -227,6 +227,10 @@ class Backend(unittest.TestCase):
         self.assertEqual(len(s['cells']), 2)
         self.assertEqual(s['radioTrial']['lte'], [1, 3, 5, 7, 8, 28])
         self.assertEqual(s['radioTrial']['nr'], [1, 3, 5, 7, 8, 20, 28, 38, 40, 41, 77, 78, 79])
+        self.assertIn('watchdog', s)
+        self.assertIs(s['watchdog']['probe_configured'], False)
+        self.assertIn('ca_switch', s['ca'])
+        self.assertIn('e5g_opt', s['ca'])
 
     def test_noise(self):
         s = self.call('+ECAINFO: 2,0,150\n+ECSQ: 0,0,0,0,0,0,-9999,4096,0,na\n'
