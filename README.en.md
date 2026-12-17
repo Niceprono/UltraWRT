@@ -4,43 +4,42 @@
 
 UltraWRT is an independent project for the **Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). It adds a bilingual cellular status view to LuCI and includes offline tools for exploring the software and reviewing test results.
 
-**[Desktop 0.1.0 Beta 2](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2)** · [A/B assistant](docs/Alpha-3.md). Install a prepared private build or retrieve a signed, encrypted update from a private GitHub repository. Downloading leaves installation disarmed. The desktop installer remains experimental.
+**[Desktop 0.1.0 Beta 3](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3)** · [A/B assistant](docs/Alpha-3.md). Install a prepared private build or retrieve a signed, encrypted update from a private GitHub repository. Downloading leaves installation disarmed. The desktop installer remains experimental.
 
 ## 4G and 5G dashboard on the AW1000 Ultra
 
 On one AW1000 Ultra, [build 125a1f9d](docs/Essais.md#dashboard-125a1f9d) booted automatically on A with all nine LuCI tabs working. Recovery slot B remained unchanged across the reboot. After a deliberate loss of the mobile IPv4 route, the WAN supervisor recovered on a new CCMNI interface in 29 seconds. DNS and HTTPS worked again. A separate radio trial reached 5G NSA on n8 with LTE B3. Cell locking and long-term reliability still need testing.
 
-Open **LuCI → Network → UltraWRT** for a bilingual dashboard. The current sources offer two views. **Easy mode**, the default, shows six sections: overview, mobile, placement, Wi-Fi, system and SMS. **Pro mode** adds radio, local network, statistics and captures. Other advanced settings stay in classic LuCI. Trial requests use a separate write permission. Local SSH diagnostics and temporary radio trials have separate safeguards. The pinned port already drains the CCMNI receive list. The [Beta 2 notes](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) cite one 5G NSA test where the CAKE profile halved p95 latency. This does not guarantee a gain on another network.
+Open **LuCI → Network → UltraWRT** for a bilingual dashboard. It offers two views. **Easy mode**, the default, shows six sections: overview, mobile, placement, Wi-Fi, system and SMS. **Pro mode** adds radio, local network, statistics and captures. Other advanced settings stay in classic LuCI. Trial requests use a separate write permission. Local SSH diagnostics and temporary radio trials have separate safeguards. The pinned port already drains the CCMNI receive list. The [Beta 2 notes](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3) cite one 5G NSA test where the CAKE profile halved p95 latency. This does not guarantee a gain on another network.
 
 The Captures tab compares LTE and NR serving cells in saved ECELL frames and includes an experimental CAINFO carrier viewer. Imported data stays in browser memory. See [the dashboard notes](docs/Dashboard.md).
 
 [Installation](docs/Installation.md) · [Recovery](docs/Recovery.md) · [Security](docs/Security.md) · [Hardware tests](docs/Hardware-validation.md) · [Dashboard](docs/Dashboard.md) · [Mobile](docs/Mobile.md) · [Networking](docs/Network.md) · [Extensions](docs/Extensions.md) · [Architecture](docs/Architecture.md) · [CCMNI](docs/CCMNI.md) · [Benchmarks](docs/Performance.md) · [Build and signatures](docs/Build.md) · [Roadmap](docs/Roadmap.md). The detailed engineering notes are in French.
 
-## Desktop downloads · Beta 2
+## Desktop downloads · Beta 3
 
-Beta 2 bundles the LuCI sources for private builds. No flashable image is included. The default kernel remains 6.12.118. The optional signed 6.12.122 kit needs separate verification.
+Beta 3 bundles the LuCI sources for private builds. No flashable image is included. The default kernel remains 6.12.118. The optional signed 6.12.122 kit needs separate verification.
 
-### New in Beta 2
+### New in Beta 3
+
+- **Easy and Pro modes** — Easy mode, the default, keeps the essentials. Pro mode shows every setting.
+- **Wi-Fi from LuCI** — name, password, country and Wi-Fi off after a simple confirmation. Settings that can cut Internet access still require unlocking from the console.
+- **Mobile** — SMS inbox, APN and roaming settings, DMZ and scheduled maintenance.
+- **Desktop** — a button opens the Radio & Perf console for two minutes. On Windows, the private folder permission check works in any system language.
+- **Fixes** — repaired mobile page, correct display of SMS and of Wi-Fi names containing spaces.
+
+### Already in Beta 2
 
 - **Radio** — 4G and 5G bands, network mode, 5G SA/NSA option, carrier aggregation and cell locking, as a temporary trial or a saved setting.
 - **Monitoring** — carrier aggregation and EN-DC status, RSRP and SINR charts for 4G and 5G, 834 operators recognised offline.
 - **Performance** — three `ultra-tune` profiles (balanced, throughput, low latency) and a latency test.
 - **Reliability** — detection of stalled mobile connections that send without receiving.
 
-### Since Beta 2
+**Windows x64 · beta 3** — [Download](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3) · [English guide](windows/README.en.md) · [Source](windows/). Unsigned executable, hardware validation pending. Start by reading device versions. Only A is an installation target. B remains the fallback.
 
-These additions are in the `main` sources but not yet in a published Desktop release:
+**Mac · beta 3** — [Apple Silicon and Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3) · [English guide](macos/README.en.md) · [Source](macos/). Requires macOS 14 or later. No Apple notarization. Device installation through the app is unverified.
 
-- Easy and Pro modes, SMS inbox, APN and roaming settings, DMZ and scheduled maintenance.
-- Wi-Fi setup from LuCI after a simple confirmation. Settings that can cut Internet access still require unlocking from the console.
-- A Desktop button that opens the Radio & Perf console for two minutes.
-- Fixes for displaying SMS and Wi-Fi names containing spaces.
-
-**Windows x64 · beta 2** — [Download](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [English guide](windows/README.en.md) · [Source](windows/). Unsigned executable, hardware validation pending. Start by reading device versions. Only A is an installation target. B remains the fallback.
-
-**Mac · beta 2** — [Apple Silicon and Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [English guide](macos/README.en.md) · [Source](macos/). Requires macOS 14 or later. No Apple notarization. Device installation through the app is unverified.
-
-**Linux x86-64 · beta 2** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [English guide](linux/README.en.md) · [Source](linux/). First alpha launched in a Debian 13 virtual machine. Hardware tests pending.
+**Linux x86-64 · beta 3** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3) · [English guide](linux/README.en.md) · [Source](linux/). First alpha launched in a Debian 13 virtual machine. Hardware tests pending.
 
 ## Why UltraWRT?
 
