@@ -4,7 +4,7 @@
 
 UltraWRT propose une interface locale en français et en anglais pour l’**Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). On peut explorer les paquets, essayer la console hors ligne et consulter l’état du réseau mobile dans LuCI.
 
-**[Desktop 0.1.0 Bêta 1](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1)** · [Assistant A/B](docs/Alpha-3.md). Installez un lot privé préparé ou récupérez une mise à jour signée et chiffrée depuis un dépôt GitHub privé. Le téléchargement laisse l’installation désarmée. L’installation par Desktop reste expérimentale.
+**[Desktop 0.1.0 Bêta 2](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2)** · [Assistant A/B](docs/Alpha-3.md). Installez un lot privé préparé ou récupérez une mise à jour signée et chiffrée depuis un dépôt GitHub privé. Le téléchargement laisse l’installation désarmée. L’installation par Desktop reste expérimentale.
 
 ## Dashboard 4G et 5G · essai sur AW1000 Ultra
 
@@ -19,15 +19,15 @@ L’onglet [Captures](docs/Dashboard.md) compare les dessertes 4G et 5G des fich
 - [Architecture](docs/Architecture.md) · [CCMNI et GRO](docs/CCMNI.md) · [Mesures](docs/Performance.md) · [Compilation et signatures](docs/Build.md)
 - [Comparaison avec BYTE](docs/Competitive-analysis.md) · [Prochaines priorités](docs/Roadmap.md)
 
-## Téléchargements Desktop · Bêta 1
+## Téléchargements Desktop · Bêta 2
 
-La bêta 1 inclut les sources LuCI pour les compilations privées. Elle ne contient aucune image à flasher. Le noyau par défaut reste 6.12.118. Le kit 6.12.122 signé est optionnel et doit être vérifié séparément.
+La bêta 2 inclut les sources LuCI pour les compilations privées. Elle ne contient aucune image à flasher. Le noyau par défaut reste 6.12.118. Le kit 6.12.122 signé est optionnel et doit être vérifié séparément.
 
-**Windows x64 · bêta 1** — [Téléchargement](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1) · [Tutoriel en français](windows/README.md) · [Code source](windows/). Exécutable non signé, essais sur matériel en attente. Commencer par la lecture des versions. Seul A est prévu pour l’installation. B reste le secours.
+**Windows x64 · bêta 2** — [Téléchargement](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [Tutoriel en français](windows/README.md) · [Code source](windows/). Exécutable non signé, essais sur matériel en attente. Commencer par la lecture des versions. Seul A est prévu pour l’installation. B reste le secours.
 
-**Mac · bêta 1** — [Apple Silicon et Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1) · [Tutoriel en français](macos/README.md) · [Code source](macos/). macOS 14 ou ultérieur. Applications sans notarisation Apple. Installation par application à valider sur modem.
+**Mac · bêta 2** — [Apple Silicon et Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [Tutoriel en français](macos/README.md) · [Code source](macos/). macOS 14 ou ultérieur. Applications sans notarisation Apple. Installation par application à valider sur modem.
 
-**Linux x86-64 · bêta 1** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.1) · [Tutoriel en français](linux/README.md) · [Sources](linux/). Première alpha lancée sous Debian 13 en machine virtuelle. Essais sur modem en attente.
+**Linux x86-64 · bêta 2** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [Tutoriel en français](linux/README.md) · [Sources](linux/). Première alpha lancée sous Debian 13 en machine virtuelle. Essais sur modem en attente.
 
 > **Matériel expérimental.** Ce dépôt fournit des sources, des correctifs et des comptes rendus. Aucune image prête à flasher n’est distribuée. Le modèle AW1000 sans la mention Ultra utilise une autre plateforme. Une écriture sur une mauvaise partition peut empêcher le démarrage.
 
