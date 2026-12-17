@@ -526,7 +526,7 @@ class Tune(Sandbox):
             ('net/phy1-ap0/queues/rx-0/rps_flow_cnt', '0\n'),
         ]:
             self.write(f, val)
-        for q in range(4):
+        for q in range(16):
             self.write(f'net/eth1/queues/tx-{q}/xps_cpus', '0\n')
         self.write('uci_offload', '0\n')
         self.fake('uci', r"""
@@ -558,8 +558,8 @@ esac
         self.assertEqual((self.root/'sysproc/net/ipv4/tcp_congestion_control').read_text().strip(), 'bbr')
         self.assertEqual((self.root/'sysproc/net/core/rps_sock_flow_entries').read_text().strip(), '32768')
         self.assertEqual((self.root/'net/ccmni1/queues/rx-0/rps_flow_cnt').read_text().strip(), '4096')
-        self.assertEqual([(self.root/f'net/eth1/queues/tx-{q}/xps_cpus').read_text().strip() for q in range(4)],
-                         ['1', '2', '4', '8'])
+        self.assertEqual([(self.root/f'net/eth1/queues/tx-{q}/xps_cpus').read_text().strip() for q in range(16)],
+                         ['1', '2', '4', '8'] * 4)
         self.assertIn('qdisc replace dev ccmni1 root fq_codel', (self.root/'tc_calls').read_text())
         self.assertEqual((self.root/'uci_offload').read_text().strip(), '0')
 
@@ -581,12 +581,15 @@ esac
         self.write('net/ccmni2/statistics/rx_dropped', '0\n')
         self.write('net/ccmni2/statistics/tx_dropped', '1\n')
         self.fake('ping', """
-for t in 18.2 19.0 20.1 18.5 19.4 21.0 18.9 19.1 20.4 18.7 19.3 20.0 18.6 19.5 21.2 18.8 19.2 20.3 18.4 19.6; do
+case "$*" in
+  *"-c 1 "*) echo "64 bytes from 192.0.2.2: seq=0 ttl=56 time=180.0 ms"; exit 0;;
+esac
+for t in 18.2 19.0 20.1 18.5 19.4 21.0 18.9 19.1 20.4 18.7; do
   echo "64 bytes from 192.0.2.2: seq=1 ttl=56 time=$t ms"
 done
 """)
         out = self.run_sh('ultra-tune', 'bench', '192.0.2.2')
-        self.assertIn('samples=20', out)
+        self.assertIn('samples=10', out)
         self.assertIn('loss_pct=0', out)
         self.assertIn('grade=A', out)
         self.assertIn('recommendation=throughput_or_balanced', out)

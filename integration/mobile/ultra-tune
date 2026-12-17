@@ -31,17 +31,17 @@ set_rps_rfs() {
 
 set_xps() {
 	dev=$1
-	idx=0
 	for f in /sys/class/net/"$dev"/queues/tx-*/xps_cpus; do
 		[ -w "$f" ] || continue
-		case $((idx % 4)) in
+		q=${f%/xps_cpus}; q=${q##*tx-}
+		case "$q" in ''|*[!0-9]*) continue;; esac
+		case $((q % 4)) in
 			0) mask=1;;
 			1) mask=2;;
 			2) mask=4;;
 			3) mask=8;;
 		esac
 		write_val "$f" "$mask"
-		idx=$((idx + 1))
 	done
 }
 
@@ -157,8 +157,10 @@ run_bench() {
 	echo "wan_dev=$dev"
 	echo "rx_dropped=$(cat "/sys/class/net/$dev/statistics/rx_dropped" 2>/dev/null || echo 0)"
 	echo "tx_dropped=$(cat "/sys/class/net/$dev/statistics/tx_dropped" 2>/dev/null || echo 0)"
-	out=$(ping -n -c 20 -i 0.2 -W 2 -I "$dev" "$probe" 2>/dev/null || :)
-	printf '%s\n' "$out" | awk '
+	# Warm up cellular RRC state (1 packet) then run 10 BusyBox-compatible probes.
+	ping -n -c 1 -W 2 -I "$dev" "$probe" >/dev/null 2>&1 || :
+	out=$(ping -n -c 10 -W 2 -I "$dev" "$probe" 2>/dev/null || :)
+	printf '%s\n' "$out" | awk -v total=10 '
 	/time=[0-9.]+/ {
 		s=$0; sub(/^.*time=/,"",s); sub(/ .*$/,"",s)
 		v=s+0; rtt[++n]=v; sum+=v
@@ -168,7 +170,8 @@ run_bench() {
 		prev=v
 	}
 	END {
-		loss=int(((20-n)*100)/20)
+		if (n>total) total=n
+		loss=int(((total-n)*100)/total)
 		if (n==0) { printf "samples=0\nloss_pct=100\nrecommendation=check_link\n"; exit 0 }
 		# Insertion sort for p95
 		for (i=2;i<=n;i++) { x=rtt[i]; j=i-1; while(j>=1 && rtt[j]>x) { rtt[j+1]=rtt[j]; j-- }; rtt[j+1]=x }
