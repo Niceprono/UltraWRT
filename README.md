@@ -4,13 +4,13 @@
 
 UltraWRT propose une interface locale en français et en anglais pour l’**Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). On peut explorer les paquets, essayer la console hors ligne et consulter l’état du réseau mobile dans LuCI.
 
-**[Desktop 0.1.0 Bêta 2](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2)** · [Assistant A/B](docs/Alpha-3.md). Installez un lot privé préparé ou récupérez une mise à jour signée et chiffrée depuis un dépôt GitHub privé. Le téléchargement laisse l’installation désarmée. L’installation par Desktop reste expérimentale.
+**[Desktop 0.1.0 Bêta 3](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3)** · [Assistant A/B](docs/Alpha-3.md). Installez un lot privé préparé ou récupérez une mise à jour signée et chiffrée depuis un dépôt GitHub privé. Le téléchargement laisse l’installation désarmée. L’installation par Desktop reste expérimentale.
 
 ## Dashboard 4G et 5G · essai sur AW1000 Ultra
 
 Sur un AW1000 Ultra, [la version 125a1f9d](docs/Essais.md#dashboard-125a1f9d) a redémarré automatiquement sur A avec ses neuf onglets LuCI. Les empreintes de B sont restées identiques lors du redémarrage. Après la suppression volontaire de la route IPv4 mobile, le superviseur a rétabli le WAN sur une nouvelle interface CCMNI en 29 secondes. DNS et HTTPS ont ensuite fonctionné. Un essai radio distinct a permis de relever la 5G NSA sur n8 avec la LTE B3. Le verrouillage de cellule et la stabilité sur la durée restent à valider.
 
-Dans **LuCI → Réseau → UltraWRT**, les sources actuelles proposent deux affichages. Le **Mode Easy**, par défaut, montre six sections : vue d’ensemble, mobile, placement, Wi-Fi, système et SMS. Le **Mode Pro** ajoute la radio, le réseau local, les statistiques et les captures. Les autres réglages avancés restent dans LuCI classique. Le service de lecture et le dépôt d’un essai utilisent des droits distincts. Le diagnostic et les essais radio temporaires sont séparés. Le drainage CCMNI est déjà dans le portage épinglé. Les [notes de la Bêta 2](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) citent un essai en 5G NSA où le profil CAKE a réduit la latence p95 de moitié. Ce résultat ne garantit pas un gain sur un autre réseau.
+Dans **LuCI → Réseau → UltraWRT**, deux affichages sont proposés. Le **Mode Easy**, par défaut, montre six sections : vue d’ensemble, mobile, placement, Wi-Fi, système et SMS. Le **Mode Pro** ajoute la radio, le réseau local, les statistiques et les captures. Les autres réglages avancés restent dans LuCI classique. Le service de lecture et le dépôt d’un essai utilisent des droits distincts. Le diagnostic et les essais radio temporaires sont séparés. Le drainage CCMNI est déjà dans le portage épinglé. Les [notes de la Bêta 2](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3) citent un essai en 5G NSA où le profil CAKE a réduit la latence p95 de moitié. Ce résultat ne garantit pas un gain sur un autre réseau.
 
 L’onglet [Captures](docs/Dashboard.md) compare les dessertes 4G et 5G des fichiers ECELL et lit les porteuses CAINFO à titre expérimental. Les données restent dans la mémoire du navigateur.
 
@@ -19,31 +19,30 @@ L’onglet [Captures](docs/Dashboard.md) compare les dessertes 4G et 5G des fich
 - [Architecture](docs/Architecture.md) · [CCMNI et GRO](docs/CCMNI.md) · [Mesures](docs/Performance.md) · [Compilation et signatures](docs/Build.md)
 - [Prochaines priorités](docs/Roadmap.md)
 
-## Téléchargements Desktop · Bêta 2
+## Téléchargements Desktop · Bêta 3
 
-La bêta 2 inclut les sources LuCI pour les compilations privées. Elle ne contient aucune image à flasher. Le noyau par défaut reste 6.12.118. Le kit 6.12.122 signé est optionnel et doit être vérifié séparément.
+La bêta 3 inclut les sources LuCI pour les compilations privées. Elle ne contient aucune image à flasher. Le noyau par défaut reste 6.12.118. Le kit 6.12.122 signé est optionnel et doit être vérifié séparément.
 
-### Nouveautés de la bêta 2
+### Nouveautés de la bêta 3
+
+- **Mode Easy et Mode Pro** — le Mode Easy, par défaut, garde l’essentiel. Le Mode Pro affiche tous les réglages.
+- **Wi-Fi depuis LuCI** — nom, mot de passe, pays et arrêt du Wi-Fi après une simple confirmation. Les réglages qui peuvent couper Internet demandent toujours un déverrouillage par la console.
+- **Mobile** — lecture des SMS, choix de l’APN et de l’itinérance, DMZ et maintenance planifiée.
+- **Desktop** — un bouton ouvre la console Radio & Perf pendant deux minutes. Sous Windows, le contrôle des droits du dossier privé fonctionne quelle que soit la langue du système.
+- **Corrections** — page mobile réparée, SMS et noms Wi-Fi contenant des espaces affichés correctement.
+
+### Déjà dans la bêta 2
 
 - **Radio** — bandes 4G et 5G, mode réseau, option 5G SA/NSA, agrégation de porteuses et verrouillage de cellule, avec essai temporaire ou réglage conservé.
 - **Suivi** — état de l’agrégation et de l’EN-DC, graphiques RSRP et SINR pour la 4G et la 5G, 834 opérateurs reconnus hors ligne.
 - **Performances** — trois profils avec `ultra-tune` (équilibré, débit, latence) et un test de latence.
 - **Fiabilité** — détection des connexions mobiles figées qui émettent sans rien recevoir.
 
-### Depuis la bêta 2
+**Windows x64 · bêta 3** — [Téléchargement](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3) · [Tutoriel en français](windows/README.md) · [Code source](windows/). Exécutable non signé, essais sur matériel en attente. Commencer par la lecture des versions. Seul A est prévu pour l’installation. B reste le secours.
 
-Ces ajouts sont dans les sources de `main`, pas encore dans une version Desktop publiée :
+**Mac · bêta 3** — [Apple Silicon et Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3) · [Tutoriel en français](macos/README.md) · [Code source](macos/). macOS 14 ou ultérieur. Applications sans notarisation Apple. Installation par application à valider sur modem.
 
-- Mode Easy et Mode Pro, lecture des SMS, choix de l’APN et de l’itinérance, DMZ et maintenance planifiée.
-- Wi-Fi réglable depuis LuCI après une simple confirmation. Les réglages qui peuvent couper Internet demandent toujours un déverrouillage par la console.
-- Bouton Desktop pour ouvrir la console Radio & Perf pendant deux minutes.
-- Corrections de l’affichage des SMS et des noms Wi-Fi contenant des espaces.
-
-**Windows x64 · bêta 2** — [Téléchargement](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [Tutoriel en français](windows/README.md) · [Code source](windows/). Exécutable non signé, essais sur matériel en attente. Commencer par la lecture des versions. Seul A est prévu pour l’installation. B reste le secours.
-
-**Mac · bêta 2** — [Apple Silicon et Intel](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [Tutoriel en français](macos/README.md) · [Code source](macos/). macOS 14 ou ultérieur. Applications sans notarisation Apple. Installation par application à valider sur modem.
-
-**Linux x86-64 · bêta 2** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [Tutoriel en français](linux/README.md) · [Sources](linux/). Première alpha lancée sous Debian 13 en machine virtuelle. Essais sur modem en attente.
+**Linux x86-64 · bêta 3** — [AppImage](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3) · [Tutoriel en français](linux/README.md) · [Sources](linux/). Première alpha lancée sous Debian 13 en machine virtuelle. Essais sur modem en attente.
 
 > **Matériel expérimental.** Ce dépôt fournit des sources, des correctifs et des comptes rendus. Aucune image prête à flasher n’est distribuée. Le modèle AW1000 sans la mention Ultra utilise une autre plateforme. Une écriture sur une mauvaise partition peut empêcher le démarrage.
 
