@@ -10,15 +10,31 @@ UltraWRT is an independent project for the **Arcadyan AW1000 Ultra** (MediaTek M
 
 On one AW1000 Ultra, [build 125a1f9d](docs/Essais.md#dashboard-125a1f9d) booted automatically on A with all nine LuCI tabs working. Recovery slot B remained unchanged across the reboot. After a deliberate loss of the mobile IPv4 route, the WAN supervisor recovered on a new CCMNI interface in 29 seconds. DNS and HTTPS worked again. A separate radio trial reached 5G NSA on n8 with LTE B3. Cell locking and long-term reliability still need testing.
 
-Open **LuCI → Network → UltraWRT** for a bilingual dashboard with nine sections, signal placement comparisons, live charts and CSV export. Advanced settings stay in classic LuCI. Trial requests use a separate write permission. Local SSH diagnostics and temporary radio trials have separate safeguards. The pinned port already drains the CCMNI receive list. Physical latency gains remain unmeasured.
+Open **LuCI → Network → UltraWRT** for a bilingual dashboard. The current sources offer two views. **Easy mode**, the default, shows six sections: overview, mobile, placement, Wi-Fi, system and SMS. **Pro mode** adds radio, local network, statistics and captures. Other advanced settings stay in classic LuCI. Trial requests use a separate write permission. Local SSH diagnostics and temporary radio trials have separate safeguards. The pinned port already drains the CCMNI receive list. The [Beta 2 notes](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) cite one 5G NSA test where the CAKE profile halved p95 latency. This does not guarantee a gain on another network.
 
 The Captures tab compares LTE and NR serving cells in saved ECELL frames and includes an experimental CAINFO carrier viewer. Imported data stays in browser memory. See [the dashboard notes](docs/Dashboard.md).
 
-[Installation](docs/Installation.md) · [Recovery](docs/Recovery.md) · [Security](docs/Security.md) · [Hardware tests](docs/Hardware-validation.md) · [Dashboard](docs/Dashboard.md) · [Mobile](docs/Mobile.md) · [Networking](docs/Network.md) · [Extensions](docs/Extensions.md) · [Architecture](docs/Architecture.md) · [CCMNI](docs/CCMNI.md) · [Benchmarks](docs/Performance.md) · [Build and signatures](docs/Build.md) · [Comparison](docs/Competitive-analysis.md) · [Roadmap](docs/Roadmap.md). The detailed engineering notes are in French.
+[Installation](docs/Installation.md) · [Recovery](docs/Recovery.md) · [Security](docs/Security.md) · [Hardware tests](docs/Hardware-validation.md) · [Dashboard](docs/Dashboard.md) · [Mobile](docs/Mobile.md) · [Networking](docs/Network.md) · [Extensions](docs/Extensions.md) · [Architecture](docs/Architecture.md) · [CCMNI](docs/CCMNI.md) · [Benchmarks](docs/Performance.md) · [Build and signatures](docs/Build.md) · [Roadmap](docs/Roadmap.md). The detailed engineering notes are in French.
 
 ## Desktop downloads · Beta 2
 
 Beta 2 bundles the LuCI sources for private builds. No flashable image is included. The default kernel remains 6.12.118. The optional signed 6.12.122 kit needs separate verification.
+
+### New in Beta 2
+
+- **Radio** — 4G and 5G bands, network mode, 5G SA/NSA option, carrier aggregation and cell locking, as a temporary trial or a saved setting.
+- **Monitoring** — carrier aggregation and EN-DC status, RSRP and SINR charts for 4G and 5G, 834 operators recognised offline.
+- **Performance** — three `ultra-tune` profiles (balanced, throughput, low latency) and a latency test.
+- **Reliability** — detection of stalled mobile connections that send without receiving.
+
+### Since Beta 2
+
+These additions are in the `main` sources but not yet in a published Desktop release:
+
+- Easy and Pro modes, SMS inbox, APN and roaming settings, DMZ and scheduled maintenance.
+- Wi-Fi setup from LuCI after a simple confirmation. Settings that can cut Internet access still require unlocking from the console.
+- A Desktop button that opens the Radio & Perf console for two minutes.
+- Fixes for displaying SMS and Wi-Fi names containing spaces.
 
 **Windows x64 · beta 2** — [Download](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) · [English guide](windows/README.en.md) · [Source](windows/). Unsigned executable, hardware validation pending. Start by reading device versions. Only A is an installation target. B remains the fallback.
 
@@ -72,7 +88,7 @@ These three checks were recorded during the initial Linux 6.12.118 installation.
 | Wi-Fi · CVE-2025-20654 | Signed `mt76` and `mt7915e` drivers loaded on 6.12.122. Check whether the affected components are present before drawing a conclusion about this CVE. |
 | Startup page freeze | The [upstream build script](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/openwrt612/build-in-container.sh) checks that files matching `fibo*`, including `fibo_rndis.init`, are absent. Slot A booted successfully. The reported freeze on LuCI’s **System → Startup** page still needs a separate test. |
 | Process list | Verify that LuCI’s **Status → Processes** page displays and refreshes the list. |
-| Cell Lock | The **Radio** panel selects LTE and NR bands or a channel and PCI. A single-use console approval gates temporary trials. Cell locking is experimental and unverified on hardware. |
+| Cell Lock | The **Radio** panel selects LTE and NR bands or a channel and PCI. A single-use console approval gates temporary trials. The Beta 2 notes report validation on real hardware. The test report does not describe it yet. Check it on other devices and over time. |
 
 ## Reproducing the build
 
