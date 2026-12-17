@@ -19,7 +19,8 @@ class Backend(unittest.TestCase):
         # Keep Linux CPU accounting deterministic, even on hosts without procfs.
         self.rpc = self.base / 'rpc'
         self.rpc.write_text(RPC.read_text().replace('/usr/libexec/telstra/wan.sh','./wan.sh')
-                            .replace('/sys/class/net/', './net/').replace('/proc/stat', './cpu-stat')
+                            .replace('/sys/class/net/', './net/').replace('/sys/class/thermal/', './thermal/')
+                            .replace('/proc/stat', './cpu-stat')
                             .replace('/rom/etc/telstra-image', './image-id')
                             .replace('/tmp/bootguard.ok', './guard-ok')
                             .replace('/tmp/telstra/OK', './platform-ok'))
@@ -143,6 +144,24 @@ class Backend(unittest.TestCase):
         self.assertIsNone(s['lte']['carriers'])
         self.assertIsNone(s['network']['registration'])
         self.assertIsNone(s['modem']['sim'])
+
+    def test_rf_ntc_lan_and_fr_carriers(self):
+        (self.base/'thermal/thermal_zone0').mkdir(parents=True)
+        (self.base/'thermal/thermal_zone0/type').write_text('soc_max\n')
+        (self.base/'thermal/thermal_zone0/temp').write_text('44500\n')
+        (self.base/'thermal/thermal_zone1').mkdir(parents=True)
+        (self.base/'thermal/thermal_zone1/type').write_text('rf_ntc\n')
+        (self.base/'thermal/thermal_zone1/temp').write_text('41200\n')
+        (self.base/'net/lan0').mkdir(parents=True)
+        (self.base/'net/lan0/operstate').write_text('up\n')
+        s = self.call('+COPS: 0,2,"20815",7\n')
+        self.assertEqual(s['temps']['soc_max'], 44.5)
+        self.assertEqual(s['temps']['md_rf'], 41.2)
+        self.assertNotIn('rf_ntc', s['temps'])
+        self.assertIn({'name': 'lan0', 'up': True}, s['system']['interfaces'])
+        self.assertEqual(s['network']['operator'], 'Free')
+        for plmn, expected in [('20801', 'Orange'), ('20810', 'SFR'), ('20820', 'Bouygues Telecom')]:
+            self.assertEqual(self.call(f'+COPS: 0,2,"{plmn}",7\n')['network']['operator'], expected)
 
     def test_noise(self):
         s = self.call('+ECAINFO: 2,0,150\n+ECSQ: 0,0,0,0,0,0,-9999,4096,0,na\n'

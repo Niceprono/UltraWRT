@@ -22,16 +22,36 @@ uw_snapshot() {
 		*) [ "$(cat "/sys/class/net/$dev/operstate" 2>/dev/null)" != down ] || return 1
 		   return 2;;
 	esac
-	addr=$(uw_field "$1" '@["ipv4-address"][0].address') || return 2
-	case "$addr" in ''|*[!0-9.]*) return 2;; esac
-	printf '%s\n' "$addr" | awk -F'[.]' 'NF!=4||!$1||$1==127||$1>=224{exit 1}
-		{for(i=1;i<=4;i++)if($i==""||$i>255||$i~/^0[0-9]/)exit 1}' || return 2
-	addrs=$(ip -4 addr show dev "$dev" 2>/dev/null) || return 2
-	printf '%s\n' "$addrs" | awk -v a="$addr" '$1=="inet"{split($2,x,"/");if(x[1]==a)ok=1}END{exit !ok}' || return 1
-	routes=$(ip -4 route show default 2>/dev/null) || return 2
-	printf '%s\n' "$routes" | awk -v dev="$dev" '$1=="default"{
-		for(i=2;i<NF;i++)if($i=="dev"&&$(i+1)==dev)ok=1
-	}END{exit !ok}' || return 1
+	addr=$(uw_field "$1" '@["ipv4-address"][0].address') || addr=
+	if [ -n "$addr" ]; then
+		case "$addr" in *[!0-9.]*) return 2;; esac
+		printf '%s\n' "$addr" | awk -F'[.]' 'NF!=4||!$1||$1==127||$1>=224{exit 1}
+			{for(i=1;i<=4;i++)if($i==""||$i>255||$i~/^0[0-9]/)exit 1}' || return 2
+		addrs=$(ip -4 addr show dev "$dev" 2>/dev/null) || return 2
+		printf '%s\n' "$addrs" | awk -v a="$addr" '$1=="inet"{split($2,x,"/");if(x[1]==a)ok=1}END{exit !ok}' || return 1
+		routes=$(ip -4 route show default 2>/dev/null) || return 2
+		printf '%s\n' "$routes" | awk -v dev="$dev" '$1=="default"{
+			for(i=2;i<NF;i++)if($i=="dev"&&$(i+1)==dev)ok=1
+		}END{exit !ok}' || return 1
+	else
+		addrs=$(ip -6 addr show dev "$dev" scope global 2>/dev/null) || return 2
+		printf '%s\n' "$addrs" | awk '$1=="inet6"{ok=1}END{exit !ok}' || return 2
+		routes=$(ip -6 route show default 2>/dev/null) || return 2
+		printf '%s\n' "$routes" | awk -v dev="$dev" '$1=="default"{
+			for(i=2;i<NF;i++)if($i=="dev"&&$(i+1)==dev)ok=1
+		}END{exit !ok}' || return 1
+	fi
+}
+uw_reg_ok() {
+	local reg roaming
+	roaming=${1:-$(uci -q get network.wan.roaming)}
+	reg=$(timeout -s KILL 6 telstra-cli --check_nw_status 2>/dev/null |
+		grep -o 'MIPC_NW_REGISTER_STATE_[A-Z_]*' | tail -1)
+	case "$reg" in
+		MIPC_NW_REGISTER_STATE_HOME) return 0;;
+		MIPC_NW_REGISTER_STATE_ROAMING) [ "$roaming" = 1 ]; return;;
+		*) return 1;;
+	esac
 }
 uw_read() { timeout -s KILL 3 ifstatus wan 2>/dev/null; }
 uw_current() {
@@ -57,8 +77,7 @@ uw_resume() {
 	[ "$rc" = 1 ] && [ "$dev" = "$1" ] || return 1
 	[ -z "$(uci -q get network.wan.band_mask)" ] || return 1
 	case "$(uci -q get network.wan.band_steer)" in ''|0) ;; *) return 1;; esac
-	[ "$(timeout -s KILL 6 telstra-cli --check_nw_status 2>/dev/null |
-		grep -o 'MIPC_NW_REGISTER_STATE_[A-Z_]*' | tail -1)" = MIPC_NW_REGISTER_STATE_HOME ] || return 1
+	uw_reg_ok || return 1
 	[ "$(timeout -s KILL 6 telstra-cli --nw_radio_state_get 2>/dev/null |
 		grep -o 'MIPC_NW_RADIO_STATE_[A-Z]*' | tail -1)" = MIPC_NW_RADIO_STATE_ON ] || return 1
 	# Refuse a changed owner or a spontaneous recovery while checking radio.

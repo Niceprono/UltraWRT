@@ -42,7 +42,7 @@ def assemble(work):
             t.size=len(b);tar.addfile(t,io.BytesIO(b))
         for f in ('AppRun','ultrawrt.desktop'):add(f,(here/f).read_bytes(),f=='AppRun')
         pic=icon();add('ultrawrt.png',pic);add('.DirIcon',pic)
-        for helper in ('__init__.py','alpha3.py','assistant_ui.py','github_update.py'):
+        for helper in ('__init__.py','alpha3.py','assistant_ui.py','core_engine.py','github_update.py','window.py'):
             add('usr/desktop/desktop/'+helper,(root/'desktop'/helper).read_bytes())
         for f in ('main.py','engine.py','resources/build.sh'):add('usr/desktop/'+f,(here/'src'/f).read_bytes(),f.endswith('.sh'))
         for n in (here/'resources.txt').read_text().splitlines():add('usr/desktop/resources/'+n,(root/n).read_bytes(),n.endswith('.sh'))

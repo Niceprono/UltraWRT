@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 import time
 
 from cryptography.exceptions import InvalidSignature
@@ -18,7 +19,48 @@ DOMAIN = b'UltraWRT desktop / meteor2 / private update v1\0'
 BOOT, ROOT, HOST = 'boot-A.img', 'racine-A.img', 'hote-a.known_hosts'
 ADMIN = 'admin_ed25519'
 KERNELS = ('6.12.118', '6.12.122')
+MIN_KERNEL = (6, 12, 118)
 MiB = 1024 * 1024
+BROAD_NTFS_PRINCIPALS = (
+    'everyone:', 'tout le monde:', 'builtin\\users:', 'utilisateurs:',
+    'authenticated users:', 'utilisateurs authentifi', 'domain users:',
+    'anonymous logon:',
+)
+
+
+def parse_kernel(version):
+    require(isinstance(version, str) and re.fullmatch(r'6\.12\.(0|[1-9][0-9]{0,4})', version),
+            'Version refusée|Version rejected')
+    parsed = tuple(int(x) for x in version.split('.'))
+    require(parsed >= MIN_KERNEL, 'Version refusée|Version rejected')
+    return parsed
+
+
+def ntfs_acl_private(output):
+    if not output or not output.strip():
+        return False
+    for raw in output.splitlines():
+        line = raw.strip().lower()
+        if not line or line.startswith(('successfully processed', 'fichier', 'successfully')):
+            continue
+        if any(principal in line for principal in BROAD_NTFS_PRINCIPALS):
+            if '(n)' not in line:
+                return False
+    return True
+
+
+def check_private_permissions(path):
+    if os.name != 'nt':
+        require(path.stat().st_mode & 0o077 == 0, 'Droits privés requis|Private permissions required')
+        return
+    icacls = Path(os.environ.get('SystemRoot', r'C:\Windows'))/'System32'/'icacls.exe'
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    try:
+        res = subprocess.run([str(icacls), str(path)], capture_output=True, text=True, timeout=15, creationflags=flags)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Refused('Droits privés NTFS invérifiables|Unable to verify NTFS private permissions') from exc
+    require(res.returncode == 0 and ntfs_acl_private(res.stdout),
+            'Droits privés NTFS requis (retirer Utilisateurs / Tout le monde)|Private NTFS permissions required')
 
 
 class Refused(Exception):
@@ -74,8 +116,7 @@ def offer(current, candidate):
     old_id = identity(current)
     old = json.loads((current/'images.json').read_bytes())
     new = json.loads(regular(candidate/'images.json', 16384).read_bytes())
-    require(identity(current) == old_id and old['kernel'] in KERNELS and
-            new['kernel'] in KERNELS and KERNELS.index(new['kernel']) >= KERNELS.index(old['kernel']),
+    require(identity(current) == old_id and parse_kernel(new['kernel']) >= parse_kernel(old['kernel']),
             'Version refusée|Version rejected')
     seq = old.get('sequence', 0)
     require(type(seq) is int and 0 <= seq < 2**53, 'Compteur incorrect|Invalid sequence')
@@ -122,8 +163,8 @@ def onboard(device, folder, manifest):
             device.run('head -c %d /dev/mmcblk0p28 | sha256sum' % length).split()[0] == digest,
             'A ne correspond pas au dossier|A does not match this folder')
     release = device.run('uname -r')
-    require(manifest['kernel'] in KERNELS and
-            re.fullmatch(re.escape(manifest['kernel']) + r'([-+][a-zA-Z0-9._+-]+)?', release),
+    parse_kernel(manifest['kernel'])
+    require(re.fullmatch(re.escape(manifest['kernel']) + r'([-+][a-zA-Z0-9._+-]+)?', release),
             'Noyau différent|Unexpected kernel')
 
 
@@ -140,9 +181,17 @@ def stage(folder, current, inbox, release):
         private_copy(src/name, folder/name, expected)
 
 
-def admin_check(folder):
+def load_admin_key(data, key_pass=None):
+    phrase = key_pass.encode('utf-8') if isinstance(key_pass, str) and key_pass else (key_pass or None)
+    try:
+        return serialization.load_ssh_private_key(data, phrase)
+    except (ValueError, TypeError) as exc:
+        raise Refused('Clé administrateur ou phrase secrète invalide|Invalid admin key or passphrase') from exc
+
+
+def admin_check(folder, key_pass=None):
     data = regular(folder/ADMIN, 16384).read_bytes()
-    key = serialization.load_ssh_private_key(data, None)
+    key = load_admin_key(data, key_pass)
     pub = key.public_key().public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH)
     require(pub.startswith(b'ssh-ed25519 ') and pub == regular(folder/(ADMIN+'.pub'), 4096).read_bytes().strip(),
             'Clé administrateur incohérente|Inconsistent admin key')
@@ -153,13 +202,16 @@ def admin_check(folder):
 
 
 @contextmanager
-def connection(api, folder, ip, idx, slot_a, password, pin, wait=False):
+def connection(api, folder, ip, idx, slot_a, pw, pin, wait=False, key_pass=None):
     deadline = time.monotonic() + (210 if wait else 0)
     if wait:
         time.sleep(12)
     while True:
         try:
-            transport = api.auth(folder, ip, idx, slot_a, password, pin)
+            if slot_a and key_pass:
+                transport = api.auth(folder, ip, idx, slot_a, pw, pin, key_pass=key_pass)
+            else:
+                transport = api.auth(folder, ip, idx, slot_a, pw, pin)
             break
         except (ConnectionRefusedError, TimeoutError, ConnectionResetError, OSError) as exc:
             if not wait or isinstance(exc, (FileNotFoundError, PermissionError)) or time.monotonic() >= deadline:
@@ -186,25 +238,24 @@ def wait_for_boot(d):
         time.sleep(5)
 
 
-def transaction(api, current, ip, idx, password, pin, expected, log, cancel,
-                *, inbox=None, key=None, connect=connection, on_change=None):
+def transaction(api, current, ip, idx, pw, pin, expected, log, cancel,
+                *, inbox=None, key=None, connect=connection, on_change=None, key_pass=None):
     """Install from B, or update a known healthy A via B. Never retry a side effect."""
     update = inbox is not None
-    require(bool(password and pin and ip and idx) and current.is_dir() and not current.is_symlink()
+    require(bool(pw and pin and ip and idx) and current.is_dir() and not current.is_symlink()
             and identity(current) == expected and (key is not None) == update,
             'Session ou manifeste modifié|Session or manifest changed')
     require(not str(current).startswith('\\\\') and
             not any(x.lower().startswith(('onedrive','dropbox','google drive','cloudstorage','mobile documents'))
                     for x in current.resolve().parts), 'Dossier local privé requis|Private local folder required')
-    if os.name != 'nt':
-        require(current.stat().st_mode & 0o077 == 0, 'Droits privés requis|Private permissions required')
+    check_private_permissions(current)
     release = authenticate(current, inbox, key) if update else None
     old = api.images(current, expected)
-    admin_check(current)
+    admin_check(current, key_pass)
     old_copy = api.verify(current, log, cancel, old['backup'])
     require(pin == old_copy['pin'] and not cancel.is_set(), 'Identité de B incorrecte ou arrêt|Wrong B identity or cancelled')
-    require(old['kernel'] in KERNELS and old['host']==sha(current/HOST),
-            'Image ou clé invalide|Invalid image or key')
+    parse_kernel(old['kernel'])
+    require(old['host']==sha(current/HOST), 'Image ou clé invalide|Invalid image or key')
     prefix(current/ROOT)
     if update:
         require(release['previous'] == expected and shutil.disk_usage(current).free > 20*1024**3,
@@ -220,14 +271,19 @@ def transaction(api, current, ip, idx, password, pin, expected, log, cancel,
             on_change()
         log(title, percent)
 
+    def open_link(target_folder, slot_a, pwd, wait=False):
+        if slot_a and key_pass:
+            return connect(api, target_folder, ip, idx, slot_a, pwd, pin, wait=wait, key_pass=key_pass)
+        return connect(api, target_folder, ip, idx, slot_a, pwd, pin, wait=wait)
+
     if update:
         folder = job/'next'
         folder.mkdir(mode=0o700)
         stage(folder, current, inbox, release)
-        admin_check(folder)
+        admin_check(folder, key_pass)
         require(identity(current)==expected and sha(current/HOST)==old['host'],
                 'Référence modifiée|Host reference changed')
-        with connect(api, current, ip, idx, True, '', pin) as d:
+        with open_link(current, True, '') as d:
             require(d.health() == api.ACTIVE and identity(current)==expected, 'A permanent requis|Permanent A required')
             api.bound(d, current, True)
             onboard(d, current, old)
@@ -235,7 +291,7 @@ def transaction(api, current, ip, idx, password, pin, expected, log, cancel,
             step('return-b','A → B',15)
             api.finish(d, current, True)
 
-    with connect(api, current, ip, idx, False, password, pin, wait=update) as d:
+    with open_link(current, False, pw, wait=update) as d:
         require(d.guard() == api.ORIG, 'B normal requis|Normal B required')
         api.inactive(d)
         api.bound(d, current, False)
@@ -271,7 +327,7 @@ def transaction(api, current, ip, idx, password, pin, expected, log, cancel,
     step('await-a','A · SSH',80)
     require(identity(folder) == expected and sha(folder/HOST) == manifest['host'],
             'Clé de A modifiée|A host key changed')
-    with connect(api, folder, ip, idx, True, '', pin, wait=True) as d:
+    with open_link(folder, True, '', wait=True) as d:
         require(d.guard(True)==api.USED, 'Essai unique non confirmé|Single trial not confirmed')
         wait_for_boot(d)
         require(d.health()==api.USED and identity(folder)==expected,

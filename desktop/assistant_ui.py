@@ -27,17 +27,19 @@ class Assistant:
                             w.tr2('Mise à jour automatique depuis A|Automatic update from A'),
                             w.tr2('GitHub · Téléchargement automatique|GitHub · Automatic download')])
         self.desc = w.label('')
-        self.inbox, self.trust, self.b_password_field = QLineEdit(), QLineEdit(), QLineEdit()
+        self.inbox, self.trust, self.b_password_field, self.key_pass_field = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         self.inbox.setReadOnly(True)
         self.trust.setReadOnly(True)
         self.inbox.setPlaceholderText(w.tr2('Dossier local de réception|Local inbox'))
         self.trust.setPlaceholderText(w.tr2('Clé publique Ed25519 indépendante|Independent Ed25519 public key'))
         self.b_password_field.setEchoMode(QLineEdit.Password)
         self.b_password_field.setPlaceholderText(w.tr2('Mot de passe de B pour cette session|B password for this session'))
+        self.key_pass_field.setEchoMode(QLineEdit.Password)
+        self.key_pass_field.setPlaceholderText(w.tr2('Phrase secrète de la clé A (optionnelle si non chiffrée)|Slot A key passphrase (optional if unencrypted)'))
         self.options = w.box(False, 6)
         w.add(self.options,
               w.row(self.inbox, w.btn('Dossier|Folder', self.choose_folder)),
-              w.row(self.trust, w.btn('Clé publique|Public key', self.choose_key)), self.b_password_field)
+              w.row(self.trust, w.btn('Clé publique|Public key', self.choose_key)), self.b_password_field, self.key_pass_field)
         self.repo, self.access, self.aes = QLineEdit(), QLineEdit(), QLineEdit()
         self.repo.setPlaceholderText(w.tr2('Dépôt privé · compte/nom|Private repository · owner/name'))
         self.access.setEchoMode(QLineEdit.Password)
@@ -66,7 +68,7 @@ class Assistant:
         w.add(w.pages[6], self.group, self.downloads, self.actions, None)
         self.mode.currentIndexChanged.connect(self.change)
         self.consent.toggled.connect(self.enabled)
-        for field in (self.inbox, self.trust, self.b_password_field, w.pw, self.repo, self.aes):
+        for field in (self.inbox, self.trust, self.b_password_field, self.key_pass_field, w.pw, self.repo, self.aes):
             field.textChanged.connect(self.invalidate)
         w.trust.toggled.connect(self.invalidate)
         self.change()
@@ -91,12 +93,16 @@ class Assistant:
         remote = self.mode.currentIndex() == 2
         self.invalidate()
         self.b_password_field.clear()
+        self.key_pass_field.clear()
         self.access.setText('')
-        self.options.setVisible(update or remote)
+        self.options.setVisible(True)
+        self.inbox.parentWidget().setVisible(update or remote)
+        self.trust.parentWidget().setVisible(update or remote)
         self.remote.setVisible(remote)
         self.actions.setVisible(not remote)
         self.downloads.setVisible(remote)
         self.b_password_field.setVisible(update)
+        self.key_pass_field.setVisible(not remote)
         if remote:
             self.stages.setText(self.w.tr2('GitHub Releases   →   Ed25519   →   SHA-256   →   AES-256-GCM'))
             self.desc.setText(self.w.tr2(
@@ -136,6 +142,7 @@ class Assistant:
         self.access.setText('')
         self.request = None
         self.b_password_field.clear()
+        self.key_pass_field.clear()
         self.consent.setChecked(False)
         self.enabled()
         self.w.msg('Session désarmée.|Session disarmed.')
@@ -201,6 +208,7 @@ class Assistant:
             key = flow.trusted_key(Path(self.trust.text()), inbox) if update else None
         except Exception:
             return w.msg('Vérifiez la sauvegarde, les images et la clé externe.|Check backup, images and external key.')
+        key_pass = self.key_pass_field.text() or None
         if offline:
             self.invalidate()
             def inspect(log):
@@ -208,7 +216,7 @@ class Assistant:
                     flow.authenticate(current, inbox, key)
                 m = engine.images(current, expected)
                 flow.prefix(current/flow.ROOT)
-                flow.admin_check(current)
+                flow.admin_check(current, key_pass)
                 engine.verify(current, log, w.cancel, m['backup'])
             w.start(inspect, lambda _: w.msg('Fichiers vérifiés hors ligne. Aucun accès au modem.|Checked offline. No device access.'), 'verify')
             return
@@ -220,8 +228,8 @@ class Assistant:
         pw = self.b_password_field.text() if update else w.pw.text()
         if not pw or (not update and (not w.trust.isChecked() or w.confirmed != pin)):
             return w.msg('Vérifiez la clé SSH de B et son mot de passe.|Check the B host key and password.')
-        self.request = dict(current=current, ip=ip, idx=idx, password=pw, pin=pin,
-                            expected=expected, inbox=inbox, key=key)
+        self.request = dict(current=current, ip=ip, idx=idx, pw=pw, pin=pin,
+                            expected=expected, inbox=inbox, key=key, key_pass=key_pass)
         self.until = time.monotonic()+900
         self.enabled()
         if update:

@@ -430,12 +430,12 @@ return view.extend({
     const nav = node('nav', {'class':'uw-flex uw-nav'});
     const foot = node('p',{'class':'uw-foot'});
     status.setAttribute('role','status');
-    const refresh = action('', read);
+    const refresh = action('', () => read(true));
     const auto = action('', () => {
       live = !live;
       previous = null;
       header();
-      if (live) read();
+      if (live) read(false);
     });
     const brand = box('flex', logo(), node('h2',{'class':'uw-word'},'UltraWRT'), box('muted','AW1000 Ultra'));
     const controls = box('flex', language, theme);
@@ -452,7 +452,7 @@ return view.extend({
     page.append(node('style',{},css), box('top uw-flex uw-split',brand,controls), nav, stamp, panel, foot);
     const places = readPlaces(), history = [], drops = [];
     let tab = 'home', dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    let live = true, busy = false, snapshot, latest, previous, lastRead = -Infinity;
+    let live = true, busy = false, failCount = 0, snapshot, latest, previous, lastRead = -Infinity;
     let radio = 'nr', start = 0, draft = '', feedback = '';
     let today = {}, month = {};
     const simulation = false;
@@ -1016,6 +1016,7 @@ return view.extend({
       status.textContent = busy ? t('Lecture du modem…','Reading modem…') :
         !snapshot ? t('Lecture indisponible. Vérifiez le service cellulaire et les droits de consultation.',
           'Reading unavailable. Check the cellular service and read permissions.') :
+        failCount > 0 ? t('Lecture temporairement indisponible — dernière lecture à ','Temporarily unavailable — last read at ')+time(latest) :
         t('Dernière lecture à ','Last read at ')+time(latest);
       if (tab==='captures') {
         panel.replaceChildren(...captureView());
@@ -1050,7 +1051,7 @@ return view.extend({
       }
       return group;
     }
-    async function read() {
+    async function read(manual = false) {
       if (busy || tab==='captures') return;
       busy = true;
       refresh.disabled = true;
@@ -1059,6 +1060,7 @@ return view.extend({
       try {
         const s = await statusMobile();
         if (!s || s.error || ![s.modem,s.network,s.wan].every(x=>x && typeof x === 'object' && !Array.isArray(x))) throw Error();
+        failCount = 0;
         latest = sample(s,previous,Date.now(),performance.now());
         const d = new Date(latest.now), old = new Date(previous ? previous.now : NaN);
         today = addUsage(today,d.toDateString(),old.toDateString());
@@ -1075,7 +1077,11 @@ return view.extend({
         snapshot = s;
         previous = latest;
       } catch (e) {
-        review=''; selected=null; cellKey=''; previous = snapshot = null;
+        failCount++;
+        previous = null;
+        if (manual || !snapshot || failCount >= 3) {
+          review=''; selected=null; cellKey=''; snapshot = null;
+        }
       } finally {
         busy = false;
         paint();
@@ -1084,7 +1090,7 @@ return view.extend({
     function tick() {
       if (!page.isConnected) { poll.remove(tick); return; }
       if (document.hidden) { previous = null; return; }
-      if (live && performance.now()-lastRead >= 9500) return read();
+      if (live && performance.now()-lastRead >= 9500) return read(false);
     }
     header();
     if (tab==='captures' && exampleCapture) loadCapture(null);

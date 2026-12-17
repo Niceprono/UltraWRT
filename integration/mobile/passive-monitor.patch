@@ -118,7 +118,7 @@
 +			bad=0
 +			# Recheck the same stale context after registration and safety checks.
 +			if uw_managed "$json" && [ -f /tmp/telstra/OK ] &&
-+				[ "$(telstra-cli --check_nw_status | grep -o 'MIPC_NW_REGISTER_STATE_[A-Z_]*' | tail -1)" = MIPC_NW_REGISTER_STATE_HOME ]; then
++				uw_reg_ok "$roaming"; then
 +				integrity
 +				json=$(uw_read) || json=
 +				again=$(uw_snapshot "$json"); rc=$?

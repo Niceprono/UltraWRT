@@ -189,9 +189,16 @@ assert.deepEqual(api.readPlaces(),[]);
   find('button','Suivi · 10 s').click();await tick();assert.equal(calls,4);
   answer=fixture;
   await Promise.all([btn.click(),btn.click()]);assert.equal(calls,5);
+  // Transient background poll errors keep last snapshot until 3 consecutive failures
+  find('button','Suivi · 10 s').click();
+  answer=new Error();
+  clock+=10000;await tick();assert(text().includes('Lecture temporairement indisponible'));assert(text().includes('0 Mio'));
+  clock+=10000;await tick();assert(text().includes('Lecture temporairement indisponible'));assert(text().includes('0 Mio'));
+  clock+=10000;await tick();assert(text().includes('Lecture indisponible'));assert(!text().includes('0 Mio'));
+  answer=fixture;clock+=10000;await tick();assert(text().includes('Dernière lecture'));
   find('button','Captures').click();
   clock+=15000;await tick();await btn.click();
-  assert.equal(calls,5);
+  assert.equal(calls,9);
   assert(text().includes('Aucune capture'));
   page.isConnected=false;await tick();assert.equal(tick,null);
   console.log('OK · ACL, 5 lectures simulées, FR/EN, polling, débits, CPU, placement, CSV');

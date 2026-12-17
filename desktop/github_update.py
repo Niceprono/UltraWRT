@@ -47,10 +47,10 @@ def tag(sequence):
 
 def private(path):
     require(not str(path).startswith('\\\\') and not path.is_symlink() and
-            (os.name == 'nt' or path.stat().st_mode & 0o077 == 0) and
             not any(p.lower().startswith(('onedrive','dropbox','google drive','cloudstorage','mobile documents'))
                     for p in path.resolve().parts),
             'Utilisez un emplacement privé hors synchronisation|Use a private, unsynced location')
+    flow.check_private_permissions(path)
 
 
 def read_key(path, *folders):

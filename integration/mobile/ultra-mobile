@@ -192,7 +192,7 @@ write_checked() {
 	fi
 }
 finish() {
-	rc=$?; trial_rc=$rc
+	rc=${abort_rc:-$?}; trial_rc=$rc
 	trap - EXIT
 	trap '' INT TERM HUP PIPE
 	if [ "$armed" = yes ]; then
@@ -224,9 +224,9 @@ trial() {
 	kind=$1; choice=$2; probe=$3
 	valid_probe "$probe" || die invalid_probe
 	mkdir "$lock" 2>/dev/null || die trial_locked
-	armed=no
+	armed=no; abort_rc=
 	trap finish EXIT
-	trap 'exit 2' INT TERM HUP PIPE
+	trap 'abort_rc=2; exit 2' INT TERM HUP PIPE
 	[ "$(uci -q get network.wan.proto)" = telstra ] || die wrong_protocol
 	case "$(uci -q get network.wan.band_steer)" in ''|0) ;; *) die steering_enabled;; esac
 	[ -z "$(uci -q get network.wan.band_mask)" ] || die mask_override

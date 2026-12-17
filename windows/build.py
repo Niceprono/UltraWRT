@@ -20,7 +20,7 @@ def main():
             shutil.copyfile(here / name, stage / name)
         shutil.copyfile(root / 'LICENSE', stage / 'LICENSE')
         (stage/'desktop').mkdir()
-        for helper in ('__init__.py','alpha3.py','assistant_ui.py','github_update.py'):
+        for helper in ('__init__.py','alpha3.py','assistant_ui.py','core_engine.py','github_update.py','window.py'):
             shutil.copyfile(root/'desktop'/helper, stage/'desktop'/helper)
         res = stage / 'resources'
         res.mkdir()

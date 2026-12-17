@@ -2,6 +2,7 @@
 """Exercise POSIX shell in an isolated directory, with only fake modem/network tools."""
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
@@ -41,15 +42,17 @@ case "$3" in
     '@.available'|'@.autostart') echo "${AUTO:-true}";;
     '@.l3_device') echo "${DEVICE:-ccmni2}";;
     '@.errors[0].code') echo "$ERROR";;
-    '@["ipv4-address"][0].address') echo 192.0.2.56;;
+    '@["ipv4-address"][0].address') [ -n "$IPV6_ONLY" ] || echo 192.0.2.56;;
     '@["ipv6-prefix"][0].address') [ "$iface" = wan_6 ] && echo 2001:db8::;;
 esac
 """)
         self.fake("ip", """
-case "$2" in
-    addr) [ -n "$STALE" ] && [ -e writes ] && [ ! -e resumed ] && exit 0
+case "$1:$2" in
+    -4:addr) [ -n "$STALE" ] && [ -e writes ] && [ ! -e resumed ] && exit 0
           echo "inet ${ADDR:-192.0.2.56}/32";;
-    route) [ "$*" = "-4 route show default" ] || exit 1; echo "default dev ${ROUTE:-${DEVICE:-ccmni2}}";;
+    -4:route) [ "$*" = "-4 route show default" ] || exit 1; echo "default dev ${ROUTE:-${DEVICE:-ccmni2}}";;
+    -6:addr) [ -z "$NO_IPV6" ] && echo "inet6 2001:db8::1/64 scope global";;
+    -6:route) [ "$*" = "-6 route show default" ] || exit 1; echo "default dev ${ROUTE6:-${DEVICE:-ccmni2}}";;
     *) exit 1;;
 esac
 """)
@@ -60,7 +63,8 @@ echo "$3" >> reconnect
 """)
         lib = (HERE / 'wan.sh').read_text().replace('/sys/class/net/', './net/')
         lib = lib.replace('/tmp/telstra/', './').replace('/tmp/', './')
-        self.write('bin/wan.sh', lib.replace('ip -4 ', './bin/ip -4 ').replace('timeout -s KILL ', './bin/timeout -s KILL '))
+        lib = lib.replace('ip -4 ', './bin/ip -4 ').replace('ip -6 ', './bin/ip -6 ')
+        self.write('bin/wan.sh', lib.replace('timeout -s KILL ', './bin/timeout -s KILL '))
 
     def write(self, name, value):
         path = self.root / name
@@ -73,7 +77,8 @@ echo "$3" >> reconnect
 
     def run_sh(self, *args, code=0, **env):
         p = subprocess.run([SHELL, *args], cwd=self.root,
-                           env={**self.env, **env}, capture_output=True, text=True, timeout=30)
+                           env={**self.env, **env}, capture_output=True, text=True, timeout=30,
+                           preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL))
         self.assertEqual(p.returncode, code, p.stderr + p.stdout)
         return p.stdout.strip()
 
@@ -176,6 +181,16 @@ proto_telstra_setup wan
 
     def test_roaming_denied(self):
         self.assertIn('roaming blocked', self.run_sh('monitor', 'ccmni2', '0', '', NET='ROAMING', code=1))
+
+    def test_roaming_recovery_allowed(self):
+        self.assertIn('stale mobile WAN', self.run_sh('monitor', 'ccmni2', '1', '', NET='ROAMING', ROUTE='eth0', code=1))
+
+    def test_ipv6_only_snapshot(self):
+        self.write('counts', '')
+        self.run_sh('monitor', 'ccmni2', '0', '', IPV6_ONLY='1')
+        self.assertFalse((self.root / 'wan-retries').exists())
+        self.write('counts', '')
+        self.assertIn('stale mobile WAN', self.run_sh('monitor', 'ccmni2', '0', '', IPV6_ONLY='1', ROUTE6='eth0', code=1))
 
     def test_protected(self):
         self.write("sigs", "changed")

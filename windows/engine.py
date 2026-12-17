@@ -1,441 +1,75 @@
 # SPDX-License-Identifier: GPL-2.0-only
-import os, socket, subprocess, json, time, hashlib, base64, ipaddress, re, gzip, shutil, uuid, tempfile, threading, select, socketserver
+"""Windows platform adapter for the shared UltraWRT desktop engine."""
+import json
+import os
 from pathlib import Path
-from contextlib import contextmanager
-import paramiko
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives import serialization as ser
-RES=Path(__file__).resolve().parent/'resources'
-SYS=Path(os.environ['SystemRoot'])/'System32'
-Mi=1024**2
-STOCK='9217b24db94b9404496f3ec4a2a18ee7263082835932e54a35d64860e0a41d28'
-HEADER='0041423000000000'
-ORIG=HEADER+'0e0201010f020101'
-FALL=HEADER+'000000000f020101'
-TRIAL=HEADER+'0f0100000e020101'
-USED=HEADER+'0f0000000e020101'
-ACTIVE=HEADER+'0f0201010e020101'
-class Stop(Exception): pass
-def check(ok,msg):
-    if not ok: raise Stop(msg)
-def local(args,timeout=30):
-    p=subprocess.run(args,capture_output=True,timeout=timeout,creationflags=subprocess.CREATE_NO_WINDOW)
-    return p.returncode,p.stdout.decode('utf8','replace').strip()
+import subprocess
+import sys
+
+if not getattr(sys, 'frozen', False) and not (Path(__file__).parent / 'desktop').is_dir():
+    _root = str(Path(__file__).resolve().parents[1])
+    if _root not in sys.path:
+        sys.path.insert(0, _root)
+
+from desktop import core_engine
+
+RES = Path(__file__).resolve().parent / 'resources'
+SYS = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32'
+_NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+
+def local(args, timeout=30):
+    p = subprocess.run(args, capture_output=True, timeout=timeout, creationflags=_NO_WINDOW)
+    return p.returncode, p.stdout.decode('utf8', 'replace').strip()
+
+
 def ps(script):
-    rc,s=local([str(SYS/'WindowsPowerShell/v1.0/powershell.exe'),'-NoProfile','-NonInteractive','-Command',"[Console]::OutputEncoding=[Text.UTF8Encoding]::new();"+script])
-    check(not rc,'Windows • réseau|Windows • network')
+    rc, s = local([
+        str(SYS / 'WindowsPowerShell/v1.0/powershell.exe'),
+        '-NoProfile', '-NonInteractive', '-Command',
+        '[Console]::OutputEncoding=[Text.UTF8Encoding]::new();' + script,
+    ])
+    core_engine.check(not rc, 'Windows • réseau|Windows • network')
     return s
+
+
 def adapters():
-    raw=ps("Get-NetAdapter -Physical | Where-Object {$_.Status -eq 'Up' -and $_.MediaType -eq '802.3'} | ForEach-Object { [pscustomobject]@{id=$_.ifIndex;name=$_.Name} | ConvertTo-Json -Compress }")
+    raw = ps("Get-NetAdapter -Physical | Where-Object {$_.Status -eq 'Up' -and $_.MediaType -eq '802.3'} | ForEach-Object { [pscustomobject]@{id=$_.ifIndex;name=$_.Name} | ConvertTo-Json -Compress }")
     return [json.loads(l) for l in raw.splitlines() if l.startswith('{')]
+
+
 def discover(idx):
-    idx=int(idx)
-    local([str(SYS/'ping.exe'),'-6','-n','2','-w','900','ff02::1%'+str(idx)])
-    raw=ps("Get-NetNeighbor -AddressFamily IPv6 -InterfaceIndex %d -ErrorAction SilentlyContinue | Where-Object {$_.IPAddress -like 'fe80:*' -and $_.State -notin 'Unreachable','Incomplete','Permanent'} | ForEach-Object {$_.IPAddress}; exit 0"%idx)
+    idx = int(idx)
+    local([str(SYS / 'ping.exe'), '-6', '-n', '2', '-w', '900', 'ff02::1%' + str(idx)])
+    raw = ps("Get-NetNeighbor -AddressFamily IPv6 -InterfaceIndex %d -ErrorAction SilentlyContinue | Where-Object {$_.IPAddress -like 'fe80:*' -and $_.State -notin 'Unreachable','Incomplete','Permanent'} | ForEach-Object {$_.IPAddress}; exit 0" % idx)
     return sorted(set(x.split('%')[0] for x in raw.splitlines() if x.startswith('fe80:')))
-def fingerprint(key):
-    return 'SHA256:'+base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip('=')
-def regular(p):
-    check(p.is_file() and not p.is_symlink(),'Fichier ordinaire requis|Regular file required')
-    return p
-def digest(p):
-    regular(p)
-    with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
-def meta(p, expected=None):
-    raw=regular(p).read_bytes()
-    if expected is not None:
-        check(hashlib.sha256(raw).hexdigest()==expected,
-              'Manifeste modifié, relancer la simulation|Manifest changed, repeat simulation')
-    return json.loads(raw.decode('utf8'))
-def save(p,obj):
-    with p.open('x',encoding='utf8') as f:json.dump(obj,f,indent=2)
-def ssh(ip,idx,a=False):
-    try: addr=ipaddress.IPv6Address(ip.strip().split('%')[0])
-    except ValueError:raise Stop('Adresse IPv6 incorrecte|Invalid IPv6 address')
-    check(addr.is_link_local and int(idx) in [int(i['id']) for i in adapters()],'Vérifiez Ethernet et IPv6 locale.|Check Ethernet and link-local IPv6.')
-    s=socket.socket(socket.AF_INET6)
-    s.settimeout(10)
-    try:
-        s.connect((str(addr),22,0,int(idx)))
-        t=paramiko.Transport(s)
-        t.get_security_options().key_types=('ssh-ed25519',) if a else ('ecdsa-sha2-nistp256',)
-        t.start_client(timeout=12)
-        t.set_keepalive(20)
-        return t
-    except Exception:
-        s.close()
-        raise
-class Device:
-    def __init__(self,t): self.t=t
-    def run(self,cmd,f=None,upload=None):
-        with self.t.open_session(timeout=15) as c:
-            c.settimeout(360)
-            c.set_combine_stderr(False)
-            c.exec_command(cmd)
-            if upload:
-                with upload.open('rb') as src:
-                    while b:=src.read(131072): c.sendall(b)
-            c.shutdown_write()
-            data=bytearray()
-            while b:=c.recv(131072):
-                if f:f.write(b)
-                else:data.extend(b)
-                check(len(data)<Mi,'SSH • réponse trop longue|SSH • response too large')
-            check(c.recv_exit_status()==0,'Commande refusée par le modem. Contrôlez son état.|Device command failed. Check device state.')
-            return bytes(data).decode('utf8','replace').strip()
-    def misc(self):
-        return self.run("""dd if=/dev/mmcblk0p1 bs=1 skip=2048 count=16 2>/dev/null | hexdump -v -e '1/1 "%02x"'""")
-    def guard(self,a=False):
-        hw=self.run(r"""uname -m; cat /sys/class/block/mmcblk0/size; tr '\000' '\n' </proc/device-tree/compatible""").split()
-        check(hw[:2]==['aarch64','30547968'] and {'telstra,meteor2','mediatek,mt6890'} <= set(hw[2:]),
-              'Modèle incompatible|Unsupported model')
-        cmd=self.run('cat /proc/cmdline').split()
-        slot='bootslot=a' if a else 'bootslot=b'
-        root='root=/dev/mmcblk0p28' if a else 'root=/dev/mmcblk0p41'
-        check(sorted(x for x in cmd if x.startswith(('root=', 'bootslot=')))==[slot,root],
-              'Emplacement de démarrage ambigu ou incorrect|Ambiguous or unexpected boot slot')
-        # Check partition labels, sector counts, ROM mount and device node identities.
-        # Do not trust a /dev alias pointing at the recovery slot.
-        lines=self.run(r"""set -e
-for p in 1 26 27 28 39 40 41; do
-    d=/sys/class/block/mmcblk0p$p
-    dev=/dev/mmcblk0p$p
-    test -b "$dev"
-    if command -v stat >/dev/null 2>&1 && numbers=$(stat -Lc '%t %T' "$dev" 2>/dev/null); then
-      set -- $numbers
-      test "$#" = 2
-      num=$(printf '%d:%d' "0x$1" "0x$2")
-    else
-      num=$(LC_ALL=C ls -lnL "$dev" | awk '
-        NR==1 && $1~/^b/ && $2~/^[0-9]+$/ && $3~/^[0-9]+$/ && $4~/^[0-9]+$/ {
-          id=$5
-          if (id~/^[0-9]+,$/ && $6~/^[0-9]+$/) id=id $6
-          if (id~/^[0-9]+,[0-9]+$/) { sub(/,/,":",id); print id; ok=1 }
-        }
-        END {exit !(ok && NR==1)}')
-    fi
-    test -n "$num" && test "$num" = "$(cat "$d/dev")" || exit 1
-    sed -n s/^PARTNAME=//p "$d/uevent"
-    cat "$d/size"
-done
-awk -v id="$(cat /sys/class/block/ROOT_NODE/dev)" '
-    $5=="/rom" {n++; if($3==id && $6~/^ro(,|$)/ && / - squashfs /) ok++}
-    END {if (n==1 && ok==1) print "rom"}
-' /proc/self/mountinfo""".replace('ROOT_NODE',root.split('/')[-1])).split()
-        expected='misc 1024 boot_a 65536 rootfs_sig_a 1024 rootfs_a 524288 boot_b 65536 rootfs_sig_b 1024 rootfs_b 524288 rom'
-        check(lines==expected.split(),'Partitions ou montage incompatibles|Unexpected partitions or mount')
-        state=self.misc()
-        check(state in ((TRIAL,USED,ACTIVE) if a else (ORIG,FALL)),'État A/B inattendu|Unexpected A/B state')
-        return state
-    def sha(self,n):
-        check(re.fullmatch(r'p([1-9]|[1-4][0-9]|5[01])|boot[01]', n),'Partition incorrecte|Invalid partition')
-        return self.run('sha256sum /dev/mmcblk0'+n).split()[0]
-    def health(self):
-        state=self.guard(True)
-        self.run('test -f /tmp/bootguard.ok && test -f /tmp/telstra/OK && test "$(cat /proc/sys/kernel/tainted)" = 0 && test "$(cat /sys/class/block/mmcblk0p39/ro /sys/class/block/mmcblk0p40/ro /sys/class/block/mmcblk0p41/ro | tr -d \'\\n\')" = 111 && test "$(iw list | grep -c "^Wiphy")" -ge 2 && test "$(ls -d /sys/class/thermal/thermal_zone* | wc -l)" -ge 17 && telstra-at AT+CGMR | grep -q OK')
-        check(self.run('uname -r').startswith('6.12.'),'Noyau inattendu|Unexpected kernel')
-        # Verify actual TCP listeners, not just boot configuration. No raw endpoints returned.
-        ready=self.run(r"""set -f
-if [ "$(uci -q get dropbear.@dropbear[0].PasswordAuth)" = off ] &&
-    [ "$(uci -q get dropbear.@dropbear[0].RootPasswordAuth)" = off ] &&
-    [ "$(uci -q get dropbear.@dropbear[0].DirectInterface)" = lan ] &&
-    ubus list telstra-cell | grep -qx telstra-cell &&
-    awk '$4=="0A" {
-        split($2,a,":")
-        if (a[2]=="0050") {if(a[1]=="0100007F") localweb++; else unsafe++}
-        if (a[2]=="0017" || a[2]=="2800" || a[2]=="01BB") unsafe++
-    } END {exit !(localweb==1 && !unsafe)}' /proc/net/tcp /proc/net/tcp6
-then echo ready; fi""")
-        check(ready=='ready','Vérifiez LuCI, SSH et les services réseau|Check LuCI, SSH and network services')
-        return state
-def backup(d,folder,pin,log,cancel):
-    state=d.guard()
-    check(shutil.disk_usage(folder).free>18*1024**3,'18 Gio libres requis|18 GiB free required')
-    check(not (folder/'backup.json').exists(),'Choisir un dossier neuf|Choose a new folder')
-    info={'pin':pin,'files':{}}
-    for i in range(1,56):
-        check(not cancel.is_set(),'Sauvegarde interrompue|Backup cancelled')
-        n='p'+str(i) if i<=51 else ('boot0','boot1','gpt-start','gpt-end')[i-52]
-        log(n,int(i*99/55))
-        if i<=53:
-            cmd='cat /dev/mmcblk0'+n
-            size=int(d.run('cat /sys/class/block/mmcblk0'+n+'/size'))*512
-        else:
-            size=(34 if i==54 else 33)*512
-            cmd='dd if=/dev/mmcblk0 bs=512 '+('count=34' if i==54 else 'skip=30547935 count=33')+' 2>/dev/null'
-        p=folder/(n+'.img')
-        with p.open('xb') as f:d.run(cmd,f=f)
-        check(size>0 and p.stat().st_size==size,'Taille incorrecte|Size mismatch')
-        h=digest(p)
-        remote=d.sha(n) if i<=53 else d.run(cmd+' | sha256sum').split()[0]
-        check(h==remote,'Copie différente, reprendre dans un dossier neuf|Backup mismatch, retry in a fresh folder')
-        info['files'][n]=h
-    check(not cancel.is_set() and d.guard()==state,'Sauvegarde interrompue|Backup interrupted')
-    save(folder/'backup.json',info)
-def verify(folder,log,cancel,expected=None):
-    b=meta(folder/'backup.json',expected)
-    for i,n in enumerate(['p'+str(j) for j in range(1,52)]+['boot0','boot1','gpt-start','gpt-end']):
-        check(not cancel.is_set(),'Annulé|Cancelled')
-        log(n,i*100//55)
-        check(digest(folder/(n+'.img'))==b['files'][n],'Copie altérée|Backup altered')
-    return b
-def images(folder,expected=None):
-    m=meta(folder/'images.json',expected)
-    for f,size,sig in [('boot-A.img',32,b'ANDROID!'),('racine-A.img',256,b'hsqs')]:
-        p=regular(folder/f)
-        with p.open('rb') as src:header=src.read(len(sig))
-        check(header==sig and p.stat().st_size==size*Mi and digest(p)==m[f],'Image incorrecte|Invalid image')
-    check(m['backup']==digest(folder/'backup.json') and m['host']==digest(folder/'hote-a.known_hosts'),'Dossier incohérent|Mismatched folder')
-    return m
 
 
-def details(d):
-    lines=d.run(r"""cat /proc/cmdline; uname -r; cat /etc/openwrt_release 2>/dev/null; cat /etc/telstra-build 2>/dev/null || true""").splitlines()
-    slot=re.search(r'bootslot=([ab])\b',lines[0])
-    def release(k):
-        return next((l.split('=',1)[1].strip("'\"") for l in lines if l.startswith(k+'=')),'—')
-    radio=d.run('if command -v telstra-at >/dev/null; then telstra-at AT+CGMR 2>/dev/null | head -c 500; fi')
-    radio=' '.join(l for l in radio.splitlines() if l.strip() not in ('OK','AT+CGMR','ERROR'))
-    return [slot[1].upper() if slot else '?',release('DISTRIB_DESCRIPTION'),release('DISTRIB_REVISION'),lines[1],radio[:100] or '—',d.misc()]
-def auth(folder,ip,idx,a,pw,expected):
-    t=ssh(ip,idx,a)
-    try:
-        key=t.get_remote_server_key()
-        if a:
-            known=regular(folder/'hote-a.known_hosts').read_text().split()
-            check(known==['ultrawrt-a',key.get_name(),key.get_base64()],'Clé A différente|A host key mismatch')
-            t.auth_publickey('root',paramiko.Ed25519Key.from_private_key_file(str(regular(folder/'admin_ed25519'))))
-        else:
-            check(expected==fingerprint(key),'Comparer et confirmer la clé SSH|Check and confirm the host key')
-            t.auth_password('root',pw,fallback=False)
-        return t
-    except Exception:
-        t.close()
-        raise
-def wsl(args,timeout=45):
-    return local([str(SYS/'wsl.exe'),'-d','Ubuntu','--exec',*args],timeout)
+def wsl(args, timeout=45):
+    return local([str(SYS / 'wsl.exe'), '-d', 'Ubuntu', '--exec', *args], timeout)
+
+
 def prerequisites():
-    check((SYS/'wsl.exe').exists(),'WSL absent|WSL missing')
-    rc,out=wsl(['bash','-c','for x in python3 git docker openssl curl shasum; do command -v "$x" >/dev/null || echo "$x"; done; docker info >/dev/null && echo READY'])
-    check(not rc and out=='READY','Ubuntu WSL 2, Docker Desktop et outils requis. Voir Aide.|Ubuntu WSL 2, Docker Desktop and tools required. See Help.')
-def kit_inputs(directory,trusted,revision):
-    directory=directory.resolve(strict=True)
-    trusted=regular(trusted).resolve(strict=True)
-    check(directory.is_dir() and not trusted.is_relative_to(directory)
-          and re.fullmatch('[a-f0-9]{40}',revision),'Kit invalide|Invalid kit')
-    return directory,trusted,revision
+    core_engine.check((SYS / 'wsl.exe').exists(), 'WSL absent|WSL missing')
+    rc, out = wsl(['bash', '-c', 'for x in python3 git docker openssl curl shasum; do command -v "$x" >/dev/null || echo "$x"; done; docker info >/dev/null && echo READY'])
+    core_engine.check(not rc and out == 'READY', 'Ubuntu WSL 2, Docker Desktop et outils requis. Voir Aide.|Ubuntu WSL 2, Docker Desktop and tools required. See Help.')
 
-def build(folder,sdk,log,cancel,kit=None):
-    prerequisites()
-    check(not (folder/'images.json').exists(),'Images déjà créées|Images already built')
-    verify(folder,log,cancel)
-    with (folder/'p41.img').open('rb') as f:
-        check(hashlib.sha256(f.read(107885248)).hexdigest()==STOCK,'Version B différente du modèle testé|Stock firmware differs from reference')
-    for n in ['root_pubk.pem','img_pubk.pem','img_prvk.pem']:
-        check((sdk/n).is_file(),'Clés SDK manquantes|Missing SDK keys')
-    priv=folder/'admin_ed25519'
-    if not priv.exists():
-        k=Ed25519PrivateKey.generate()
-        with priv.open('xb') as f:f.write(k.private_bytes(ser.Encoding.PEM,ser.PrivateFormat.OpenSSH,ser.NoEncryption()))
-    key=paramiko.Ed25519Key.from_private_key_file(str(regular(priv)))
-    pub=folder/'admin_ed25519.pub'
-    line='ssh-ed25519 '+key.get_base64()+'\n'
-    if pub.exists():
-        check(regular(pub).read_text(encoding='ascii')==line,'Clé publique différente|Public key mismatch')
-    else:
-        with pub.open('x',encoding='ascii') as f:f.write(line)
-    def linux(p):
-        rc,path=wsl(['wslpath','-a',str(p.resolve())])
-        check(not rc and path.startswith('/'),'Chemin WSL incorrect|Invalid WSL path')
+
+def build_command(folder, sdk, parsed_kit):
+    def linux_path(p):
+        rc, path = wsl(['wslpath', '-a', str(p.resolve())])
+        core_engine.check(not rc and path.startswith('/'), 'Chemin WSL incorrect|Invalid WSL path')
         return path
-    args=[str(SYS/'wsl.exe'),'-d','Ubuntu','--exec','bash',linux(RES/'build.sh'),linux(folder),linux(sdk),linux(RES)]
-    if kit is not None:
-        source,trusted,revision=kit_inputs(*kit)
-        args.extend([linux(source),linux(trusted),revision])
-    log('WSL • Docker',0)
-    with subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW) as p:
-        last='WSL'
-        for line in p.stdout:
-            if line.startswith(b'UW:'):
-                last=line.decode().strip()[3:]
-                log(last,-1)
-        check(p.wait()==0,'Échec de construction • '+last+'|Build failed • '+last)
-    files=['boot-A.img','racine-A.img']
-    for f in files:
-        check(digest(folder/f)==(folder/(f+'.sha256')).read_text().split()[0],'Erreur de transfert|Transfer error')
-    m={f:digest(folder/f) for f in files}
-    m.update(backup=digest(folder/'backup.json'),host=digest(folder/'hote-a.known_hosts'))
-    m['kernel']='6.12.122' if kit else '6.12.118'
-    if kit:m['kit_revision']=revision
-    save(folder/'images.json',m)
-    images(folder)
-def bound(d,folder,a):
-    b=meta(folder/'backup.json')
-    if not a:check(fingerprint(d.t.get_remote_server_key())==b['pin'],'Autre modem|Device mismatch')
-    # The vendor overlay is writable. Check only the known immutable SquashFS region.
-    live=d.run('head -c 107885248 /dev/mmcblk0p41 | sha256sum').split()
-    check(live and live[0]==STOCK,'Base de secours B différente|Recovery system B mismatch')
-    for n in ('p39','p40'):
-        check(d.sha(n)==b['files'][n],'B a changé|B changed')
-    return b
-def preflight(d):
-    # Never use a flash-backed temporary directory, even in simulation.
-    ready=d.run(r"""(
-    set -e
-    set -o pipefail || exit 1
-    for app in blockdev dd mktemp zcat head hexdump sha256sum sync df awk reboot; do
-        if [ "$app" = blockdev ] && ! command -v blockdev >/dev/null; then
-            grep -qw bootslot=b /proc/cmdline || exit 1
-            for n in 1 26 28; do
-                test "$(cat /sys/class/block/mmcblk0p$n/ro)" = 0 || exit 1
-            done
-        else
-            command -v "$app" >/dev/null || exit 1
-        fi
-    done
-    awk '$5=="/tmp" {n++; if (/ - tmpfs /) mem++} END {exit !(n==1 && mem==1)}' /proc/self/mountinfo || exit 1
-    echo ready
-) || echo unavailable""")
-    check(ready=='ready','Outils du modem ou /tmp en RAM indisponibles|Missing device tools or RAM-backed /tmp')
-def inactive(d):
-    # B can be booted while a recovery tool has mounted A. Check direct
-    # mounts, device-mapper holders and common loop-device aliases.
-    ready=d.run(r"""set -e
-for part in mmcblk0p26 mmcblk0p28; do
-    id=$(cat /sys/class/block/$part/dev)
-    awk -v id="$id" '$3==id {exit 1}' /proc/self/mountinfo
-    for holder in /sys/class/block/$part/holders/*; do
-        test ! -e "$holder"
-    done
-done
-for backing in /sys/class/block/loop*/loop/backing_file; do
-    test -e "$backing" || continue
-    path=$(cat "$backing")
-    case "$path" in
-        */mmcblk0p26|*/mmcblk0p28|*/boot_a|*/rootfs_a) exit 1 ;;
-    esac
-done
-echo idle""")
-    check(ready=='idle','Emplacement A occupé|Slot A in use')
-def switch(d,before,new):
-    permitted={ORIG:(TRIAL,),FALL:(TRIAL,),TRIAL:(ACTIVE,ORIG),USED:(ACTIVE,ORIG),ACTIVE:(ORIG,)}
-    check(new in permitted.get(before,()) and d.misc()==before,'Transition A/B refusée|A/B transition refused')
-    payload=''.join('\\%03o'%x for x in bytes.fromhex(new[16:]))
-    d.run("""set -e
-p=/dev/mmcblk0p1
-f=$(mktemp /tmp/uw.XXXXXX)
-trap 'rm -f "$f"; if command -v blockdev >/dev/null; then blockdev --setro "$p" || true; fi' EXIT
-printf '%s' > "$f"
-test "$(hexdump -v -e '1/1 "%%02x"' "$f")" = %s
-if command -v blockdev >/dev/null; then blockdev --setrw "$p"; fi
-test "$(cat /sys/class/block/${p##*/}/ro)" = 0
-dd if="$f" of="$p" bs=1 seek=2056 count=8 conv=notrunc,fsync
-sync
-if command -v blockdev >/dev/null; then blockdev --setro "$p"; fi """%(payload,new[16:]))
-    check(d.misc()==new,'État non confirmé, ne pas redémarrer|State unconfirmed, do not reboot')
-def deploy(d,folder,write,log,cancel,manifest=None,*,previous=None):
-    check(type(write) is bool,'Mode invalide|Invalid mode')
-    check(not write or (isinstance(manifest,str) and re.fullmatch('[0-9a-f]{64}',manifest)),
-          'Simulation requise|Simulation required')
-    state=d.guard()
-    preflight(d)
-    inactive(d)
-    # Parse the same bytes that were hashed. Do not reopen a changed manifest
-    # after the long verification of the backup.
-    m=images(folder,manifest)
-    b=verify(folder,log,cancel,m['backup'])
-    bound(d,folder,False)
-    with (folder/'p41.img').open('rb') as f:
-        check(hashlib.sha256(f.read(107885248)).hexdigest()==STOCK,'Version B différente|B version mismatch')
-    if previous is None:
-        check(b['files']['p26']==b['files']['p39'] and b['files']['p27']==b['files']['p40'],
-              'A diffère du système B|A differs from stock B')
-    else:
-        check(state==ORIG and type(previous) is tuple and len(previous)==3
-              and all(re.fullmatch('[0-9a-f]{64}',h) for h in previous)
-              and previous==tuple(b['files'][n] for n in ('p26','p28','p27'))
-              and previous==tuple(d.sha(n) for n in ('p26','p28','p27'))
-              and m.get('previous') and m.get('sequence',0)>0,
-              'Ancien A ou sauvegarde modifié|Previous A or backup changed')
-    for n,f in [('26','boot-A.img'),('28','racine-A.img')]:
-        check(d.sha('p'+n) in (b['files']['p'+n],m[f]),'A a changé|Slot A changed')
-    for n,f in [('26','boot-A.img'),('28','racine-A.img')]:
-        if not write or n=='26':
-            check(not cancel.is_set(),'Annulé|Cancelled')
-        log(f,30 if n=='26' else 65)
-        with tempfile.TemporaryDirectory(dir=folder) as td:
-            gz=Path(td)/'image.gz'
-            with (folder/f).open('rb') as src,gzip.open(gz,'wb',compresslevel=1) as dest:shutil.copyfileobj(src,dest)
-            ram=int(d.run("awk '/^MemAvailable:/{print $2}' /proc/meminfo"))*1024
-            free=int(d.run("df -k /tmp | tail -1 | awk '{print $4}'"))*1024
-            check(min(ram,free)>gz.stat().st_size+64*Mi,'RAM insuffisante|Insufficient RAM')
-            path='/tmp/uw-'+uuid.uuid4().hex
-            try:
-                d.run('umask 077; set -C; cat > '+path,upload=gz)
-                check(d.run('set -o pipefail; zcat '+path+' | sha256sum').split()[0]==m[f],'Transfert altéré|Transfer mismatch')
-                if not write or n=='26':
-                    check(not cancel.is_set(),'Annulé|Cancelled')
-                if write:
-                    check(digest(folder/'images.json')==manifest and d.guard()==state
-                          and d.sha('p'+n) in (b['files']['p'+n],m[f]),
-                          'État modifié|State changed')
-                    inactive(d)
-                    d.run("""set -e
-set -o pipefail
-p=/dev/mmcblk0p%s
-trap 'if command -v blockdev >/dev/null; then blockdev --setro "$p" || true; fi' EXIT
-if command -v blockdev >/dev/null; then blockdev --setrw "$p"; fi
-test "$(cat /sys/class/block/${p##*/}/ro)" = 0
-zcat %s | dd of="$p" bs=1M conv=fsync
-sync
-if command -v blockdev >/dev/null; then blockdev --setro "$p"; fi
-echo 3 > /proc/sys/vm/drop_caches"""%(n,path))
-                    check(d.sha('p'+n)==m[f],'Relecture incorrecte|Read-back failed')
-                    bound(d,folder,False)
-            finally:d.run('rm -f '+path)
-    if not write:
-        check(not cancel.is_set() and d.guard()==state,'Simulation interrompue|Simulation interrupted')
-        bound(d,folder,False)
-    if write:
-        check(digest(folder/'images.json')==manifest,
-              'Manifeste modifié, démarrage annulé|Manifest changed, boot switch cancelled')
-        check(d.guard()==state and d.sha('p26')==m['boot-A.img'] and d.sha('p28')==m['racine-A.img'],'Échec de vérification|Verification failed')
-        inactive(d)
-        switch(d,state,TRIAL)
-        d.run('sync; (sleep 3; reboot) >/dev/null 2>&1 </dev/null &')
-def finish(d,folder,back,*,expected=None):
-    check(type(back) is bool,'Mode invalide|Invalid mode')
-    state=d.guard(True) if back else d.health()
-    preflight(d)
-    bound(d,folder,True)
-    if not back:
-        check(state in (TRIAL,USED),'Essai A requis|Trial A required')
-        m=images(folder,expected) if expected is not None else images(folder)
-        version=m.get('kernel','6.12.118')
-        check(version in ('6.12.118','6.12.122') and
-              re.fullmatch(re.escape(version)+r'([-+][a-zA-Z0-9._+-]+)?',d.run('uname -r')),
-              'Version démarrée différente|Running kernel mismatch')
-        check(d.sha('p26')==m['boot-A.img'],'Image de démarrage différente|Boot image mismatch')
-    if expected is not None:
-        check(not back and state==USED and digest(folder/'images.json')==expected,
-              'Essai ou manifeste différent|Trial or manifest changed')
-    switch(d,state,ORIG if back else ACTIVE)
-    if back:d.run('sync; (sleep 3; reboot) >/dev/null 2>&1 </dev/null &')
-class Tunnel(socketserver.ThreadingTCPServer):
-    daemon_threads=True
-    def __init__(self,t):
-        class Forward(socketserver.BaseRequestHandler):
-            def handle(self):
-                with t.open_channel('direct-tcpip',('127.0.0.1',80),self.client_address,timeout=10) as c:
-                    while True:
-                        for s in select.select([c,self.request],[],[],60)[0]:
-                            data=s.recv(32768)
-                            if not data:return
-                            (self.request if s is c else c).sendall(data)
-        super().__init__(('127.0.0.1',0),Forward)
-        self.t=t
-        threading.Thread(target=self.serve_forever,daemon=True).start()
-    def close(self):
-        self.shutdown()
-        self.server_close()
-        self.t.close()
+
+    args = [str(SYS / 'wsl.exe'), '-d', 'Ubuntu', '--exec', 'bash',
+            linux_path(RES / 'build.sh'), linux_path(folder), linux_path(sdk), linux_path(RES)]
+    if parsed_kit is not None:
+        source, trusted, revision = parsed_kit
+        args.extend([linux_path(source), linux_path(trusted), revision])
+    return args
+
+
+BUILD_LABEL = 'WSL • Docker'
+POPEN_KWARGS = {'creationflags': _NO_WINDOW}
+
+core_engine.export(globals())

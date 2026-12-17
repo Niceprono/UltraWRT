@@ -230,11 +230,14 @@ class Transaction(unittest.TestCase):
         self.assertFalse((self.old/'alpha3-update').exists())
 
     def test_identical_writers(self):
-        def writer(folder):
-            source=(repo/folder/'engine.py').read_text()
-            return source[source.index('def preflight('):source.index('class Tunnel(')]
-        for target in ('macos/src','windows'):
-            self.assertEqual(writer('linux/src'),writer(target))
+        import ast
+        shared = {'preflight', 'inactive', 'switch', 'deploy', 'finish'}
+        for target in ('linux/src', 'macos/src', 'windows'):
+            source = (repo/target/'engine.py').read_text(encoding='utf-8')
+            tree = ast.parse(source)
+            defined = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+            self.assertFalse(defined & shared, f'{target}/engine.py overrides shared writers: {defined & shared}')
+            self.assertIn('core_engine.export(globals())', source)
 
     def test_bad_backup(self):
         (self.old/'p17.img').write_bytes(b'changed')
@@ -277,6 +280,66 @@ class Transaction(unittest.TestCase):
         self.assertRaises(TimeoutError,self.execute)
         self.assertRaises(FileExistsError,self.execute)
         self.assertEqual(self.device.writes,['p26','p28',api.TRIAL])
+
+    def test_kernel_versions(self):
+        self.assertEqual(flow.parse_kernel('6.12.118'), (6, 12, 118))
+        self.assertEqual(flow.parse_kernel('6.12.122'), (6, 12, 122))
+        self.assertEqual(flow.parse_kernel('6.12.125'), (6, 12, 125))
+        self.assertGreater(flow.parse_kernel('6.12.200'), flow.parse_kernel('6.12.122'))
+        for bad in ('6.12.117', '6.11.99', '6.13.0', '6.12.122-rc1', '6.12.0122', '', None, 612122):
+            self.assertRaises(flow.Refused, flow.parse_kernel, bad)
+        f = self.new/'images.json'
+        f.write_text(f.read_text().replace('6.12.122', '6.12.125'))
+        self.assertEqual(flow.offer(self.old, self.new)['kernel'], '6.12.125')
+        old_meta = self.old/'images.json'
+        old_meta.write_text(old_meta.read_text().replace('6.12.122', '6.12.126'))
+        self.assertRaises(flow.Refused, flow.offer, self.old, self.new)
+
+    def test_ntfs_acl_private(self):
+        strict = (
+            'C:\\UltraWRT\\box NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n'
+            '                  BUILTIN\\Administrators:(OI)(CI)(F)\n'
+            '                  PC\\Alice:(OI)(CI)(F)\n'
+            'Successfully processed 1 files; Failed processing 0 files\n'
+        )
+        self.assertTrue(flow.ntfs_acl_private(strict))
+        for bad in (
+            '',
+            'C:\\UltraWRT\\box Everyone:(OI)(CI)(RX)\n',
+            'C:\\UltraWRT\\box Tout le monde:(OI)(CI)(R)\n',
+            'C:\\UltraWRT\\box BUILTIN\\Users:(OI)(CI)(RX)\n',
+            'C:\\UltraWRT\\box BUILTIN\\Utilisateurs:(OI)(CI)(RX)\n',
+            'C:\\UltraWRT\\box NT AUTHORITY\\Authenticated Users:(OI)(CI)(M)\n',
+        ):
+            self.assertFalse(flow.ntfs_acl_private(bad))
+        ok = type('Res', (), {'returncode': 0, 'stdout': strict})()
+        leak = type('Res', (), {'returncode': 0, 'stdout': 'C:\\box Everyone:(OI)(CI)(R)\n'})()
+        with patch.object(flow.os, 'name', 'nt'):
+            with patch.object(flow.subprocess, 'run', return_value=ok):
+                flow.check_private_permissions(self.old)
+            with patch.object(flow.subprocess, 'run', return_value=leak):
+                self.assertRaises(flow.Refused, flow.check_private_permissions, self.old)
+
+    def test_encrypted_admin_key(self):
+        admin = Ed25519PrivateKey.generate()
+        phrase = 'slot-a-passphrase-fixture'
+        (self.old/flow.ADMIN).write_bytes(
+            admin.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.OpenSSH,
+                                ser.BestAvailableEncryption(phrase.encode('utf-8'))))
+        (self.old/(flow.ADMIN+'.pub')).write_bytes(public(admin))
+        self.assertRaises(flow.Refused, flow.admin_check, self.old)
+        self.assertRaises(flow.Refused, flow.admin_check, self.old, 'wrong-phrase')
+        flow.admin_check(self.old, phrase)
+        seen = []
+        @contextmanager
+        def connect_capture(engine, folder, ip, idx, a, pw, pin, wait=False, key_pass=None):
+            seen.append((a, key_pass))
+            with self.device.connect(engine, folder, ip, idx, a, pw, pin, wait=wait) as dev:
+                yield dev
+        result = flow.transaction(api, self.old, 'fixture', 1, 'dummy', 'pin', self.expected,
+                                  self.log, self.cancel, connect=connect_capture, key_pass=phrase)
+        self.assertEqual(result, self.old)
+        self.assertEqual(seen, [(False, None), (True, phrase)])
 
 
 if __name__=='__main__':
