@@ -711,6 +711,46 @@ sed -n 's/.*"'"$key"'":"\([^"]*\)".*/\1/p'
             )
             self.assertEqual(res.stdout.strip(), f'{{"queued":{"true" if ok else "false"}}}')
 
+    def test_wifi_rpc_without_window(self):
+        self.fake('jsonfilter', r"""
+key=${3#@.}
+sed -n 's/.*"'"$key"'":"\([^"]*\)".*/\1/p'
+""")
+        self.fake('ultra-tune', 'echo "$#:$*" >> tune_calls; [ ! -e tune_fails ]')
+        radio = (Path(__file__).resolve().parent / 'ultra-radio').read_text()
+        busy = self.root / 'wifi.lock'
+        self.write('wifi-rpc', radio.replace('/tmp/ultrawrt-wifi.lock', str(busy))
+                   .replace('/tmp/ultrawrt-window', str(self.root / 'no-window'))
+                   .replace('PATH=/usr/sbin:/usr/bin:/sbin:/bin', f'PATH={self.bin}:/usr/bin:/bin'))
+
+        def call(settings, method='wifi', key='settings'):
+            return subprocess.run(['/bin/sh', str(self.root / 'wifi-rpc'), 'call', method], cwd=self.root,
+                                  input=f'{{"{key}":"{settings}"}}\n', text=True, capture_output=True)
+        calls = self.root / 'tune_calls'
+        good = 'on:CH:4d6169736f6e:4162636431323334'
+        for settings in ('', 'on', 'off:1', 'on:CH:4d:41626364', 'on:ch:4d61:4162636431323334',
+                         good + ';reboot', good + ' x', 'dmz:192.168.1.50', 'wifi:off', good + '41' * 60):
+            res = call(settings)
+            self.assertEqual((res.returncode, res.stdout.strip()), (0, '{"applied":false}'), settings)
+        self.assertEqual(call('off', key='proposal').stdout.strip(), '{"applied":false}')
+        self.assertFalse(calls.exists())
+        for settings in (good, 'off'):
+            res = call(settings)
+            self.assertEqual(res.stdout.strip(), '{"applied":true}')
+            self.assertNotIn('4162636431323334', res.stdout + res.stderr)
+        self.assertEqual(calls.read_text().splitlines(), ['5:wifi on CH 4d6169736f6e 4162636431323334', '2:wifi off'])
+        self.assertFalse(busy.exists())
+        (self.root / 'tune_fails').touch()
+        self.assertEqual(call('off').stdout.strip(), '{"applied":false}')
+        self.assertFalse(busy.exists())
+        calls.unlink()
+        busy.mkdir()
+        self.assertEqual(call('off').stdout.strip(), '{"applied":false}')
+        self.assertFalse(calls.exists())
+        # Other settings still need the console window.
+        self.assertEqual(call('wifi:off', 'trial', 'proposal').stdout.strip(), '{"queued":false}')
+        self.assertEqual(call('off', 'other').returncode, 1)
+
 
 if __name__ == '__main__':
     unittest.main()
