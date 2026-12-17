@@ -577,6 +577,23 @@ esac
         # Invalid profile refused
         self.run_sh('ultra-tune', 'set', 'turbo', code=1)
 
+    def test_bench_latency_jitter_and_grade(self):
+        self.write('net/ccmni2/statistics/rx_dropped', '0\n')
+        self.write('net/ccmni2/statistics/tx_dropped', '1\n')
+        self.fake('ping', """
+for t in 18.2 19.0 20.1 18.5 19.4 21.0 18.9 19.1 20.4 18.7 19.3 20.0 18.6 19.5 21.2 18.8 19.2 20.3 18.4 19.6; do
+  echo "64 bytes from 192.0.2.2: seq=1 ttl=56 time=$t ms"
+done
+""")
+        out = self.run_sh('ultra-tune', 'bench', '192.0.2.2')
+        self.assertIn('samples=20', out)
+        self.assertIn('loss_pct=0', out)
+        self.assertIn('grade=A', out)
+        self.assertIn('recommendation=throughput_or_balanced', out)
+        # Reject invalid/loopback/hostname probes
+        for bad in ('127.0.0.1', '224.0.0.1', 'example.org', ''):
+            self.run_sh('ultra-tune', 'bench', bad, code=1)
+
 
 if __name__ == '__main__':
     unittest.main()

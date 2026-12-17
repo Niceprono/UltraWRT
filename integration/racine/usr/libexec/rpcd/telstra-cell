@@ -62,14 +62,27 @@ esac
     fi
     for path in /sys/class/net/*; do
         [ -r "$path/operstate" ] || continue
+        ifname=${path##*/}
         read -r state < "$path/operstate" || continue
-        printf 'link %s %s\n' "${path##*/}" "$state"
+        case "$ifname" in
+            ccmni[0-9]*)
+                if [ "$state" = unknown ] && [ -r "$path/carrier" ]; then
+                    read -r car < "$path/carrier" 2>/dev/null || car=0
+                    [ "$car" = 1 ] && state=up || state=down
+                fi
+                [ "$state" = up ] || [ "$ifname" = "$dev" ] || continue;;
+        esac
+        case "$state" in
+            up) ;;
+            down|lowerlayerdown|dormant) state=down;;
+        esac
+        printf 'link %s %s\n' "$ifname" "$state"
     done
     for z in /sys/class/thermal/thermal_zone*; do
         [ -r "$z/type" ] || continue
         [ -r "$z/temp" ] || continue
         read -r kind < "$z/type" || continue
-        case "$kind" in soc_max|ltepa_ntc|nrpa_ntc|md_rf|rf_ntc) echo "thermal $kind $(cat "$z/temp")" ;; esac
+        case "$kind" in soc_max|ltepa_ntc|nrpa_ntc|md_rf|rf_ntc|md_4g|md_5g) echo "thermal $kind $(cat "$z/temp")" ;; esac
     done
     if [ -r /tmp/ultrawrt-window/ready ]; then
         read -r kind win </tmp/ultrawrt-window/ready
@@ -225,7 +238,7 @@ END {
  if (hwLte=="" && lteList!="") hwLte=lteList
  if (hwNr=="" && nrList!="") hwNr=nrList
  kind=v["window"]; win=w["window"]
- if(kind!~/^(bands|cell|rat|radio)$/ || length(win)!=32 || win!~/^[a-f0-9]+$/) {kind="";win=""}
+ if(kind!~/^(bands|cell|rat|perf|radio)$/ || length(win)!=32 || win!~/^[a-f0-9]+$/) {kind="";win=""}
  trial=v["trial"]
  if(trial!~/^(running|restored|applied|restore_failed|failed|link_unverified|locked)$/) trial=""
  uci_rat=v["uci_rat"]; if(uci_rat!~/^(3|15|19|21)$/) uci_rat=""

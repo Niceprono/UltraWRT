@@ -136,6 +136,8 @@ const richFixture={
   cellLock:{active:true,rat:'4G',arfcn:1850,pci:235,persistent:true},
   radioTrial:{lte:[1,3,7,28],nr:[1,28,78],hwLte:[1,3,7,20,28],hwNr:[1,28,78],ratMode:21,persistentMask:true,kind:null,window:null,state:null},
   lte:{band:'B3',earfcn:1850,pci:235,carriers:2,bandwidths:[20,15],total_mhz:35,rsrp:-99,rsrq:-10,sinr:8},
+  ecell:{status:'cells',observations:[{rat:'4G',pci:235,arfcn:1850,rsrp:-99,rsrq:-10},{rat:'4G',pci:238,arfcn:2850,rsrp:-118,rsrq:-14}]},
+  temps:{soc_max:45.4,md_rf:40.1,md_4g:42.8,md_5g:41.7,ltepa_ntc:39.2,nrpa_ntc:39.3},
   perf:{profile:'lowlatency',tcp_cc:'bbr',qdisc:'cake',flow_offload:false,rfs:32768},
   wan:{...fixture.wan,mtu:1500,rx_dropped:0,tx_dropped:0}
 };
@@ -209,11 +211,13 @@ assert.deepEqual(api.readPlaces(),[]);
   clock+=10000;await tick();assert(text().includes('Lecture indisponible'));assert(!text().includes('0 Mio'));
   answer=richFixture;clock+=10000;await tick();assert(text().includes('Dernière lecture'));
   find('button','Mobile').click();
-  assert(text().includes('EN-DC'));assert(text().includes('20 + 15 MHz'));assert(text().includes('PCI 235'));
+  assert(text().includes('EN-DC'));assert(text().includes('20 + 15 MHz'));assert(text().includes('PCI 235'));assert(text().includes('B7 · 2600 MHz'));
   find('button','Radio').click();
   assert(text().includes('Mode réseau (RAT)'));assert(text().includes('B20'));assert(text().includes('Appliquer et garder (UCI)'));
+  find('button','Verrouillage de cellule').click();
+  assert(text().includes('Saisie manuelle'));
   find('button','Système').click();
-  assert(text().includes('cake'));assert(text().includes('bbr'));assert(/32\D?768/.test(text()));
+  assert(text().includes('cake'));assert(text().includes('bbr'));assert(/32\D?768/.test(text()));assert(text().includes('Modem 5G'));
   find('button','Captures').click();
   clock+=15000;await tick();await btn.click();
   assert.equal(calls,10);

@@ -63,6 +63,32 @@ const counter = v => Number.isSafeInteger(v) && v >= 0;
 const clean = x => typeof x === 'string' && x.trim()
   ? x.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 64) : missing;
 
+// 3GPP TS 36.101 / TS 38.104 downlink channel -> band decoder for observed & manual cells.
+function channelBand(f, ch) {
+  if (!Number.isInteger(ch) || ch < 0) return '';
+  if (f === 4) {
+    const lte = [
+      [0,599,'B1 · 2100 MHz'],[1200,1949,'B3 · 1800 MHz'],[2400,2649,'B5 · 850 MHz'],
+      [2750,3449,'B7 · 2600 MHz'],[3450,3799,'B8 · 900 MHz'],[6150,6449,'B20 · 800 MHz'],
+      [9210,9659,'B28 · 700 MHz'],[37750,38249,'B38 · 2600 TDD'],[38650,39649,'B40 · 2300 TDD'],
+      [39650,41589,'B41 · 2500 TDD'],[41590,43589,'B42 · 3500 TDD']
+    ];
+    const hit = lte.find(([lo,hi]) => ch >= lo && ch <= hi);
+    return hit ? hit[2] : '';
+  }
+  if (f === 5) {
+    const nr = [
+      [422000,434000,'n1 · 2100 MHz'],[361000,376000,'n3 · 1800 MHz'],[524000,538000,'n7 · 2600 MHz'],
+      [185000,192000,'n8 · 900 MHz'],[158200,164200,'n20 · 800 MHz'],[151600,160600,'n28 · 700 MHz'],
+      [514000,524000,'n38 · 2600 TDD'],[460000,480000,'n40 · 2300 TDD'],[499200,537999,'n41 · 2500 TDD'],
+      [620000,653333,'n78 · 3500 MHz'],[653334,680000,'n77 · 3800 MHz'],[693334,733333,'n79 · 4700 MHz']
+    ];
+    const hit = nr.find(([lo,hi]) => ch >= lo && ch <= hi);
+    return hit ? hit[2] : '';
+  }
+  return '';
+}
+
 function radioSample(x = {}) {
   const ranges = {sinr: [-60, 80], rsrp: [-170, -20], rsrq: [-60, 20], rssi: [-170, 0]};
   const r = {band: clean(x.band), pci: counter(x.pci) ? x.pci : null};
@@ -457,7 +483,7 @@ return view.extend({
     let today = {}, month = {};
     const simulation = false;
     let editor='bands', selected=null, cellKey='', savedMask='', review='', outcome='', demoResult='', sending=false;
-    let persistApply=false, ratChoice=null;
+    let persistApply=false, ratChoice=null, manualCell=false, manualRat=4, manualChan='', manualPci='', cakeKbit='';
 
     function header() {
       page.lang = lang.code;
@@ -772,13 +798,14 @@ return view.extend({
                 const channel=okCh ? c.channel : missing;
                 const pci=okPci ? c.pci : missing;
                 const width=c.rsrp==null?0:Math.max(0,Math.min(100,(c.rsrp+140)*100/96));
-                return box('observation',
+                  const bandTag = c.band!==missing ? c.band : (okCh ? channelBand(fam, c.channel) : '');
+                  return box('observation',
                   line(node('strong',{},'PCI '+pci), box('muted',(nr?'NR-ARFCN ':'EARFCN ')+channel)),
                   box('reception',c.rsrp==null?box('muted',t('RSRP inconnu','Unknown RSRP')):box('bar',node('div',{style:'width:'+width+'%'})),
                     node('strong',{},power(c.rsrp))),
-                  line(box('muted','RSRQ '+fmt(c.rsrq,'dB')),c.band!==missing?box('freq',c.band):null,
+                  line(box('muted','RSRQ '+fmt(c.rsrq,'dB')),bandTag?box('freq',bandTag):null,
                     okCh && okPci ? action(t('Verrouiller','Lock'),()=>{
-                      cellKey=[fam,c.channel,c.pci].join(':'); editor='cell'; tab='tune'; review=''; header(); paint();
+                      manualCell=false; cellKey=[fam,c.channel,c.pci].join(':'); editor='cell'; tab='tune'; review=''; header(); paint();
                     }) : null));
               }));
           }))),
@@ -865,32 +892,61 @@ return view.extend({
       addCell(5,s.nr?.arfcn,s.nr?.pci,s.nr?.rsrp,true);
       for(const c of Array.isArray(s.cells)?s.cells.slice(0,32):[])
         addCell(c?.rat==='4G'?4:c?.rat==='5G'?5:0,c?.arfcn,c?.pci,c?.rsrp,false);
-      const target=cells.get(cellKey);
-      const cellName=c=>c.f+'G · PCI '+c.pci+' · '+(c.f===4?'EARFCN ':'NR-ARFCN ')+c.chan;
+      const parsedManual = (() => {
+        if (!manualCell) return null;
+        if (!/^(0|[1-9][0-9]{0,6})$/.test(manualChan.trim()) || !/^(0|[1-9][0-9]{0,3})$/.test(manualPci.trim())) return null;
+        const ch = Number(manualChan.trim()), pc = Number(manualPci.trim());
+        if (ch > (manualRat===5 ? 3279165 : 262143) || pc > (manualRat===5 ? 1007 : 503)) return null;
+        return {f:manualRat, chan:ch, pci:pc, key:[manualRat,ch,pc].join(':'), manual:true};
+      })();
+      const target = manualCell ? parsedManual : cells.get(cellKey);
+      const cellName = c => {
+        const b = channelBand(c.f, c.chan);
+        return c.f+'G · PCI '+c.pci+' · '+(c.f===4?'EARFCN ':'NR-ARFCN ')+c.chan+(b?' · '+b:'')+(c.manual?t(' · Manuel',' · Manual'):'');
+      };
       function cellCard(f) {
         const entries=[...cells.values()].filter(c=>c.f===f);
         return block(f===4?'4G LTE':'5G NR',
           entries.length ? box('choices uw-stacked',...entries.map(c=>{
-            const ok=valid(c.rsrp,-160,-1);
+            const ok=valid(c.rsrp,-160,-1), b=channelBand(f,c.chan);
             const bar=box('bar',node('div',{style:'width:'+ (ok?Math.round(100*Math.min(1,Math.max(0,(c.rsrp+130)/55))):0)+'%'}));
             return action(box('cellbody',
-              line(node('strong',{},(cellKey===c.key?'✓ ':'')+'PCI '+c.pci),box('teal',power(ok?c.rsrp:null))),
-              box('muted',(f===4?'EARFCN ':'NR-ARFCN ')+c.chan+' · '+
+              line(node('strong',{},(!manualCell && cellKey===c.key?'✓ ':'')+'PCI '+c.pci),box('teal',power(ok?c.rsrp:null))),
+              box('muted',(f===4?'EARFCN ':'NR-ARFCN ')+c.chan+(b?' · '+b:'')+' · '+
                 (c.first?t('Première observée','First reported'):t('Voisine','Neighbour'))),bar),
-              ()=>change(()=>{cellKey=cellKey===c.key?'':c.key;}),
-              {id:'uw-cell-'+c.key.replaceAll(':','-'),'aria-pressed':String(c.key===cellKey)});
+              ()=>change(()=>{manualCell=false; cellKey=cellKey===c.key?'':c.key;}),
+              {id:'uw-cell-'+c.key.replaceAll(':','-'),'aria-pressed':String(!manualCell && c.key===cellKey)});
           })) : note(t('Aucune cellule observée','No observed cells')));
       }
+      const manualCard = (() => {
+        if (!isCell) return null;
+        const chIn = node('input',{id:'uw-man-chan',placeholder:manualRat===5?'NR-ARFCN (ex. 640320)':'EARFCN (ex. 1850)',maxlength:7,autocomplete:'off'});
+        chIn.value = manualChan;
+        chIn.addEventListener('input',()=>{ manualChan=chIn.value; manualCell=true; review=''; paint(); });
+        const pciIn = node('input',{id:'uw-man-pci',placeholder:manualRat===5?'PCI (0–1007)':'PCI (0–503)',maxlength:4,autocomplete:'off'});
+        pciIn.value = manualPci;
+        pciIn.addEventListener('input',()=>{ manualPci=pciIn.value; manualCell=true; review=''; paint(); });
+        const decoded = /^\d+$/.test(manualChan.trim()) ? channelBand(manualRat, Number(manualChan.trim())) : '';
+        return block(t('Saisie manuelle (PCI + EARFCN / NR-ARFCN)','Manual entry (PCI + EARFCN / NR-ARFCN)'),
+          box('flex',
+            action('4G LTE',()=>change(()=>{manualRat=4; manualCell=true;}),{id:'uw-man-4g','aria-pressed':String(manualCell && manualRat===4)}),
+            action('5G NR',()=>change(()=>{manualRat=5; manualCell=true;}),{id:'uw-man-5g','aria-pressed':String(manualCell && manualRat===5)})),
+          box('flex', chIn, pciIn),
+          note(decoded ? t('Bande détectée : ','Detected band: ') + decoded
+            : t('Utile si une cellule voisine (ex. B7/B1) n’apparaît pas à l’instant T dans +ECELL. Rollback automatique si l’accroche échoue.',
+                'Useful when a neighbour cell (e.g. B7/B1) is momentarily absent from +ECELL. Automatic rollback if lock fails.')));
+      })();
       const lockStatusCard = isCell && (lock.active === true || lock.persistent === true) ? block(
         t('Verrouillage actuellement actif','Currently active cell lock'),
         line(box('summary', (lock.active===true ? (clean(lock.rat)+' · PCI '+fmt(lock.pci)+' · '+fmt(lock.arfcn)) : t('Enregistré en UCI','Saved in UCI'))),
           box('teal', lock.persistent===true ? t('Persistant (UCI)','Persistent (UCI)') : t('Temporaire','Temporary')))) : null;
       const summary = isBands ? ['lte','nr'].map(k=>chosen[k].map(b=>tag(k,b)).join(', ') || missing).join('  /  ')
         : isRat ? (ratModes.find(([c])=>c===chosenRat)?.[1] || String(chosenRat))
-        : target?cellName(target):t('Choisir une cellule ci-dessus','Select a cell above');
+        : target?cellName(target):t('Choisir une cellule ci-dessus ou saisir PCI + ARFCN','Select a cell above or enter PCI + ARFCN');
       const proposed = chosen.lte.join(',')+':'+chosen.nr.join(',');
       const prefixAct = persistApply ? 'apply-' : '';
-      const proposal = isBands ? prefixAct+'bands:'+proposed : isRat ? prefixAct+'rat:'+chosenRat : prefixAct+'cell:'+cellKey;
+      const cellProp = manualCell && parsedManual ? (prefixAct+'cell-manual:'+parsedManual.key) : (prefixAct+'cell:'+cellKey);
+      const proposal = isBands ? prefixAct+'bands:'+proposed : isRat ? prefixAct+'rat:'+chosenRat : cellProp;
       const ready = (r.kind===editor || r.kind==='radio') && typeof r.window==='string' && /^[a-f0-9]{32}$/.test(r.window);
       const labels={
         running:t('Opération en cours. Contrôles du lien avant validation ou restauration.','Operation running. Checking link before commit or restore.'),
@@ -938,7 +994,7 @@ return view.extend({
         await sendProposal(proposal);
       },{id:'uw-radio-submit',class:'uw-submit'});
       submit.disabled=!!invalid || !allowedNow || sending;
-      const reset=action(t('Réinitialiser','Reset'),()=>change(()=>{selected=null; cellKey=''; ratChoice=null; demoResult='';}),{id:'uw-reset'});
+      const reset=action(t('Réinitialiser','Reset'),()=>change(()=>{selected=null; cellKey=''; manualCell=false; manualChan=''; manualPci=''; ratChoice=null; demoResult='';}),{id:'uw-reset'});
       const unlockBtn = isCell && (lock.active===true || lock.persistent===true) ? action(
         t('Déverrouiller la cellule','Unlock cell'), ()=>sendProposal('unlock:0'), {id:'uw-unlock-cell'}) : null;
       if (unlockBtn) unlockBtn.disabled = !allowedNow || sending;
@@ -966,6 +1022,7 @@ return view.extend({
         isBands ? presetsBar : null,
         lockStatusCard,
         isBands ? grid(bandCard('lte'),bandCard('nr')) : isRat ? ratCard : grid(cellCard(4),cellCard(5)),
+        manualCard,
         block(t('Votre sélection','Your selection'),modeSwitch,box('summary',summary),
           invalid?box('warn',invalid):null,
           !simulation && !allowedNow ? note(t('Application désactivée. Ouvrez une fenêtre sur la console locale (ultra-mobile arm radio <IP_SONDE> --confirm). Suivi actif, SIM prête et liaison mobile requis.',
@@ -1090,20 +1147,45 @@ return view.extend({
           ['status/overview',t('Baux et clients','Leases and clients')]])];
       const marker = value => value === true ? t('Présent','Present') :
         value === false ? t('Absent','Absent') : missing;
-      const perf = snapshot.perf || {}, wanInfo = snapshot.wan || {};
+      const perf = snapshot.perf || {}, wanInfo = snapshot.wan || {}, rt = snapshot.radioTrial || {};
+      const perfReady = (rt.kind==='perf' || rt.kind==='radio') && typeof rt.window==='string' && /^[a-f0-9]{32}$/.test(rt.window) && !rt.state;
       const profLabels = {
         balanced: t('Équilibré (IRQ + RFS/XPS + BBR + fq_codel)','Balanced (IRQ + RFS/XPS + BBR + fq_codel)'),
         throughput: t('Débit max (Flow Offload + BBR + fq_codel)','Max throughput (Flow Offload + BBR + fq_codel)'),
         lowlatency: t('Latence min (CAKE anti-bufferbloat + BBR)','Low latency (CAKE anti-bufferbloat + BBR)'),
         default: t('Standard','Default')
       };
+      const sendPerf = async (pName) => {
+        if (!perfReady || sending || busy) return;
+        const cleanK = /^(0|[1-9][0-9]{2,6})$/.test(cakeKbit.trim()) ? ':'+cakeKbit.trim() : '';
+        const prop = 'perf:'+pName+(pName==='lowlatency'?cleanK:'');
+        sending=true; paint();
+        try {
+          const trial=rpc.declare({object:'ultra-radio',method:'trial',params:['proposal','window']});
+          const res=await trial(prop, rt.window);
+          outcome=res?.queued===true?'queued':'error';
+        } catch(e) {outcome='error';}
+        finally {sending=false; paint();}
+      };
+      const cakeIn = node('input',{id:'uw-cake-kbit',placeholder:t('Plafond upload CAKE kbit/s (optionnel, ex. 80000)','Optional CAKE upload kbit/s (e.g. 80000)'),maxlength:7,autocomplete:'off'});
+      cakeIn.value = cakeKbit;
+      cakeIn.addEventListener('input',()=>{ cakeKbit=cakeIn.value; });
+      const perfBtns = box('flex', ...['balanced','throughput','lowlatency'].map(pName => {
+        const lbl = pName==='balanced'?t('Équilibré','Balanced'):pName==='throughput'?t('Débit max','Max throughput'):t('Latence min (CAKE)','Low latency (CAKE)');
+        const b = action((perf.profile===pName?'✓ ':'')+lbl, ()=>sendPerf(pName), {id:'uw-perf-'+pName,'aria-pressed':String(perf.profile===pName)});
+        b.disabled = !perfReady || sending;
+        return b;
+      }));
+      const extraTemps = [...g[5][1]];
+      if (snapshot.temps?.md_4g != null) extraTemps.push(['Modem 4G', fmt(snapshot.temps.md_4g,'°C')]);
+      if (snapshot.temps?.md_5g != null) extraTemps.push(['Modem 5G', fmt(snapshot.temps.md_5g,'°C')]);
       return [
         grid(block(t('Versions et démarrage','Versions and boot'),rows([['UltraWRT',clean(sys.image)],['OpenWrt',clean(sys.release)],['Linux',clean(sys.kernel)],
           [t('Emplacement actif','Active slot'),['A','B'].includes(sys.slot) ? sys.slot : missing],
           [t('Témoin bootguard','Bootguard marker'),marker(sys.bootguard)],
           [t('Témoin plateforme','Platform marker'),marker(sys.platform)],
           ['RAM',mb(sys.memory_total)],[t('Stockage /overlay','Storage /overlay'),mb(sys.storage_total)]])),
-          block(g[5][0],rows(g[5][1]))),
+          block(g[5][0],rows(extraTemps))),
         block(t('Performances & optimisation','Performance & tuning'),rows([
           [t('Profil actif','Active profile'), profLabels[perf.profile] || clean(perf.profile)],
           [t('Congestion TCP','TCP congestion'), clean(perf.tcp_cc)],
@@ -1113,8 +1195,9 @@ return view.extend({
           ['MTU WAN', fmt(wanInfo.mtu)],
           [t('Paquets perdus WAN (RX / TX)','WAN dropped packets (RX / TX)'),
             counter(wanInfo.rx_dropped) && counter(wanInfo.tx_dropped) ? (wanInfo.rx_dropped + ' / ' + wanInfo.tx_dropped) : missing]
-        ]), note(t('Profil configurable via SSH : ultra-tune set balanced | throughput | lowlatency.',
-          'Profile configurable over SSH: ultra-tune set balanced | throughput | lowlatency.'))),
+        ]), perfBtns, cakeIn,
+        note(t('Profil configurable via SSH (ultra-tune set balanced|throughput|lowlatency) ou ici après ultra-mobile arm radio <IP_SONDE> --confirm.',
+          'Profile configurable via SSH (ultra-tune set balanced|throughput|lowlatency) or here after ultra-mobile arm radio <PROBE_IP> --confirm.'))),
         hardware(sys,snapshot.temps),
         links([['status/logs',t('Journaux','Logs')],['status/processes',t('Processus','Processes')],
           ['system/startup',t('Services au démarrage','Startup services')],
