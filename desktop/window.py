@@ -267,7 +267,7 @@ class BaseWindow(QMainWindow):
 
         self.kernel = QComboBox()
         self.kernel.addItems([
-            self.tr2('Linux 6.12.118 · amont owrt15|Linux 6.12.118 · upstream owrt15'),
+            self.tr2('Linux 6.12.122 · compilation locale|Linux 6.12.122 · local build'),
             self.tr2('Linux 6.12.122 · kit local signé|Linux 6.12.122 · signed local kit'),
         ])
         self.sdk = QLineEdit()

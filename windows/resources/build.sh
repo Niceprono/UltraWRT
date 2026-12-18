@@ -10,11 +10,11 @@ export BUILD_CONTAINER="$id" WORK_VOLUME="$id-work" SDK_VOLUME="$id-sdk" BUILD_I
 clean(){
   docker rm -f "$BUILD_CONTAINER" >/dev/null 2>&1 || :
   docker volume rm "$WORK_VOLUME" "$SDK_VOLUME" >/dev/null 2>&1 || :
-  docker image rm "$BUILD_IMAGE" >/dev/null 2>&1 || :
+  docker image rm "$id-kernel" "$BUILD_IMAGE" >/dev/null 2>&1 || :
   if [[ "$tmp" == "$HOME"/ultrawrt.???????? ]]; then rm -rf -- "$tmp"; fi
 }
 trap clean EXIT
-# Only an explicitly selected, authenticated kit can replace the pinned legacy kernel.
+# Default to local compilation. An explicitly selected kit must authenticate.
 case "$#" in
   3) ;;
   6)
@@ -37,35 +37,25 @@ git -C src apply --check "$tmp/interface-fr.patch"
 git -C src apply "$tmp/interface-fr.patch"
 test -x src/openwrt612/files/usr/sbin/ultra-mobile
 test -x src/openwrt612/files/usr/sbin/ultra-extensions
+echo UW:Linux-6.12.122
+k=kernel-port/out/openwrt
+(
+  cd src
+  if [ "$#" = 6 ]; then
+    test ! -e "$k" && test ! -L "$k" || exit 1
+    mkdir -p kernel-port/out
+    mv "$tmp/verified" "$k"
+  else
+    git apply "$tmp/integration/UltraWRT-6.12.122.patch"
+    bash "$tmp/integration/kernel/build-local.sh" "$tmp/k" "$id-kernel"
+  fi
+  python3 -IB "$res/tools/release/bundle.py" check-output "$k"
+)
 cp "$dest/p41.img" "$dest/p39.img" "$dest/admin_ed25519.pub" .
 cd src
 echo UW:OpenWrt
 bash build.sh setup "$tmp/p41.img"
 VERSION=8 bash build.sh image
-k=kernel-port/out/openwrt
-if [ "$#" = 6 ]; then
-  echo UW:Linux-6.12.122
-  test ! -e "$k" && test ! -L "$k" || exit 1
-  mkdir -p kernel-port/out
-  mv "$tmp/verified" "$k"
-else
-echo UW:Linux-6.12.118
-mkdir -p "$k/modules" dl
-cd dl
-f=telstra-meteor2-6.12.118-owrt15
-for n in SHA256SUMS "$f-config" "$f-Image.gz" "$f-modules.tar.gz" "$f-mt6890-meteor2.dtb"; do
- curl -fsSL --retry 3 "https://github.com/dpusta/telstra-5g-modem-2/releases/download/v25.12.6-6.12-owrt15/$n" -o "$n"
-done
-echo "c455a3bd898fcdaccbe223bf78d3d556b3f6fbe76350739f6dd95681edc696e4  SHA256SUMS" | sha256sum -c -
-sha256sum -c SHA256SUMS
-cd ..
-gzip -dc dl/"$f-Image.gz" > "$k/Image"
-cp dl/"$f-config" "$k/config"
-cp dl/"$f-mt6890-meteor2.dtb" "$k/mt6890-meteor2.dtb"
-mkdir unpack
-tar -xzf dl/"$f-modules.tar.gz" -C unpack
-find unpack -name '*.ko' -exec cp {} "$k/modules/" \;
-fi
 bash openwrt612/build-mac.sh out/telstra-image8-PRIVATE.img 20
 echo UW:Dropbear
 ADMIN_PUB="$tmp/admin_ed25519.pub" SLOTA_HOST_PUB="$tmp/hote-a.known_hosts" SLOTA_HOST_KEY="$tmp/dropbear_ed25519_host_key" bash "$tmp/integration/durcir-rootfs.sh" "$tmp/src/out/telstra-owrt612-20-PRIVATE.img" "$tmp/racine-A.img"

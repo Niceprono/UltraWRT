@@ -82,7 +82,7 @@ class Hardware:
         elif cmd.startswith('head -c'):
             return digest(self.blocks['p28'][:int(cmd.split()[2])])
         elif cmd=='uname -r':
-            return '6.12.122'
+            return next(self.releases) if hasattr(self, 'releases') else '6.12.122'
         elif 'for app in blockdev' in cmd or 'bootguard.ok' in cmd:
             return 'ready'
         elif 'for part in mmcblk0p26' in cmd:
@@ -281,12 +281,27 @@ class Transaction(unittest.TestCase):
         self.assertRaises(FileExistsError,self.execute)
         self.assertEqual(self.device.writes,['p26','p28',api.TRIAL])
 
+    def test_migrate_old_kernel_but_never_install_it(self):
+        path = self.old/'images.json'
+        path.write_text(path.read_text().replace('6.12.122', '6.12.118'))
+        self.expected = flow.identity(self.old)
+        self.assertRaises(flow.Refused, self.execute)
+        self.assertFalse(self.device.connections)
+        self.assertFalse(self.device.writes)
+        self.prepare()
+        self.device.releases = iter(['6.12.118', '6.12.122', '6.12.122'])
+        result = self.execute(True)
+        self.assertEqual(api.images(result)['kernel'], '6.12.122')
+        self.bound(self.device, None, None)
+
     def test_kernel_versions(self):
-        self.assertEqual(flow.parse_kernel('6.12.118'), (6, 12, 118))
+        self.assertEqual(flow.parse_kernel('6.12.119'), (6, 12, 119))
+        self.assertFalse(api.valid_kernel('6.12.118'))
+        self.assertTrue(api.valid_kernel('6.12.122'))
         self.assertEqual(flow.parse_kernel('6.12.122'), (6, 12, 122))
         self.assertEqual(flow.parse_kernel('6.12.125'), (6, 12, 125))
         self.assertGreater(flow.parse_kernel('6.12.200'), flow.parse_kernel('6.12.122'))
-        for bad in ('6.12.117', '6.11.99', '6.13.0', '6.12.122-rc1', '6.12.0122', '', None, 612122):
+        for bad in ('6.12.118', '6.12.117', '6.11.99', '6.13.0', '6.12.122-rc1', '6.12.0122', '', None, 612122):
             self.assertRaises(flow.Refused, flow.parse_kernel, bad)
         f = self.new/'images.json'
         f.write_text(f.read_text().replace('6.12.122', '6.12.125'))

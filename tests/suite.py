@@ -46,6 +46,8 @@ def integration(upstream):
             raise RuntimeError('Packaged resources produced a different patch')
         run('git','apply','--check',patch,cwd=tree)
         run('git','apply',patch,cwd=tree)
+        assert '6.12.118' not in (tree/'openwrt612/build-mac.sh').read_text()
+        assert 'V=6.12.122' in (tree/'openwrt612/make-stub-apk.sh').read_text()
         for path in (INT/'racine').rglob('*'):
             if path.is_file():
                 copy = tree/'full/cell'/path.relative_to(INT/'racine')

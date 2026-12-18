@@ -1493,3 +1493,18 @@
  
  	err = mtk_pcie_get_chipid(port);
  	if (err) {
+--- a/kernel-port/scripts/prepare.sh
++++ b/kernel-port/scripts/prepare.sh
+@@ -11,4 +11,12 @@
+ cp -r /p/backport/. /k/linux/
+ python3 /p/scripts/apply.py
+ cd /k/linux
++# CVE-2026-139281: verify the prepared tree, including any cached sources.
++test "$(make -s ARCH=arm64 kernelversion)" = 6.12.122 || {
++    echo "UltraWRT requires Linux 6.12.122" >&2; exit 1;
++}
++grep -Eq '^[[:space:]]*int prev_nhoff = netoff \+ offsetof\(struct ipv6hdr, nexthdr\);$' \
++    net/ipv6/netfilter/nf_conntrack_reasm.c || {
++    echo "Missing IPv6 netfilter fix for CVE-2026-139281" >&2; exit 1;
++}
+ bash /p/scripts/config.sh "${1:-}"

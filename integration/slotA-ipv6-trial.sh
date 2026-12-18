@@ -35,7 +35,7 @@ TRIES=${TRIES:-1}
 DRYRUN=${DRYRUN:-}
 IFACE=${IFACE:-en0}
 LOG_ROOT=${LOG_ROOT:-$PWD}
-EXPECTED_KERNEL=${EXPECTED_KERNEL:-6.12.}
+EXPECTED_KERNEL=${EXPECTED_KERNEL:-6.12.122}
 EXPECTED_MMC_SECTORS=${EXPECTED_MMC_SECTORS:-30547968}
 ALLOW_OLD_BOOT_SHA=${ALLOW_OLD_BOOT_SHA:-}
 
@@ -114,7 +114,12 @@ iface_is_active() {
 
 [[ "$IFACE" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$ ]] || stop "interface invalide"
 [[ "$EXPECTED_MMC_SECTORS" =~ ^[1-9][0-9]+$ ]] || stop "taille eMMC invalide"
-[[ "$EXPECTED_KERNEL" =~ ^6[.]12[.][0-9]*$ ]] || stop "version 6.12 attendue"
+[[ "$EXPECTED_KERNEL" =~ ^6[.]12[.]([1-9][0-9]{0,4})$ ]] || stop "version 6.12.x attendue"
+# Retain access to an older installed A for recovery, never confirm it.
+case "$STEP" in
+  back|status|kernel-restore|luci-tunnel) ;;
+  *) (( BASH_REMATCH[1] >= 119 )) || stop "CVE-2026-139281 : noyau refusé" ;;
+esac
 iface_is_active || stop "interface inactive"
 
 # Aucun nom DNS, aucune adresse routable ni autre zone réseau. OpenSSH
@@ -352,10 +357,8 @@ check_slot() {
   release="${st##* }"
   [[ "$st" = "bootslot=$slot root=/dev/mmcblk0p$root $release" && "$release" =~ ^[0-9a-zA-Z_.+-]+$ ]] || stop "emplacement ou racine inattendu"
   if [ "$slot" = a ]; then
-    [[ "$release" =~ ^6[.]12[.][0-9]+([-+][a-zA-Z0-9._+-]+)?$ && "$release" = "$EXPECTED_KERNEL"* ]] || stop "noyau inattendu"
-    if [[ "$EXPECTED_KERNEL" != "6.12." ]]; then
-      [[ "$release" = "$EXPECTED_KERNEL" || "$release" = "$EXPECTED_KERNEL"[-+]* ]] || stop "version différente"
-    fi
+    [[ "$release" =~ ^6[.]12[.][0-9]+([-+][a-zA-Z0-9._+-]+)?$ ]] || stop "noyau inattendu"
+    [[ "$release" = "$EXPECTED_KERNEL" || "$release" = "$EXPECTED_KERNEL"[-+]* ]] || stop "version différente"
   fi
   say "État courant du routeur : $st"
   pre=$("$fn" 'for p in 1 26 28 39 40 41; do printf "%s:%s " "$(sed -n s/^PARTNAME=//p /sys/class/block/mmcblk0p$p/uevent)" "$(( $(cat /sys/class/block/mmcblk0p$p/size) * 512 ))"; done' </dev/null)
