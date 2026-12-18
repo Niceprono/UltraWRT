@@ -5,7 +5,7 @@ set -euo pipefail
 test "$(uname -m)" = x86_64
 if test "$MODE" = probe; then
     bash /p/scripts/prepare.sh
-    make -s -C /k/linux -j2 drivers/misc/mediatek/ccmni/ccmni.o net/core/gro.o net/core/dev.o drivers/misc/mediatek/eccci/ mediatek/mt6890-meteor2.dtb
+    make -s -C /k/linux -j2 net/ipv6/netfilter/nf_conntrack_reasm.o drivers/misc/mediatek/ccmni/ccmni.o net/core/gro.o net/core/dev.o drivers/misc/mediatek/eccci/ mediatek/mt6890-meteor2.dtb
     exec python3 -IB /test.py /k/linux
 fi
 bash /p/scripts/build.sh

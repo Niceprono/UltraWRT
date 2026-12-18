@@ -3,7 +3,7 @@
   "revision": "0138e998ad8baaece079ea65aef85bb8138628c6",
   "openwrt": "25.12.6",
   "architecture": "aarch64_cortex-a53",
-  "noyau": "6.12.118-owrt15",
+  "noyau": "6.12.122",
   "systeme_candidat": "612-20",
   "systeme_observe_par_auteur": "612-19",
   "sha256": {
@@ -16,6 +16,7 @@
     "full/cell/usr/share/luci/menu.d/luci-app-telstra-cell.json": "5262f5f85310de85cd1d318d260b828fe997c2d8484fa2199d330787ebf51115",
     "full/cell/usr/libexec/rpcd/telstra-cell": "e9455b7b53a50964355690b2ff946592aec08416c722357b486783ece0f158c6",
     "openwrt612/files/usr/sbin/telstra-monitor": "4747f4eba49e8b4ddbe9ef02ce6b7cbd41069a7821ee59d90691af659ac0c3be",
-    "openwrt612/files/lib/netifd/proto/telstra.sh": "35fe765a4d51b9c54d18e0ba40826dca4eadf11f15af1ea647240dc847fea995"
+    "openwrt612/files/lib/netifd/proto/telstra.sh": "35fe765a4d51b9c54d18e0ba40826dca4eadf11f15af1ea647240dc847fea995",
+    "openwrt612/make-stub-apk.sh": "8cd2c2b276edfbb5d922ffdcf70d004e1fbadd1685455182b28d0b276a542e95"
   }
 }

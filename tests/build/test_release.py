@@ -28,7 +28,10 @@ class BundleTest(unittest.TestCase):
         self.kit.mkdir()
         for name in bundle.INPUTS:
             (self.kit / name).write_bytes(b'fixture')
+        payload = b'Linux version 6.12.122 (test)\0vermagic=6.12.122 SMP\0'
+        (self.kit / 'Image').write_bytes(payload)
         (self.kit / 'config').write_text(
+            '# Linux/arm64 6.12.122 Kernel Configuration\n'
             'CONFIG_MODULE_SIG_FORCE=y\nCONFIG_EXTRA_FIRMWARE=""\n'
             'CONFIG_MT7915E=m\nCONFIG_INITRAMFS_SOURCE=""\n')
         self.cert = self.kit / 'module-cert.pem'
@@ -39,7 +42,7 @@ class BundleTest(unittest.TestCase):
         cms = (root / 'sig').read_bytes()
         for name in bundle.MODULES:
             (self.kit / name).write_bytes(
-                b'fixture' + cms + bytes([0, 0, 2, 0, 0, 0, 0, 0]) +
+                payload + cms + bytes([0, 0, 2, 0, 0, 0, 0, 0]) +
                 len(cms).to_bytes(4, 'big') + b'~Module signature appended~\n')
         self.key = root / 'signer'
         run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'ephemeral', '-f', self.key)
@@ -82,6 +85,32 @@ class BundleTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'regular'):
             bundle.prepare(self.kit, self.revision)
 
+    def test_kernel_security_floor_and_mixed_outputs(self):
+        with patch.object(bundle, 'VERSION', '6.12.118'):
+            self.assertRaisesRegex(ValueError, 'CVE-2026-139281', bundle.validate_output,
+                                   self.kit, flat=True)
+        for name in ('Image', 'config', *bundle.MODULES):
+            path = self.kit / name
+            original = path.read_bytes()
+            for bad in (b'6.12.118', b'6.12.1220', b'6.12.122-rc1', b''):
+                with self.subTest(name=name, bad=bad):
+                    path.write_bytes(original.replace(b'6.12.122', bad))
+                    self.assertRaisesRegex(ValueError, 'version', bundle.validate_output,
+                                           self.kit, flat=True)
+            path.write_bytes(original)
+
+    def test_pinned_desktop_paths(self):
+        root = SCRIPT.parents[2]
+        self.assertEqual(bundle.VERSION, '6.12.122')
+        self.assertEqual(json.loads((root/'integration/references.json').read_text())['noyau'],
+                         bundle.VERSION)
+        for desktop in ('windows','macos/src','linux/src'):
+            script = (root/desktop/'resources/build.sh').read_text()
+            self.assertNotIn('6.12.118', script)
+            self.assertNotIn('owrt15', script)
+            self.assertIn('integration/kernel/build-local.sh', script)
+            self.assertLess(script.index('bundle.py" check-output'), script.index('bash build.sh setup'))
+
     def test_module_and_source(self):
         module = self.kit / 'mt76.ko'
         module.write_bytes(b'X' + module.read_bytes()[1:])
@@ -103,7 +132,7 @@ class BundleTest(unittest.TestCase):
         self.assertFalse(target.exists())
         bundle.stage(self.kit, self.trust, target, self.revision)
         bundle.inventory(target / 'modules', bundle.MODULES)
-        self.assertEqual((target / 'Image').read_bytes(), b'fixture')
+        self.assertEqual((target / 'Image').read_bytes(), (self.kit / 'Image').read_bytes())
         with self.assertRaises(FileExistsError):
             bundle.stage(self.kit, self.trust, target)
 

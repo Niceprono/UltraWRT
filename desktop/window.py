@@ -267,7 +267,7 @@ class BaseWindow(QMainWindow):
 
         self.kernel = QComboBox()
         self.kernel.addItems([
-            self.tr2('Linux 6.12.118 · amont owrt15|Linux 6.12.118 · upstream owrt15'),
+            self.tr2('Linux 6.12.122 · compilation locale|Linux 6.12.122 · local build'),
             self.tr2('Linux 6.12.122 · kit local signé|Linux 6.12.122 · signed local kit'),
         ])
         self.sdk = QLineEdit()
@@ -338,7 +338,7 @@ class BaseWindow(QMainWindow):
             self.pages[5],
             self.card(
                 self.label('Arcadyan AW1000 Ultra   /   MT6890', 'lead'),
-                self.label('Version bêta validée sur AW1000 Ultra (Linux 6.12.122). Utilisez une liaison Ethernet directe et isolée. Comparez la clé SSH avant de saisir le mot de passe. Le dossier privé contient des secrets. Conservez-le sur un disque chiffré. Ne le partagez jamais.|Beta validated on AW1000 Ultra (Linux 6.12.122). Use an isolated direct Ethernet link. Check the SSH key before entering a password. The private folder contains secrets. Keep it on an encrypted drive and never share it.'),
+                self.label('Bêta 4 pour AW1000 Ultra uniquement. Installation expérimentale (Linux 6.12.122). Utilisez une liaison Ethernet directe et isolée. Comparez la clé SSH avant de saisir le mot de passe. Le dossier privé contient des secrets. Conservez-le sur un disque chiffré. Ne le partagez jamais.|Beta 4 for AW1000 Ultra only. Experimental installation (Linux 6.12.122). Use an isolated direct Ethernet link. Check the SSH key before entering a password. The private folder contains secrets. Keep it on an encrypted drive and never share it.'),
                 self.btn('Guide du projet|Project guide', lambda: self.link(self.PLATFORM['guide_url'])),
                 self.btn('Atelier hors ligne|Offline workshop', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(engine.RES / 'Atelier.html')))),
             ),

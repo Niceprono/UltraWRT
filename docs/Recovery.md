@@ -1,5 +1,7 @@
 # Récupération et limites du secours
 
+**Migration depuis Linux 6.12.118.** Conserver le lot privé et la clé d’hôte du système installé pour l’identifier avant le [retour sur B](Deploiement-612.md). Préparer une nouvelle image A sous 6.12.122. Le contrôle de version interdit de confirmer une nouvelle installation sous 6.12.118.
+
 **Une sauvegarde vérifiée ne garantit pas la récupérabilité.** Préparer le secours avant toute écriture. Le chargeur doit encore lire la table de partitions et les métadonnées. L’[historique](Essais.md) confirme un retour volontaire réussi sur un exemplaire. Aucune panne forcée de cette branche n’a été reproduite.
 
 | Zone | Usage | Action attendue |

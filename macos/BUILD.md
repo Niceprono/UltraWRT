@@ -1,6 +1,6 @@
 # Building UltraWRT for macOS
 
-**Current development branch.** Build from a clean checkout of the branch to include the new checks and optional signed 6.12.122 kit. Alpha 2 includes these checks. Alpha 1 predates them. The original 6.12.118 path remains the default. The optional build asks for a local kit, a separately authenticated OpenSSH allowed_signers file and the expected full UltraWRT Git revision. See [kernel verification](../docs/Build.md).
+**Current development branch.** Rebuild Desktop from a clean checkout for the default local Linux 6.12.122 build in Docker (ARM64). Published Beta 3 binaries retain the old default. To skip kernel compilation, select the signed 6.12.122 kit and supply an independently authenticated OpenSSH `allowed_signers` file and the expected full UltraWRT Git revision. See [kernel verification](../docs/Build.md).
 
 Targets macOS 14 or later. These experimental builds lack Apple Developer ID signing and notarization. The Apple Silicon self-test exercises the packaged UI and resources. It does not validate router installation or the Intel archive.
 

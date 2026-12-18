@@ -58,6 +58,17 @@ done
 ''')
 mac='openwrt612/build-mac.sh'
 stage=(src/mac).read_text(encoding='utf-8')
+# Never let an absent version header select the legacy kernel or reuse its APK.
+version=ref['noyau']
+check(version=='6.12.122','Version du noyau non approuvée (CVE-2026-139281)')
+fallback='[ -n "$KV" ] || KV=6.12.118'
+stub='openwrt612/make-stub-apk.sh'
+cached='[ -s openwrt612/work/telstra-kernel-612.apk ] || bash '+stub
+apk=(src/stub).read_text(encoding='utf-8')
+check(stage.count(fallback)==stage.count(cached)==apk.count('V=6.12.118')==1,'Référence du noyau modifiée')
+stage=stage.replace(fallback, f'[ "$KV" = "{version}" ] || {{ echo "Kernel version rejected" >&2; exit 1; }}')
+stage=stage.replace(cached,'bash '+stub)
+patch+=diff(stub,apk.replace('V=6.12.118','V='+version))
 marker='# 3. MT7915 firmware'
 check(stage.count(marker)==1,'Étape de préparation introuvable')
 patch+=diff(mac,stage.replace(marker,'[ ! -x out/ultra-cell ] || cp -a out/ultra-cell "$R/usr/libexec/telstra/ultra-cell"\n'+marker))

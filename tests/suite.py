@@ -16,6 +16,30 @@ def run(*args, cwd=ROOT):
     subprocess.run(args, cwd=cwd, check=True)
 
 
+def reject_unsafe_kernel(upstream):
+    """Exercise the same guard as the desktop and cross-compiler, without Linux sources."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        scripts = Path('kernel-port/scripts')
+        (root/scripts).mkdir(parents=True)
+        prepare = scripts/'prepare.sh'
+        (root/prepare).write_bytes((upstream/prepare).read_bytes())
+        run('git', 'apply', '--include=kernel-port/scripts/prepare.sh',
+            '--include=kernel-port/scripts/check-kernel.sh', INT/'UltraWRT-6.12.122.patch', cwd=root)
+        contents = (root/prepare).read_text()
+        assert contents.index('apply.py') < contents.index('bash /p/scripts/check-kernel.sh') < contents.index('config.sh')
+        target = root/'net/ipv6/netfilter/nf_conntrack_reasm.c'
+        target.parent.mkdir(parents=True)
+        # The presence of a single line of corrected code must not be sufficient.
+        target.write_text('int prev_nhoff = netoff + offsetof(struct ipv6hdr, nexthdr);\n')
+        for version, expected in [('6.12.118', b'requires Linux 6.12.122'), ('6.12.122', b'CVE-2026-139281')]:
+            (root/'Makefile').write_text(f'kernelversion:\n\t@echo {version}\n')
+            result = subprocess.run(['bash', scripts/'check-kernel.sh'], cwd=root, capture_output=True)
+            if result.returncode == 0 or expected not in result.stderr:
+                raise RuntimeError(f'Unsafe source guard failed for {version}: {result.stderr!r}')
+    print('Old kernel and modified IPv6 source rejected')
+
+
 def integration(upstream):
     reference = json.loads((INT/'references.json').read_text())
     with tempfile.TemporaryDirectory() as tmp:
@@ -46,6 +70,8 @@ def integration(upstream):
             raise RuntimeError('Packaged resources produced a different patch')
         run('git','apply','--check',patch,cwd=tree)
         run('git','apply',patch,cwd=tree)
+        assert '6.12.118' not in (tree/'openwrt612/build-mac.sh').read_text()
+        assert 'V=6.12.122' in (tree/'openwrt612/make-stub-apk.sh').read_text()
         for path in (INT/'racine').rglob('*'):
             if path.is_file():
                 copy = tree/'full/cell'/path.relative_to(INT/'racine')
@@ -79,6 +105,7 @@ def main():
     os.environ["ULTRAWRT_UPSTREAM"] = str(upstream)
     py = sys.executable, '-IB'
     integration(upstream)
+    reject_unsafe_kernel(upstream)
     for script in ('tests/verifier.py','tests/status.py','tests/radio.py','tests/extensions.py',
                    'integration/network/test_profile.py','benchmarks/test_measure.py'):
         run(*py,script)

@@ -27,6 +27,12 @@ class Test(unittest.TestCase):
         self.assertRaises(Stop,kit_inputs,kit,kit/'untrusted',revision)
         self.assertRaises(Stop,kit_inputs,kit,trust,revision[:7])
         view=Window()
+        self.assertEqual(view.kernel.currentIndex(), 0)
+        self.assertIn('6.12.122', view.kernel.currentText())
+        self.assertEqual(view.kernel.count(), 2)
+        for i in range(view.kernel.count()):
+            self.assertIn('6.12.122', view.kernel.itemText(i))
+            self.assertNotIn('6.12.118', view.kernel.itemText(i))
         view.kernel.setCurrentIndex(1)
         view.language()
         self.assertEqual(view.kernel.currentIndex(),1)
@@ -102,7 +108,7 @@ class Test(unittest.TestCase):
                 out.truncate(size*Mi)
             new[name]=digest(f)
         host=self.p/'hote-a.known_hosts';host.write_text('fixture')
-        save(self.p/'images.json',dict(new,backup=digest(self.p/'backup.json'),host=digest(host)))
+        save(self.p/'images.json',dict(new,kernel='6.12.122',backup=digest(self.p/'backup.json'),host=digest(host)))
         class Router:
             def __init__(self):
                 self.data=dict(b['files']);self.state=ORIG;self.writes=[];self.reboot=False

@@ -75,6 +75,14 @@ class Trial(unittest.TestCase):
             with self.subTest(step=step):
                 self.attempt(step)
 
+    def test_kernel_floor_keeps_recovery(self):
+        old = 'bootslot=a root=/dev/mmcblk0p28 6.12.118'
+        self.attempt('commit', False, SLOT=old)
+        self.attempt('commit', False, SLOT=old, EXPECTED_KERNEL='6.12.118')
+        self.assertEqual(self.trace.read_text(), '')
+        self.attempt('back', SLOT=old, EXPECTED_KERNEL='6.12.118')
+        self.attempt('verify-a', False, EXPECTED_KERNEL='6.12.')
+
     def test_slot_b(self):
         for step in ('status', 'kernel-restore'):
             with self.subTest(step=step):

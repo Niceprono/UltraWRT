@@ -1493,3 +1493,27 @@
  
  	err = mtk_pcie_get_chipid(port);
  	if (err) {
+--- a/kernel-port/scripts/prepare.sh
++++ b/kernel-port/scripts/prepare.sh
+@@ -11,4 +11,5 @@
+ cp -r /p/backport/. /k/linux/
+ python3 /p/scripts/apply.py
+ cd /k/linux
++bash /p/scripts/check-kernel.sh
+ bash /p/scripts/config.sh "${1:-}"
+--- /dev/null
++++ b/kernel-port/scripts/check-kernel.sh
+@@ -0,0 +1,13 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-2.0-only
++# CVE-2026-139281: check the prepared tree after all overlays and backports.
++set -euo pipefail
++test "$(make -s ARCH=arm64 kernelversion)" = 6.12.122 || {
++    echo "UltraWRT requires Linux 6.12.122" >&2; exit 1;
++}
++# Exact file from the pinned kernel.org 6.12.122 archive.
++hash=8040227216a9d2abe49b265cc73933c8f1ac9f20698cc78b84d5d811787bfc8a
++file=net/ipv6/netfilter/nf_conntrack_reasm.c
++echo "$hash  $file" | sha256sum -c - || {
++    echo "Check IPv6 netfilter fix for CVE-2026-139281" >&2; exit 1;
++}

@@ -30,6 +30,7 @@ git -C "$upstream" archive "$revision" | tar -xf - -C "$work/upstream"
     patches=("$root/integration/UltraWRT-6.12.122.patch" "$work/interface-fr.patch")
     git apply --check "${patches[@]}"
     git apply "${patches[@]}"
+    grep -Fx "V=6.12.122" kernel-port/scripts/pristine.sh
     grep -Fx "PIN=$pin" kernel-port/scripts/pristine.sh
     python3 -IB "$root/integration/tests_radio.py" "$PWD"
     python3 -IB "$root/tests/test_kernel_warnings.py" "$PWD"

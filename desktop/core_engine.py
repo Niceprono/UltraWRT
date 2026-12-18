@@ -18,6 +18,8 @@ import threading
 import time
 import uuid
 
+from desktop.alpha3 import DEFAULT_KERNEL, MIN_KERNEL, Refused, parse_kernel
+
 import paramiko
 from cryptography.hazmat.primitives import serialization as ser
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -30,7 +32,6 @@ FALL = HEADER + '000000000f020101'
 TRIAL = HEADER + '0f0100000e020101'
 USED = HEADER + '0f0000000e020101'
 ACTIVE = HEADER + '0f0201010e020101'
-MIN_KERNEL = (6, 12, 118)
 
 _HOST = None
 
@@ -49,9 +50,11 @@ def check(ok, msg):
 
 
 def valid_kernel(version):
-    if not isinstance(version, str) or not re.fullmatch(r'6\.12\.(0|[1-9][0-9]{0,4})', version):
+    try:
+        parse_kernel(version)
+    except Refused:
         return False
-    return tuple(int(part) for part in version.split('.')) >= MIN_KERNEL
+    return True
 
 
 def fingerprint(key):
@@ -335,18 +338,11 @@ def build(folder, sdk, log, cancel, kit=None, key_pass=None):
               'Erreur de transfert|Transfer error')
     m = {f: _get('digest')(folder / f) for f in files}
     m.update(backup=_get('digest')(folder / 'backup.json'), host=_get('digest')(folder / 'hote-a.known_hosts'))
+    # Both paths verified the exact same pin before packaging. Never reopen
+    # the external kit to infer a version after its signature was checked.
+    m['kernel'] = DEFAULT_KERNEL
     if parsed_kit is not None:
-        source, _, revision = parsed_kit
-        kit_meta = source / 'manifest.json'
-        kernel = '6.12.122'
-        if kit_meta.is_file():
-            detected = json.loads(kit_meta.read_bytes()).get('linux')
-            if valid_kernel(detected):
-                kernel = detected
-        m['kernel'] = kernel
-        m['kit_revision'] = revision
-    else:
-        m['kernel'] = '6.12.118'
+        m['kit_revision'] = parsed_kit[2]
     _get('save')(folder / 'images.json', m)
     _get('images')(folder)
 
@@ -434,6 +430,7 @@ def deploy(d, folder, write, log, cancel, manifest=None, *, previous=None):
     # Parse the same bytes that were hashed. Do not reopen a changed manifest
     # after the long verification of the backup.
     m = _get('images')(folder, manifest)
+    check(valid_kernel(m.get('kernel')), 'Noyau absent ou refusé|Missing or rejected kernel')
     b = _get('verify')(folder, log, cancel, m['backup'])
     _get('bound')(d, folder, False)
     with (folder / 'p41.img').open('rb') as f:
@@ -509,7 +506,7 @@ def finish(d, folder, back, *, expected=None):
     if not back:
         check(state in (TRIAL, USED), 'Essai A requis|Trial A required')
         m = _get('images')(folder, expected) if expected is not None else _get('images')(folder)
-        version = m.get('kernel', '6.12.118')
+        version = m.get('kernel')
         check(valid_kernel(version) and
               re.fullmatch(re.escape(version) + r'([-+][a-zA-Z0-9._+-]+)?', d.run('uname -r')),
               'Version démarrée différente|Running kernel mismatch')

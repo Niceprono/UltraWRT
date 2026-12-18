@@ -18,8 +18,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 DOMAIN = b'UltraWRT desktop / meteor2 / private update v1\0'
 BOOT, ROOT, HOST = 'boot-A.img', 'racine-A.img', 'hote-a.known_hosts'
 ADMIN = 'admin_ed25519'
-KERNELS = ('6.12.118', '6.12.122')
-MIN_KERNEL = (6, 12, 118)
+DEFAULT_KERNEL = '6.12.122'
+KERNELS = (DEFAULT_KERNEL,)
+MIN_KERNEL = (6, 12, 119)  # CVE-2026-139281, stable 6.12 branch
 MiB = 1024 * 1024
 # Well-known SIDs are identical in every Windows language, unlike account names.
 # SYSTEM, Administrators, CREATOR OWNER and OWNER RIGHTS.
@@ -32,11 +33,13 @@ if([IO.Directory]::Exists($p)){$i=[IO.DirectoryInfo]::new($p)}else{$i=[IO.FileIn
 $i.GetAccessControl('Access').GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])|ForEach-Object{[string]$_.AccessControlType+' '+$_.IdentityReference.Value}"""
 
 
-def parse_kernel(version):
+def parse_kernel(version, *, installed=False):
     require(isinstance(version, str) and re.fullmatch(r'6\.12\.(0|[1-9][0-9]{0,4})', version),
             'Version refusée|Version rejected')
     parsed = tuple(int(x) for x in version.split('.'))
-    require(parsed >= MIN_KERNEL, 'Version refusée|Version rejected')
+    # Permit 6.12.118 as the source of a migration only, never as a target.
+    require(parsed >= MIN_KERNEL or (installed and parsed == (6, 12, 118)),
+            'Noyau refusé (CVE-2026-139281)|Kernel rejected (CVE-2026-139281)')
     return parsed
 
 
@@ -121,7 +124,7 @@ def offer(current, candidate):
     old_id = identity(current)
     old = json.loads((current/'images.json').read_bytes())
     new = json.loads(regular(candidate/'images.json', 16384).read_bytes())
-    require(identity(current) == old_id and parse_kernel(new['kernel']) >= parse_kernel(old['kernel']),
+    require(identity(current) == old_id and parse_kernel(new['kernel']) >= parse_kernel(old['kernel'], installed=True),
             'Version refusée|Version rejected')
     seq = old.get('sequence', 0)
     require(type(seq) is int and 0 <= seq < 2**53, 'Compteur incorrect|Invalid sequence')
@@ -161,14 +164,14 @@ def authenticate(current, inbox, key):
     return expected
 
 
-def onboard(device, folder, manifest):
+def onboard(device, folder, manifest, *, installed=False):
     """Only immutable bytes are comparable once the root overlay is live."""
     length, digest = prefix(folder/ROOT)
     require(device.sha('p26') == manifest[BOOT] and
             device.run('head -c %d /dev/mmcblk0p28 | sha256sum' % length).split()[0] == digest,
             'A ne correspond pas au dossier|A does not match this folder')
     release = device.run('uname -r')
-    parse_kernel(manifest['kernel'])
+    parse_kernel(manifest['kernel'], installed=installed)
     require(re.fullmatch(re.escape(manifest['kernel']) + r'([-+][a-zA-Z0-9._+-]+)?', release),
             'Noyau différent|Unexpected kernel')
 
@@ -259,7 +262,7 @@ def transaction(api, current, ip, idx, pw, pin, expected, log, cancel,
     admin_check(current, key_pass)
     old_copy = api.verify(current, log, cancel, old['backup'])
     require(pin == old_copy['pin'] and not cancel.is_set(), 'Identité de B incorrecte ou arrêt|Wrong B identity or cancelled')
-    parse_kernel(old['kernel'])
+    parse_kernel(old['kernel'], installed=update)
     require(old['host']==sha(current/HOST), 'Image ou clé invalide|Invalid image or key')
     prefix(current/ROOT)
     if update:
@@ -291,7 +294,7 @@ def transaction(api, current, ip, idx, pw, pin, expected, log, cancel,
         with open_link(current, True, '') as d:
             require(d.health() == api.ACTIVE and identity(current)==expected, 'A permanent requis|Permanent A required')
             api.bound(d, current, True)
-            onboard(d, current, old)
+            onboard(d, current, old, installed=True)
             require(not cancel.is_set(), 'Annulé|Cancelled')
             step('return-b','A → B',15)
             api.finish(d, current, True)

@@ -10,7 +10,8 @@ import subprocess
 import tempfile
 
 REVISION = '0138e998ad8baaece079ea65aef85bb8138628c6'
-LINUX = 'linux-6.12.122.tar.xz'
+VERSION = '6.12.122'
+LINUX = f'linux-{VERSION}.tar.xz'
 PIN = '9996dbb27157f37ead16b49d64fef540a5a49e87165aeb129dd088d1dfc18f3a'
 MODULES = {'mt76.ko', 'mt76-connac-lib.ko', 'mt7915e.ko'}
 INPUTS = MODULES | {LINUX, 'UltraWRT.tar', 'port.tar', 'Image', 'mt6890-meteor2.dtb',
@@ -60,11 +61,30 @@ def verify_module(path, certificate):
                        input=data[header - size:header], stdout=subprocess.DEVNULL, check=True)
 
 
-def validate_inputs(directory):
-    require(digest(directory / LINUX) == PIN, 'Linux digest mismatch')
-    cfg = set((directory / 'config').read_text().splitlines())
+def validate_output(directory, *, flat=False):
+    """Check actual build products in addition to the signed manifest."""
+    # Keep the CVE floor independent of the release pin.
+    require(re.fullmatch(r'6\.12\.[1-9][0-9]{0,4}', VERSION) and
+            int(VERSION.split('.')[2]) >= 119, 'CVE-2026-139281: unsafe kernel')
+    lines = (directory / 'config').read_text().splitlines()
+    require([line for line in lines if line.startswith('# Linux/')] ==
+            [f'# Linux/arm64 {VERSION} Kernel Configuration'], 'unexpected kernel config version')
+    expected = VERSION.encode('ascii')
+    banners = re.findall(rb'Linux version ([0-9][^ \x00\n]{0,64}) ', (directory / 'Image').read_bytes())
+    require(set(banners) == {expected}, 'unexpected kernel image version')
+    modules = directory if flat else directory / 'modules'
+    require({m.name for m in modules.glob('*.ko')} == MODULES, 'unexpected module list')
+    for name in MODULES:
+        require(re.findall(rb'vermagic=([^ \x00]+) ', (modules / name).read_bytes()) == [expected],
+                'unexpected module version')
+    cfg = set(lines)
     require({'CONFIG_MODULE_SIG_FORCE=y', 'CONFIG_INITRAMFS_SOURCE=""',
              'CONFIG_EXTRA_FIRMWARE=""', 'CONFIG_MT7915E=m'} <= cfg, 'invalid kernel config')
+
+
+def validate_inputs(directory):
+    require(digest(directory / LINUX) == PIN, 'Linux digest mismatch')
+    validate_output(directory, flat=True)
     cert = directory / 'module-cert.pem'
     require(re.fullmatch(rb'-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+'
                          rb'-----END CERTIFICATE-----\n', cert.read_bytes()), 'invalid public certificate')
@@ -78,7 +98,7 @@ def write_json(path, data):
 
 def metadata(directory, revision):
     require(re.fullmatch('[0-9a-f]{40}', revision), 'invalid project revision')
-    return {'format': SCOPE, 'board': 'telstra,meteor2', 'linux': '6.12.122', 'slot': 'A',
+    return {'format': SCOPE, 'board': 'telstra,meteor2', 'linux': VERSION, 'slot': 'A',
             'ultrawrt': revision, 'dpusta': REVISION, 'flashable': False,
             'files': {name: digest(directory / name) for name in sorted(INPUTS)}}
 
@@ -95,7 +115,7 @@ def prepare(directory, revision):
     components = []
     for name, version, filename in [('UltraWRT', revision, 'UltraWRT.tar'),
                                     ('dpusta/kernel-port', REVISION, 'port.tar'),
-                                    ('Linux', '6.12.122', LINUX)]:
+                                    ('Linux', VERSION, LINUX)]:
         components.append({'type': 'operating-system' if name == 'Linux' else 'library',
                            'name': name, 'version': version,
                            'licenses': [{'license': {'id': 'GPL-2.0-only'}}],
@@ -155,19 +175,23 @@ def sign(directory, key):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['prepare', 'sign', 'verify'])
+    parser.add_argument('command', choices=['prepare', 'sign', 'verify', 'check-output'])
     parser.add_argument('directory', type=Path)
-    parser.add_argument('argument', help='commit SHA, signing key, or trusted allowed_signers file')
+    parser.add_argument('argument', nargs='?', help='commit SHA, signing key, or trusted allowed_signers file')
     parser.add_argument('--stage', type=Path, help='after verification, stage kernel files in a NEW directory')
     parser.add_argument('--revision', help='required UltraWRT commit for staging')
     args = parser.parse_args()
+    if (args.argument is None) != (args.command == 'check-output'):
+        parser.error('invalid arguments for this command')
     if args.revision is not None and not args.stage:
         parser.error('--revision requires --stage')
     if args.stage and args.command != 'verify':
         parser.error('--stage requires verify')
     try:
         source = args.directory.resolve(strict=True)
-        if args.stage:
+        if args.command == "check-output":
+            validate_output(source)
+        elif args.stage:
             stage(source, args.argument, args.stage, args.revision)
         else:
             {'prepare': prepare, 'sign': sign, 'verify': verify}[args.command](source, args.argument)
