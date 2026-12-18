@@ -4,6 +4,8 @@
 
 UltraWRT is an independent project for the **Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). It adds a bilingual cellular status view to LuCI and includes offline tools for exploring the software and reviewing test results.
 
+**Security · [CVE-2026-139281](SECURITY.md)** — Desktop rebuilt from this branch compiles **Linux 6.12.122** locally by default. A [verified signed kit](docs/Build.md) for the same version is optional. The published Beta 3 binaries still default to 6.12.118. Avoid that build path.
+
 **[Desktop 0.1.0 Beta 3](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3)** · [A/B assistant](docs/Alpha-3.md). Install a prepared private build or retrieve a signed, encrypted update from a private GitHub repository. Downloading leaves installation disarmed. The desktop installer remains experimental.
 
 ## 4G and 5G dashboard on the AW1000 Ultra
@@ -18,7 +20,7 @@ The Captures tab compares LTE and NR serving cells in saved ECELL frames and inc
 
 ## Desktop downloads · Beta 3
 
-Beta 3 bundles the LuCI sources for private builds. No flashable image is included. The default kernel remains 6.12.118. The optional signed 6.12.122 kit needs separate verification.
+Beta 3 bundles the LuCI sources for private builds. No flashable image is included.
 
 ### New in Beta 3
 

@@ -1,5 +1,16 @@
 # Sécurité et confidentialité
 
+## CVE-2026-139281 · Netfilter IPv6
+
+Lors du réassemblage de fragments IPv6, le suivi de connexion du noyau peut interpréter un port différent de celui du paquet livré. Cette incohérence peut contourner certaines règles de filtrage. Voir la [fiche CVE](https://www.cve.org/CVERecord?id=CVE-2026-139281) et le [code corrigé dans Linux 6.12.119](https://github.com/gregkh/linux/blob/v6.12.119/net/ipv6/netfilter/nf_conntrack_reasm.c#L400-L407).
+
+- Sur la branche Linux 6.12, la correction est intégrée à partir de **6.12.119**. Considérer 6.12.118 sans rétroportage comme vulnérable. La version seule ne permet pas de juger le noyau constructeur sur B.
+- Pour A, les [nouvelles compilations](docs/Build.md) ciblent **6.12.122**. La préparation vérifie la version des sources et la présence de la modification attendue après application des correctifs. Ce contrôle de régression ne démontre pas à lui seul l’efficacité du filtrage.
+- Dans une session SSH locale authentifiée, exécuter `uname -r` sur le modem. Si A utilise encore 6.12.118, isoler le modem du WAN et préparer une [migration vérifiée](docs/Deploiement-612.md) avec sauvegarde et secours B. Conserver IPv6 local au lien pour l’administration. Ne pas utiliser la construction par défaut des anciens binaires Desktop.
+- Le parcours de mise à jour peut lire un ancien lot 6.12.118 pour identifier le système installé. Il rejette cette version comme destination. Le kit de compilation exige exactement 6.12.122. Le contrôle de version des mises à jour privées impose au minimum 6.12.119 dans la série 6.12 et interdit les retours en arrière.
+
+**English.** Linux 6.12.119 fixes this IPv6 connection tracking issue in the 6.12 series. Check `uname -r` on slot A over authenticated local SSH. For 6.12.118, isolate the WAN and prepare a verified upgrade to 6.12.122. Keep link-local IPv6 for administration and preserve recovery slot B. Rebuild Desktop from this branch before using the default build path.
+
 ## Signaler un problème
 
 Pour une anomalie ordinaire, préciser le modèle, les versions du noyau et d’OpenWrt, le résultat attendu et le résultat observé. Reproduire si possible le problème hors ligne avec des valeurs fictives.

@@ -1,5 +1,7 @@
 # Administration et durcissement de l’AW1000 Ultra
 
+Pour le filtrage IPv6, consulter [CVE-2026-139281 et les versions de noyau acceptées](../SECURITY.md).
+
 Les [observations sur un appareil](Essais.md) et les essais de cette branche ont des portées différentes. Les nouveaux contrôles ont été exécutés sur des fichiers synthétiques. Leur exécution sur un appareil reste à faire. [Signaler un problème en privé](../SECURITY.md).
 
 ## Première connexion

@@ -2,7 +2,7 @@
 
 Lire d’abord [Installation](Installation.md), [Sécurité](Security.md) et [Récupération](Recovery.md). La simulation transfère la racine privée au système B en RAM. Les essais sur un appareil sont décrits dans le [bilan](Essais.md). Le script de durcissement corrigé reste à vérifier sur une image réelle et la procédure complète sur un second appareil.
 
-Ce guide décrit les étapes prévues sur **Arcadyan AW1000 Ultra (MediaTek MT6890 / `telstra,meteor2`)** pour démarrer **OpenWrt 25.12.6** sur **Linux 6.12** (`6.12.118 owrt15` ou `6.12.122` compilé avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch)) sur l’emplacement **A** (`boot_a` / `p26` + `rootfs_a` / `p28`), tout en conservant l’emplacement **B** (`boot_b`, `rootfs_sig_b`, `rootfs_b`) intact comme secours automatique.
+Ce guide décrit les étapes prévues sur **Arcadyan AW1000 Ultra (MediaTek MT6890 / `telstra,meteor2`)** pour démarrer **OpenWrt 25.12.6** sur **Linux 6.12.122** (compilé avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch)) sur l’emplacement **A** (`boot_a` / `p26` + `rootfs_a` / `p28`), tout en conservant l’emplacement **B** (`boot_b`, `rootfs_sig_b`, `rootfs_b`) intact comme secours automatique.
 
 > **Sécurité matérielle.** Aucune méthode de récupération USB/BROM en écriture n’est démontrée sur ce modèle. Ne jamais modifier `proinfo`, `nvdata`, `nvram`, `para`, `fibo_para`, `board_data`, `rootfs_sig_*`, le preloader, LK, ATF ou les images modem. Ne jamais utiliser la mise à jour LuCI ou `sysupgrade` du micrologiciel vendeur 19.07.7.
 
@@ -109,8 +109,8 @@ mkdir -p "$PRIV" && chmod 700 "$PRIV"
 
    Exporter enfin l’archive de configuration depuis LuCI. La conserver dans le dossier privé et vérifier que son contenu est lisible.
 4. **Dépôt amont `dpusta/telstra-5g-modem-2` à la révision [`0138e998`](https://github.com/dpusta/telstra-5g-modem-2/tree/0138e998ad8baaece079ea65aef85bb8138628c6)** (avec Docker / Lima `linux/arm64` recommandé), plus au choix :
-   - les composants noyau précompilés GPL-2.0 `6.12.118-owrt15` de la [publication de dpusta](https://github.com/dpusta/telstra-5g-modem-2/releases/tag/v25.12.6-6.12-owrt15) (`Image.gz`, `mt6890-meteor2.dtb`, modules `mt76`/`mt7915e` signés, `.config`) ;
-   - ou une compilation locale **Linux 6.12.122** avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch) (§5).
+   - une compilation locale **Linux 6.12.122** avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch) (§5, étape 1) par défaut,
+   - ou un [kit 6.12.122 signé et vérifié](Build.md).
 5. **Clés de test du SDK MediaTek (`hsm_test_keys`)** : fichiers `root_pubk.pem`, `img_pubk.pem`, `img_prvk.pem` correspondant aux modules publics vérifiés dans `p26`/`p39` (jamais publiés dans ce dépôt). Les [notes amont](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/docs/FINDINGS.md) expliquent leur rôle (§3) et citent un projet public qui contient les outils et clés de test du SDK (§13). Dans le SDK, le dossier s’appelle `mtk/tools/common/security/tool/hsm_test_keys`. Le copier dans `$PRIV/hsm_test_keys`. Au §2.2, `make-boot.py` s’arrête si les clés publiques ne vérifient pas votre propre `boot_b`, ou si la clé privée ne leur correspond pas.
 
 ---
@@ -141,16 +141,9 @@ Puis, dans cette copie :
    ./build.sh setup "$PRIV/p41_rootfs_b.img"
    VERSION=8 ./build.sh image
    ```
-   Placer ensuite les composants du noyau dans `kernel-port/out/openwrt/`. Pour 6.12.122 choisir la compilation du §5 ou la [préparation du kit vérifié](Build.md) et sauter le bloc 6.12.118 ci-dessous. Pour les fichiers `owrt15` de la publication amont, téléchargés dans `$PRIV/owrt15` et contrôlés avec leur `SHA256SUMS` :
+   Compiler **Linux 6.12.122** (§5, étape 1 uniquement) ou [vérifier et préparer un kit signé](Build.md) avec `--stage "$DPUSTA_DIR/kernel-port/out/openwrt"` et `--revision`. Contrôler la version de l’image ARM64, de la configuration et des trois modules avant assemblage. Ce dernier contrôle ne remplace pas la vérification de la signature d’un kit.
    ```sh
-   K="$DPUSTA_DIR/kernel-port/out/openwrt"
-   F="$PRIV/owrt15/telstra-meteor2-6.12.118-owrt15"
-   mkdir -p "$K/modules"
-   gunzip -c "${F}-Image.gz" > "$K/Image"
-   cp "${F}-mt6890-meteor2.dtb" "$K/mt6890-meteor2.dtb"
-   cp "${F}-config" "$K/config"
-   tar -xzf "${F}-modules.tar.gz" -C "$K/modules"
-   ls "$K"/modules/*.ko   # 3 fichiers attendus ici ; les remonter si l’archive a créé un sous-dossier
+   python3 -IB "$ULTRAWRT_DIR/tools/release/bundle.py" check-output "$DPUSTA_DIR/kernel-port/out/openwrt"
    ```
    Construire enfin la racine 6.12 :
    ```sh
@@ -181,7 +174,7 @@ Puis, dans cette copie :
 Assembler l’image de partition `boot_a` (32 Mio exacts) avec `kernel/make-boot.py --raw` du projet amont et `STOCK_TEXT_OFFSET=1`, à partir de :
 
 - votre propre sauvegarde `p39_boot_b.img` (en-tête Android v2, conteneur `dt_table` et `cert1` conservés à l’identique) ;
-- `Image` (décompressé depuis `owrt15-Image.gz` ou compilé en 6.12.122) et `mt6890-meteor2.dtb` (`root=/dev/mmcblk0p28`, `init=/etc/preinit`) ;
+- `Image` (Linux 6.12.122) et `mt6890-meteor2.dtb` (`root=/dev/mmcblk0p28`, `init=/etc/preinit`) ;
 - votre dossier privé `hsm_test_keys` (`root_pubk.pem`, `img_pubk.pem`, `img_prvk.pem`).
 
 ```sh
@@ -267,7 +260,7 @@ Déverrouiller éventuellement votre clé Ed25519 dans `ssh-agent` (`ssh-add "$A
 ```
 
 Contrôler avant tout engagement :
-- `bootslot=a`, `root=/dev/mmcblk0p28`, noyau identique à la version préparée (`6.12.118` ou `6.12.122`), `tainted=0` ;
+- `bootslot=a`, `root=/dev/mmcblk0p28`, noyau `6.12.122`, `tainted=0` ;
 - présence de `/tmp/bootguard.ok` et `/tmp/telstra/OK` ;
 - partitions B (`p39`, `p40`, `p41`) en lecture seule (`ro=1`) ;
 - présence des deux radios `mt7915e` (`phy0` 5 GHz, `phy1` 2,4 GHz), des 17 zones thermiques et de la réponse AT/MIPC du modem (`telstra-at AT+CGMR`).
@@ -299,26 +292,21 @@ Pour demander le retour sur B depuis A joignable et vérifié :
 
 ---
 
-## 5. Mises à jour de sécurité 6.12.x ultérieures (ex. 6.12.118 → 6.12.122)
+## 5. Compilation de Linux 6.12.122 et migration depuis 6.12.118
 
 Lorsque la version du noyau change (`CONFIG_MODULE_SIG_FORCE=y`), les trois modules Wi-Fi (`/lib/modules/<version>/*.ko`) de `rootfs_a` doivent provenir de la même compilation que `boot_a`.
 
-1. Appliquer [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch) sur une copie propre de `dpusta@0138e998`, vérifier facultativement le tampon circulaire CCCI et le message d’horloge avec [tests_radio.py](../integration/tests_radio.py) (requiert `clang`), compiler le noyau et ses modules signés, puis reconstruire et durcir `rootfs_a` (§2.1) et signer `boot_a` (§2.2) :
+1. **Compilation locale.** Utiliser la copie de `dpusta@0138e998` préparée au §2.1. Appliquer le correctif noyau une seule fois dans cette copie et compiler dans un espace neuf. Ne jamais réutiliser un volume contenant un ancien noyau.
    ```sh
    cd "$DPUSTA_DIR"
    git apply "$ULTRAWRT_DIR/integration/UltraWRT-6.12.122.patch"
-
-   # Contrôle hors ligne ASan/UBSan optionnel (nécessite clang) :
-   python3 -I "$ULTRAWRT_DIR/integration/tests_radio.py" "$DPUSTA_DIR"
-
-   # Compilation du noyau 6.12.122 + DTB + 3 modules mt76/mt7915e signés dans kernel-port/out/openwrt/ :
-   docker build --platform linux/arm64 -t telstra-kp-img kernel-port
-   docker run -d --name telstra-kp --platform linux/arm64 \
-     -v "$PWD/kernel-port:/p" -v kport:/k telstra-kp-img sleep infinity
-   docker exec -e PROFILE=openwrt telstra-kp bash /p/scripts/build.sh
+   # Facultatif, avec Clang
+   python3 -IB "$ULTRAWRT_DIR/integration/tests_radio.py" "$DPUSTA_DIR"
+   travail="$(mktemp -d)"
+   bash "$ULTRAWRT_DIR/integration/kernel/build-local.sh" "$travail/k" "uw-kernel-$$"
    ```
-   Reconstruire ensuite `rootfs_a` (`bash openwrt612/build-mac.sh out/telstra-image8-PRIVATE.img 20` puis `integration/durcir-rootfs.sh` en réutilisant `SLOTA_HOST_KEY` et en choisissant des chemins neufs pour les images et `SLOTA_HOST_PUB`) et signer le nouveau `boot_a` (32 Mio).
-2. Revenir d’abord sur l’emplacement B (`./integration/slotA-ipv6-trial.sh back`) afin que `p26` et `p28` soient totalement démontés.
+   Reprendre au contrôle `check-output` du §2.1, reconstruire et durcir `rootfs_a`, puis signer `boot_a` (§2.2). Utiliser de nouveaux chemins de sortie et, en cas de migration, conserver `SLOTA_HOST_KEY`. Protéger puis supprimer l’espace temporaire après vérification, car il contient la clé éphémère des modules.
+2. **Migration uniquement.** Depuis la racine UltraWRT, revenir sur B pour que `p26` et `p28` soient démontés. Si le noyau installé sur A a été identifié comme 6.12.118 dans une session SSH authentifiée, utiliser `EXPECTED_KERNEL=6.12.118 ./integration/slotA-ipv6-trial.sh back` pour ce retour seulement. Pour A déjà en 6.12.122, utiliser `./integration/slotA-ipv6-trial.sh back`. En cas de doute sur la version ou sur le secours B, interrompre la procédure.
 3. Depuis B, exporter `ALLOW_OLD_BOOT_SHA` (empreinte du `boot_a` précédent) et `EXPECTED_KERNEL=6.12.122`, puis exécuter `kernel`, `prepare`, `DRYRUN=1 trial`, `trial`, `verify-a` et `commit`.
 
 ---

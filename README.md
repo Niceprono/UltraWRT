@@ -4,6 +4,8 @@
 
 UltraWRT propose une interface locale en français et en anglais pour l’**Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). On peut explorer les paquets, essayer la console hors ligne et consulter l’état du réseau mobile dans LuCI.
 
+**Sécurité · [CVE-2026-139281](SECURITY.md)** — Desktop reconstruit depuis cette branche compile **Linux 6.12.122** localement par défaut. Un [kit signé vérifié](docs/Build.md) de même version peut aussi être utilisé. Les binaires bêta 3 déjà publiés utilisent encore 6.12.118 par défaut. Évitez cette ancienne option.
+
 **[Desktop 0.1.0 Bêta 3](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3)** · [Assistant A/B](docs/Alpha-3.md). Installez un lot privé préparé ou récupérez une mise à jour signée et chiffrée depuis un dépôt GitHub privé. Le téléchargement laisse l’installation désarmée. L’installation par Desktop reste expérimentale.
 
 ## Dashboard 4G et 5G · essai sur AW1000 Ultra
@@ -21,7 +23,7 @@ L’onglet [Captures](docs/Dashboard.md) compare les dessertes 4G et 5G des fich
 
 ## Téléchargements Desktop · Bêta 3
 
-La bêta 3 inclut les sources LuCI pour les compilations privées. Elle ne contient aucune image à flasher. Le noyau par défaut reste 6.12.118. Le kit 6.12.122 signé est optionnel et doit être vérifié séparément.
+La bêta 3 inclut les sources LuCI pour les compilations privées. Elle ne contient aucune image à flasher.
 
 ### Nouveautés de la bêta 3
 

@@ -1,5 +1,7 @@
 # UltraWRT Desktop · Alpha 3
 
+**Sources actuelles.** La compilation locale et le kit vérifié ciblent Linux 6.12.122. Un ancien lot 6.12.118 peut servir à identifier la version déjà installée lors d’une migration. Les anciennes applications distribuées gardent leur comportement initial. Voir [l’avis de sécurité](../SECURITY.md).
+
 **AW1000 Ultra Meteor2 uniquement.** Le nouvel assistant est accessible dans **06 · Assistant A/B**. Le mode **Vérifier hors ligne** examine les fichiers sans connexion au modem. L’installation et l’armement sont de vraies commandes d’écriture. Leur comportement a été testé avec un modem simulé. Le [test matériel du dashboard 4e984ffc](Essais.md#dashboard-4e984ffc) a suivi une procédure manuelle distincte.
 
 ## Trois parcours

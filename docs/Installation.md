@@ -7,7 +7,7 @@
 | Parcours | Entrée | Ce qu’il fait |
 |---|---|---|
 | Diagnostic | Guides [Windows x64](../windows/README.md), [macOS 14+ Intel ou Apple Silicon](../macos/README.md) et [Linux AppImage x86-64](../linux/README.md) | Lecture locale via Ethernet et SSH. Les binaires des tags alpha précédents ne contiennent pas les modifications de cette branche. |
-| Application reconstruite | [Windows](../windows/BUILD.md), [Mac](../macos/BUILD.md), [Linux](../linux/BUILD.md) | Choix entre 6.12.118 owrt15 et un [kit signé](Build.md) 6.12.122 vérifié localement, simulation renforcée. L’assemblage privé dépend toujours de Docker et des outils de la plateforme. |
+| Application reconstruite | [Windows](../windows/BUILD.md), [Mac](../macos/BUILD.md), [Linux](../linux/BUILD.md) | Linux 6.12.122 compilé localement par défaut ou [kit signé](Build.md) 6.12.122 vérifié localement. Éviter le choix par défaut de la bêta 3 publiée, voir [CVE-2026-139281](../SECURITY.md). L’assemblage privé dépend toujours de Docker et des outils de la plateforme. |
 | Linux 6.12.122 et OpenWrt 25.12.6 | [Kit et compilation](Build.md), puis [guide technique](Deploiement-612.md) | Choisir la compilation ou la préparation d’un kit authentifié. Aucune clé officielle de distribution ni kit public de cette branche. Le kit remplace la compilation du noyau seulement. |
 
 ## Du diagnostic au premier démarrage
