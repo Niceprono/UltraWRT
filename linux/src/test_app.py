@@ -29,7 +29,10 @@ class Test(unittest.TestCase):
         view=Window()
         self.assertEqual(view.kernel.currentIndex(), 0)
         self.assertIn('6.12.122', view.kernel.currentText())
-        self.assertNotIn('6.12.118', [view.kernel.itemText(i) for i in range(view.kernel.count())])
+        self.assertEqual(view.kernel.count(), 2)
+        for i in range(view.kernel.count()):
+            self.assertIn('6.12.122', view.kernel.itemText(i))
+            self.assertNotIn('6.12.118', view.kernel.itemText(i))
         view.kernel.setCurrentIndex(1)
         view.language()
         self.assertEqual(view.kernel.currentIndex(),1)
