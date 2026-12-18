@@ -1,0 +1,75 @@
+name: Stage Beta 4 desktop assets
+on:
+  push:
+    branches: [ci/stage-desktop-beta-4]
+    paths: [.github/workflows/stage-beta4.yml]
+permissions:
+  contents: read
+env:
+  SOURCE: bb9ba87d870aed259a10c8ebb3857187f549cac4
+  BUILD: '50411667424'
+  DRAFT: '488602024'
+  TAG: desktop-v0.1.0-beta.4
+  GH_REPO: Niceprono/UltraWRT
+jobs:
+  mac:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: '3.12'
+      - name: Cross-build and audit both macOS apps
+        run: |
+          set -euo pipefail
+          node tests/publication.cjs
+          python -B macos/build.py
+          cd macos/dist
+          sha256sum UltraWRT-macOS-*.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: beta4-mac
+          path: macos/dist/UltraWRT-macOS-*.zip
+          if-no-files-found: error
+          retention-days: 7
+  stage:
+    needs: mac
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Stage only the four named builds and their checksums on the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          gh api "$api/actions/runs/$BUILD" | jq -e --arg sha "$SOURCE" '.head_sha == $sha and .head_branch == "main" and .conclusion == "success"'
+          gh api "$api/releases/$DRAFT" | jq -e --arg sha "$SOURCE" --arg tag "$TAG" '.draft and .prerelease and .target_commitish == $sha and .tag_name == $tag'
+          fetch_artifact() {
+            local run="$1" artifact="$2" id digest
+            shift 2
+            gh api "$api/actions/runs/$run/artifacts" | jq -e --arg name "$artifact" '[.artifacts[] | select(.name == $name and .expired == false)] | if length == 1 then .[0] else error("artifact mismatch") end' > meta.json
+            id=$(jq -r .id meta.json)
+            digest=$(jq -r .digest meta.json)
+            gh api "$api/actions/artifacts/$id/zip" > bundle.zip
+            echo "${digest#sha256:}  bundle.zip" | sha256sum -c -
+            for file do
+              unzip -p bundle.zip "$file" > "$file"
+              test -s "$file"
+            done
+          }
+          fetch_artifact "$BUILD" desktop-windows-x64 UltraWRT.exe
+          fetch_artifact "$BUILD" desktop-linux-x64 UltraWRT-x86_64.AppImage
+          fetch_artifact "$GITHUB_RUN_ID" beta4-mac UltraWRT-macOS-Apple-Silicon.zip UltraWRT-macOS-Intel.zip
+          files=(UltraWRT.exe UltraWRT-x86_64.AppImage UltraWRT-macOS-Apple-Silicon.zip UltraWRT-macOS-Intel.zip)
+          sha256sum "${files[@]}" | tee SHA256SUMS.txt
+          gh release upload "$TAG" "${files[@]}" SHA256SUMS.txt
+          gh api "$api/releases/$DRAFT" | jq -r '.assets[] | [.digest,.name] | @tsv' | sed 's/^sha256://;s/\t/  /' | sort > remote
+          sha256sum "${files[@]}" SHA256SUMS.txt | sort | diff - remote
