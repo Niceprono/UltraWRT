@@ -1,16 +1,16 @@
-# UltraWRT pour Linux x86-64 · 0.1 bêta 3
+# UltraWRT pour Linux x86-64 · 0.1 bêta 4
 
-[English](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-beta.3/linux/README.en.md) · [Préversion GitHub](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3) · [Sources](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-beta.3/linux)
+[English](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-beta.4/linux/README.en.md) · [Préversion GitHub](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.4) · [Sources](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-beta.4/linux)
 
-**Bêta 3** · L’[assistant A/B](../docs/Alpha-3.md) nécessite un lot privé préparé avec Desktop. Le téléchargement ne déclenche aucune installation. L’[essai matériel de 125a1f9d](../docs/Essais.md#dashboard-125a1f9d) a suivi la procédure manuelle.
+**Bêta 4** · L’[assistant A/B](../docs/Alpha-3.md) nécessite un lot privé préparé avec Desktop. Le téléchargement ne déclenche aucune installation. L’[essai matériel de 125a1f9d](../docs/Essais.md#dashboard-125a1f9d) a suivi la procédure manuelle.
 
-**Sécurité · [CVE-2026-139281](../SECURITY.md)** — Desktop reconstruit depuis cette branche compile **Linux 6.12.122** localement par défaut. Un [kit signé vérifié](../docs/Build.md) de même version peut aussi être utilisé. Les binaires bêta 3 déjà publiés utilisent encore 6.12.118 par défaut. Évitez cette ancienne option. Ouvrir l’application ne met pas le modem à jour.
+**Sécurité · [CVE-2026-139281](../SECURITY.md)** — Desktop bêta 4 compile **Linux 6.12.122** localement par défaut. Un [kit signé vérifié](../docs/Build.md) de même version peut aussi être utilisé. Les binaires bêta 3 déjà publiés utilisent encore 6.12.118 par défaut. Évitez cette ancienne option. Ouvrir l’application ne met pas le modem à jour.
 
 > **Alpha expérimentale pour Arcadyan AW1000 Ultra MT6890 uniquement.** La première alpha a démarré dans une machine virtuelle Debian 13 sous X11. La connexion à un modem réel, la fabrication des images et le flash restent à valider. Une interruption pendant une écriture peut rendre le modem inutilisable.
 
 ## 1. Ouvrir l’AppImage
 
-1. Téléchargez [UltraWRT-x86_64.AppImage](https://github.com/Niceprono/UltraWRT/releases/download/desktop-v0.1.0-beta.3/UltraWRT-x86_64.AppImage). Choisissez un PC Intel ou AMD 64 bits avec glibc 2.34 ou ultérieur, une session X11 ou XWayland et les bibliothèques graphiques XCB, dont libxcb-cursor. La session Wayland native n’a pas été testée. Cette version ne cible ni ARM ni les systèmes musl.
+1. Téléchargez [UltraWRT-x86_64.AppImage](https://github.com/Niceprono/UltraWRT/releases/download/desktop-v0.1.0-beta.4/UltraWRT-x86_64.AppImage). Choisissez un PC Intel ou AMD 64 bits avec glibc 2.34 ou ultérieur, une session X11 ou XWayland et les bibliothèques graphiques XCB, dont libxcb-cursor. La session Wayland native n’a pas été testée. Cette version ne cible ni ARM ni les systèmes musl.
 2. Comparez le SHA-256 au fichier SHA256SUMS.txt de la préversion. Dans votre gestionnaire de fichiers, faites un clic droit sur le fichier, ouvrez **Propriétés → Permissions**, puis autorisez son exécution comme programme. Lancez-le par double-clic avec votre compte habituel, sans sudo. Python et Qt sont inclus. Docker est inutile pour consulter le modem.
 3. L’ouverture standard a fonctionné avec FUSE 2. Dans la machine virtuelle de test, le montage FUSE 3 a échoué. Si le montage est indisponible, ouvrez un terminal dans le dossier du fichier et utilisez la commande suivante. Ce mode extrait temporairement l’application sans monter de système de fichiers.
 

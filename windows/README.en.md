@@ -1,10 +1,10 @@
-# UltraWRT · Windows guide · 0.1 beta 3
+# UltraWRT · Windows guide · 0.1 beta 4
 
-[Français](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-beta.3/windows/README.md) · [Source](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-beta.3/windows) · [GitHub Releases](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.3)
+[Français](https://github.com/Niceprono/UltraWRT/blob/desktop-v0.1.0-beta.4/windows/README.md) · [Source](https://github.com/Niceprono/UltraWRT/tree/desktop-v0.1.0-beta.4/windows) · [GitHub Releases](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.4)
 
-**Beta 3** · The [A/B assistant](../docs/Alpha-3.md) requires a prepared private Desktop bundle. Downloading an update does not authorize installation. The [125a1f9d hardware test](../docs/Essais.md#dashboard-125a1f9d) used a separate manual process.
+**Beta 4** · The [A/B assistant](../docs/Alpha-3.md) requires a prepared private Desktop bundle. Downloading an update does not authorize installation. The [125a1f9d hardware test](../docs/Essais.md#dashboard-125a1f9d) used a separate manual process.
 
-**Security · [CVE-2026-139281](../SECURITY.md)** — Desktop rebuilt from this branch compiles **Linux 6.12.122** locally by default. A [verified signed kit](../docs/Build.md) for the same version is optional. The published Beta 3 binaries still default to 6.12.118. Avoid that build path. Opening the app does not update the modem.
+**Security · [CVE-2026-139281](../SECURITY.md)** — Desktop Beta 4 compiles **Linux 6.12.122** locally by default. A [verified signed kit](../docs/Build.md) for the same version is optional. The published Beta 3 binaries still default to 6.12.118. Avoid that build path. Opening the app does not update the modem.
 
 > **Unsigned prototype, not tested on hardware.** Start with version inspection. This application can write to the device and may brick it. Do not use it on a device you cannot afford to lose. Testing does not guarantee recovery. No telemetry. Never share the private folder.
 
