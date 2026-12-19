@@ -8,6 +8,10 @@ UltraWRT is an independent project for the **Arcadyan AW1000 Ultra** (MediaTek M
 
 **[Desktop 0.1.0 Beta 4](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.4)** · [A/B assistant](docs/Alpha-3.md). Install a prepared private build or retrieve a signed, encrypted update from a private GitHub repository. Downloading leaves installation disarmed. The desktop installer remains experimental.
 
+## Beta 6 in development
+
+**LuCI → Mobile** adds [carrier diagnostics](docs/MIPC.md) for SIM and carrier challenges, registration and data connectivity. One accepted SIM does not prove the device is unlocked. **Desktop → Backup** can [export and verify both device-specific Wi-Fi calibrations](docs/WiFi-calibration.md#english-quick-guide) from slot A. Off-device tests only. Beta 4 downloads do not include these features.
+
 [Post-Beta 5 validation](docs/Release-readiness.md#english) · [Local device report](docs/Selftest.md) · [A/B slots](docs/Slots.md)
 
 ## Beta 5 in development · UltraWRT Shield

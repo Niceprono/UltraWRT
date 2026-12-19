@@ -4,6 +4,8 @@
 
 ## Notes en français
 
+**Ajouts bêta 6** · [Diagnostic opérateur en lecture seule](MIPC.md) et [sauvegarde des calibrations du boîtier depuis A](WiFi-calibration.md). Les scénarios simulés doivent être complétés par un relevé MIPC avec SIM sur Meteor2 et deux sauvegardes identiques de l’exemplaire.
+
 UltraWRT reste un projet libre sous GPL v2 pour ses propres contributions, sans activation ni compte commercial. Le dépôt fournit le code et [les sommes de contrôle](../SHA256SUMS). Les licences amont sont conservées. Les composants privés du modem doivent provenir de l’appareil concerné et restent locaux. Un fichier de sommes de contrôle ne remplace pas une signature de publication.
 
 | Changement | Vérifié hors appareil | À établir sur Meteor2 |
@@ -26,6 +28,8 @@ UltraWRT reste un projet libre sous GPL v2 pour ses propres contributions, sans 
 Avant toute publication, exécuter le [protocole matériel](Hardware-validation.md) et lever chaque [P0](Roadmap.md). Vérifier séparément le workflow sur un runner propre, la signature et les droits de redistribution. Les essais antérieurs sur appareil sont datés dans le [journal](Essais.md).
 
 ## English
+
+**Beta 6 additions** · [Read-only carrier diagnostics](MIPC.md) and [slot A Wi-Fi calibration backup](WiFi-calibration.md#english-quick-guide). Validate live SIM readings and two matching exports from the same Meteor2 before distribution.
 
 **Development branch only.** There is no public flashable image for this revision. Desktop Beta 4 downloads do not contain these changes. UltraWRT contributions are GPL v2, with no activation or commercial account required. Sources and [checksums](../SHA256SUMS) are public. Original licenses apply. Extract private components locally from the same device. Checksums alone do not authenticate a release.
 

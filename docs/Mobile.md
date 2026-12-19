@@ -4,6 +4,8 @@ Le portage vise **Meteor2, MT6890, Linux 6.12, emplacement A**. La [Bêta 1](Ess
 
 ## Diagnostic local
 
+Voir [Diagnostic opérateur et étude MIPC](MIPC.md) pour la vue LuCI. En console, les états `sim=network_code`, `subset_code`, `provider_code` et `corporate_code` indiquent une demande explicite du modem. Contacter le fournisseur d’origine. Un refus réseau seul ne suffit pas à établir un verrouillage.
+
 Depuis le LAN protégé, utiliser la vue mobile LuCI ou exécuter `ultra-mobile status` dans la session SSH sur A. [preparer.py](../integration/preparer.py) inclut cette commande et le [correctif netifd](../integration/mobile/passive-monitor.patch) dans le diff à appliquer aux sources amont **avant** de reconstruire une image. Une ancienne installation peut ne pas les avoir.
 
 Le diagnostic vérifie la cible, lit `ifstatus wan`, `ifstatus wan_6` et interroge le modem par le lecteur AT filtré. Il ne lance aucun ping, n’écrit aucun réglage et ne rapporte ni adresse, ni identifiant, ni APN, ni réponse brute du modem. L’ouverture du canal AT passe par le verrou temporaire du portage.

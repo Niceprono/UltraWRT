@@ -12,6 +12,8 @@ La première donne une lecture rapide. La deuxième produit le rapport structur�
 
 Le script n’écrit aucun réglage, ne valide aucun démarrage, ne relance aucun service et n’envoie aucun rapport. Il s’appuie sur les outils de l’image. Il ne fonctionne pas sur B. Il ne faut pas l’utiliser pour autoriser un flash ou confirmer A.
 
+Une demande de code est résumée par `pin_required`, `puk_required` ou `personalization_required`. Consulter le [diagnostic opérateur](MIPC.md) pour en comprendre la portée. Ne joindre aucune [sauvegarde Wi-Fi](WiFi-calibration.md).
+
 ## Lire le résultat
 
 Le JSON `ultrawrt-selftest-v1` contient un objet `checks` et un code `exit`. Chaque ligne de contrôle possède un `status` et parfois une précision `detail`. Le code est aussi accessible avec `echo $?` juste après l’essai.

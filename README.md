@@ -8,6 +8,10 @@ UltraWRT propose une interface locale en français et en anglais pour l’**Arca
 
 **[Desktop 0.1.0 Bêta 4](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.4)** · [Assistant A/B](docs/Alpha-3.md). Installez un lot privé préparé ou récupérez une mise à jour signée et chiffrée depuis un dépôt GitHub privé. Le téléchargement laisse l’installation désarmée. L’installation par Desktop reste expérimentale.
 
+## Bêta 6 en développement
+
+Dans **LuCI → Mobile**, le [diagnostic opérateur](docs/MIPC.md) distingue PIN de la SIM, code opérateur, enregistrement et état des données. Une SIM acceptée ne prouve pas le désimlockage. Dans **Desktop → Sauvegarde**, exportez et vérifiez les [deux calibrations Wi-Fi de votre appareil](docs/WiFi-calibration.md) depuis A. Tests hors matériel uniquement. Ces fonctions sont absentes des binaires bêta 4.
+
 [Préparation après la bêta 5](docs/Release-readiness.md) · [Diagnostic local](docs/Selftest.md) · [Emplacements A/B](docs/Slots.md)
 
 ## Bêta 5 en préparation · UltraWRT Shield
