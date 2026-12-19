@@ -1,0 +1,6 @@
+{
+  "ultrawrt-inbox": {
+    "description": "Read private SIM messages on explicit request",
+    "read": {"ubus": {"telstra-cell": ["inbox"]}}
+  }
+}

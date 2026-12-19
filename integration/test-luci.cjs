@@ -8,6 +8,7 @@ const acl = JSON.parse(read('usr/share/rpcd/acl.d/luci-app-telstra-cell.json'));
 assert.deepEqual(acl['luci-app-telstra-cell'].read,{ubus:{'telstra-cell':['status']}});
 assert(!acl['luci-app-telstra-cell'].write);
 
+let inboxReads=0;
 let calls = 0, answer, tick, clock = 0;
 const wifiCalls=[]; let wifiAnswer={applied:true};
 let shieldReads=0,shieldQueued=true;
@@ -33,6 +34,10 @@ const rpc = {declare(spec){
   if (spec.method==='wifi') {
     assert.deepEqual(spec,{object:'ultra-radio',method:'wifi',params:['settings']});
     return async s => {wifiCalls.push(s);if (wifiAnswer instanceof Error) throw wifiAnswer;return wifiAnswer;};
+  }
+  if (spec.method==='inbox') {
+    assert.deepEqual(spec,{object:'telstra-cell',method:'inbox'});
+    return async()=>{inboxReads++; return answer.sms;};
   }
   assert.deepEqual(spec,{object:'telstra-cell',method:'status'});
   return () => {
@@ -289,7 +294,11 @@ assert.deepEqual(api.readPlaces(),[]);
   selector.value='fr';selector.change();
   assert.deepEqual(slotCalls,['status','fingerprints','fingerprints','status']);
   find('button','SMS').click();
+  assert(!text().includes('CarrierInfo'));assert.equal(inboxReads,0);
+  await find('button','Afficher les SMS').click();assert.equal(inboxReads,1);
   assert(text().includes('CarrierInfo'));assert(text().includes('Welcome to 5G'));
+  find('button','Mobile').click();find('button','SMS').click();
+  assert(!text().includes('CarrierInfo'));assert.equal(inboxReads,1);
   const byId=id=>page.all.find(x=>x.attrs.id===id);
   const type=(id,value)=>{const x=byId(id);x.value=value;x.input();};
   // Without a console, risky settings explain the lock. Wi-Fi only asks to confirm.

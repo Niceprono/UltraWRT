@@ -40,3 +40,4 @@ integration/usage/ultra-usage
 integration/usage/usage.init
 integration/usage/usage.config
 integration/selftest/ultra-selftest
+integration/inbox/ultra-inbox.json

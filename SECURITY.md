@@ -61,3 +61,7 @@ Consulter le [parcours de première connexion et les contrôles de l’image](do
 [Shield](docs/Shield.md) est facultatif. Accorder le droit de lecture expose les domaines personnalisés et, si activé, le classement des règles bloquées. Le droit d’écriture distinct modifie le DNS de tout le réseau. Réserver ces deux droits aux administrateurs de confiance. Aucun droit d’installation de paquet ou de commande libre n’est nécessaire via rpcd.
 
 Les [listes](docs/Shield-lists.md) sont téléchargées depuis GitHub en HTTPS après activation. L’[historique](docs/Shield-stats.md) est désactivé par défaut. Une fois activé, son journal privé en RAM contient temporairement les noms demandés et les IP des clients. Éviter de partager les journaux, captures, exceptions et sauvegardes. Le basculement sur le DNS ordinaire peut lever le filtrage et le chiffrement. Vérifier les restrictions d’écoute et la politique du fournisseur avant de sélectionner [AdGuard Home](docs/AdGuard.md).
+
+### SMS et permissions LuCI
+
+Le suivi périodique `telstra-cell.status` ne demande que les compteurs SMS. Réserver le groupe en lecture `ultrawrt-inbox` aux personnes autorisées à lire des messages privés, y compris d’éventuels codes de connexion. Un compte root avec droits généraux dispose déjà de cette permission. Tout client autorisé peut appeler `telstra-cell.inbox` directement. Le clic dans LuCI évite une lecture involontaire, il ne remplace pas le contrôle rpcd. La lecture de secours du modem peut changer l’état « non lu ». Aucun transfert automatique.

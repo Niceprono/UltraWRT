@@ -48,7 +48,7 @@ class SelfTest(unittest.TestCase):
 
         self.script = self.write('test.sh', mount(SCRIPT))
         self.write('usr/libexec/telstra/wan.sh', mount(ROOT/'mobile/wan.sh'))
-        for name in ['mobile/ultra-radio.json', 'shield/ultra-shield.json', 'slots/ultra-slots.json',
+        for name in ['inbox/ultra-inbox.json', 'mobile/ultra-radio.json', 'shield/ultra-shield.json', 'slots/ultra-slots.json',
                      'racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json']:
             self.write('usr/share/rpcd/acl.d/' + Path(name).name, (ROOT/name).read_text())
         self.write('proc/cmdline','bootslot=a root=/dev/mmcblk0p28\n')

@@ -70,7 +70,7 @@ class Backend(unittest.TestCase):
         self.assertIs(data['platform'], True)
 
     def test_acl(self):
-        self.assertEqual(self.call(args=('list',)), {'status': {}})
+        self.assertEqual(self.call(args=('list',)), {'status': {}, 'inbox': {}})
         for method in ['set_mode','reconnect','band_steer','unknown']:
             self.assertEqual(self.call(args=('call',method),rc=1),'')
         acl = json.loads((ROOT/'integration/racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json').read_text())
@@ -270,7 +270,16 @@ class Backend(unittest.TestCase):
                'ULTRAWRT_CLI_LOCK': str(self.base/'cli.lock')}
         out = subprocess.run(['sh', self.rpc, 'call', 'status'], cwd=self.base, timeout=5,
                              capture_output=True, env=env, check=True).stdout
-        return json.loads(out.decode('utf-8')), (self.base/'helper-calls').read_text().split()
+        status = json.loads(out.decode('utf-8'))
+        self.assertEqual(status['sms']['messages'], [])
+        for op in ('sms-text', 'sms-list', 'sms-peek'):
+            self.assertNotIn(op, (self.base/'helper-calls').read_text())
+        private = subprocess.run(['sh', self.rpc, 'call', 'inbox'], cwd=self.base, timeout=5,
+                                 capture_output=True, env=env, check=True)
+        self.assertEqual(private.stderr,b'')
+        status['sms'] = json.loads(private.stdout.decode('utf-8'))
+        self.assertEqual(set(status['sms']), {'messages','used','total'})
+        return status, (self.base/'helper-calls').read_text().split()
 
     HEAD = b'+CMGL: 1,"REC UNREAD","CarrierInfo",,"26/12/17,22:00:00+04"\n'
 

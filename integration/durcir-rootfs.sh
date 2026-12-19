@@ -186,7 +186,13 @@ check(set(group) == {'description','read'} and group['read'] == {'ubus': {'telst
       "ACL cellulaire trop large")
 backend = regular('usr/libexec/rpcd/telstra-cell').read_text()
 check([line.strip() for line in backend.splitlines() if line.lstrip().startswith('list)')] ==
-      ["""list) echo '{ "status": {} }'; exit 0 ;;"""], "Méthodes rpcd inattendues")
+      ["""list) echo '{ "status": {}, "inbox": {} }'; exit 0 ;;"""], "Méthodes rpcd inattendues")
+
+inbox = json.loads(regular('usr/share/rpcd/acl.d/ultra-inbox.json').read_text())
+check(set(inbox) == {'ultrawrt-inbox'}, 'Groupe SMS inattendu')
+group = inbox['ultrawrt-inbox']
+check(set(group) == {'description','read'} and group['read'] == {'ubus': {'telstra-cell': ['inbox']}},
+      'ACL SMS trop large')
 
 trial_acl = json.loads(regular('usr/share/rpcd/acl.d/ultra-radio.json').read_text())
 check(set(trial_acl) == {'ultrawrt-radio-trial'}, "Groupe des essais inattendu")

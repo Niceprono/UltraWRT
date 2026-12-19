@@ -554,6 +554,7 @@ return view.extend({
     const stamp = box('stamp uw-flex uw-split', status, box('flex', modeSwitch, auto, refresh));
     const tabs = ['home','mobile','tune','place','wifi','lan','stats','system','captures','sms','shield'];
     const buttons = tabs.map(id => action('', () => {
+      if (tab==='sms' && id!==tab) forgetInbox();
       if (tab==='captures' && id!==tab) {resetCapture();previous=null;}
       if (tab==='shield' && id!==tab) { shield.data=null; shield.draft=null; shield.message=''; previous=null; }
       review=''; tab = id;
@@ -719,6 +720,7 @@ return view.extend({
     async function sendAction(prop) {
       const win = consoleReady();
       if (!win || sending || busy || !page.isConnected) return;
+      if (prop.startsWith('sms-del:')) forgetInbox();
       sending = true; paint();
       try {
         const trial = rpc.declare({object:'ultra-radio',method:'trial',params:['proposal','window']});
@@ -1604,17 +1606,45 @@ return view.extend({
         s.active && s.history && !advanced ? line(control('clear',t('Effacer l’historique','Clear history'),
           t('Effacer les statistiques et le journal DNS temporaire ?','Clear statistics and the temporary DNS log?'))) : null];
     }
+    let privateInbox=null, inboxEpoch=0, inboxPending=false, inboxFailure=false;
+    function forgetInbox() {
+      ++inboxEpoch;
+      privateInbox=null;
+      inboxPending=inboxFailure=false;
+    }
+    async function readInbox() {
+      if (tab!=='sms' || inboxPending || simulation || !page.isConnected) return;
+      forgetInbox();
+      const epoch=inboxEpoch;
+      inboxPending=true;
+      paint();
+      try {
+        const data=await rpc.declare({object:'telstra-cell',method:'inbox'})();
+        if (!Array.isArray(data?.messages)) throw new Error();
+        if (epoch===inboxEpoch && page.isConnected) privateInbox=data;
+      } catch {
+        if (epoch===inboxEpoch) inboxFailure=true;
+      } finally {
+        if (epoch===inboxEpoch) {
+          inboxPending=false;
+          if (page.isConnected) paint();
+        }
+      }
+    }
     function smsView() {
-      const sms = snapshot.sms || {}, msgs = Array.isArray(sms.messages) ? sms.messages : [];
+      const sms = snapshot.sms || {}, msgs = privateInbox?.messages || [];
       const win = consoleReady('rat');
       const countText = counter(sms.used) ? (sms.used + (counter(sms.total) ? ' / ' + sms.total : '') + ' SMS') : missing;
       return [
         block(t('Boîte SMS opérateur','Carrier SMS inbox'),
           line(box('hero', countText),
-            action(t('Recharger','Reload'), () => read(true), {id:'uw-sms-refresh'})),
+            Object.assign(action(privateInbox ? t('Recharger','Reload') : t('Afficher les SMS','Show messages'),
+              readInbox, {id:'uw-sms-refresh'}), {disabled:inboxPending || simulation})),
           node('div', {'class':'uw-privacy-notice', role:'note'},
-            t('Confidentialité : les SMS restent sur le modem et ne sont jamais sauvegardés dans le navigateur ni dans les exports CSV.',
-              'Privacy: SMS stay on the modem and are never stored in the browser or CSV exports.')),
+            t('La lecture peut marquer les SMS comme lus. Le tableau de bord efface leur contenu en quittant cet onglet et les exclut des exports CSV.',
+              'Opening messages may mark them as read. The dashboard clears them when you leave this tab and excludes them from CSV exports.')),
+          !privateInbox ? note(inboxFailure ? t('Lecture impossible. Vérifie les permissions et la disponibilité du modem.', 'Cannot read messages. Check permissions and modem availability.') :
+            inboxPending ? t('Lecture en cours…','Loading…') : t('Contenu masqué','Messages hidden')) :
           msgs.length ? box('rows', ...msgs.map(m => node('article', {'class':'uw-sms-item' + (m.unread ? ' uw-sms-unread' : ''), id:'uw-sms-msg-'+m.id},
             line(node('strong', {}, clean(m.sender)), box('muted', clean(m.timestamp))),
             node('p', {'class':'uw-sms-body'}, cleanText(m.text, 240)),

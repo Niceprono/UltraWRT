@@ -143,6 +143,7 @@ def integration(upstream):
                 assert installed.stat().st_mode & 0o111
                 run('sh','-n',installed)
         assert 'ultra-usage' not in config  # opt-in, no rc.d links\n        packaged_tools = [
+            ('inbox/ultra-inbox.json','usr/share/rpcd/acl.d/ultra-inbox.json'),
             ('selftest/ultra-selftest','usr/sbin/ultra-selftest'),
             ('usage/ultra-usage','usr/sbin/ultra-usage'),
             ('usage/usage.init','etc/init.d/ultra-usage'),

@@ -1,13 +1,38 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Adapted from dpusta/telstra-5g-modem-2 full/cell (0138e998).
-# UltraWRT: status only, no arbitrary commands, addresses or SIM identifiers.
+# UltraWRT: status never lists messages. Private inbox has a separate read permission.
 case "$1" in
-list) echo '{ "status": {} }'; exit 0 ;;
-call) [ "$2" = status ] || exit 1 ;;
+list) echo '{ "status": {}, "inbox": {} }'; exit 0 ;;
+call) [ "$2" = status ] || [ "$2" = inbox ] || exit 1 ;;
 *) exit 1 ;;
 esac
 export LC_ALL=C
+# Deliberately do not run the other status probes or emit message text to logs.
+inbox() (
+    cell_bin=${ULTRAWRT_CELL_BIN:-/usr/libexec/telstra/ultra-cell}
+    [ -x "$cell_bin" ] && [ ! -d /tmp/ultrawrt-radio ] || exit 1
+    exec 9>"${ULTRAWRT_CLI_LOCK:-/tmp/telstra/cli.lock}"
+    flock -n 9 || exit 1
+    export LD_LIBRARY_PATH=/opt/telstra/lib
+    cpms_raw=$( "$cell_bin" sms-count 2>/dev/null | tr -d '\r ' | awk -F, '/^\+CPMS:/{print $2 " " $3; exit}' )
+    if [ -n "$cpms_raw" ]; then
+        su=${cpms_raw%% *}; st_tot=${cpms_raw#* }
+        echo "sms_used $su"; echo "sms_total $st_tot"
+        if [ "$su" -gt 0 ] 2>/dev/null; then
+            "$cell_bin" sms-text >/dev/null 2>&1 || exit 1
+            # Prefer the listing that keeps messages unread. Fall back if unsupported.
+            sms_raw=$("$cell_bin" sms-peek 2>/dev/null | tr -d '\r' | head -c 16384)
+            case "$sms_raw" in
+                *+CMGL:*) ;;
+                *) sms_raw=$("$cell_bin" sms-list 2>/dev/null | tr -d '\r' | head -c 16384);;
+            esac
+            # Senders choose the text: the prefix keeps it apart from status fields.
+            printf '%s\n' "$sms_raw" | sed 's/^/SMS|/'
+        fi
+    fi
+)
+status() {
 wan=$(ifstatus wan 2>/dev/null)
 get() { printf '%s\n' "$wan" | jsonfilter -q -e "@.$1"; }
 . /usr/libexec/telstra/wan.sh || exit 1
@@ -18,7 +43,6 @@ case "$health" in
     *) dev=; up=unknown; [ "$(get up)" != false ] || up=false;;
 esac
 # Emit a closed vocabulary of system fields, then the modem response.
-{
     echo "up $up"
     [ "$up" != true ] || echo "connected $(get uptime)"
     echo "device $dev"
@@ -106,7 +130,7 @@ esac
             }'
         fi
     fi
-    # Read-only cell lock, 5G SA/NSA option (E5GOPT), CA switch (ECASW) and SMS inbox via ultra-cell.
+    # Read-only cell lock, 5G SA/NSA option (E5GOPT), CA switch (ECASW) and SIM counters via ultra-cell.
     cell_bin=${ULTRAWRT_CELL_BIN:-/usr/libexec/telstra/ultra-cell}
     if [ -x "$cell_bin" ] && [ ! -d /tmp/ultrawrt-radio ]; then
         ( exec 9>"${ULTRAWRT_CLI_LOCK:-/tmp/telstra/cli.lock}"; flock -n 9 || exit 1
@@ -121,17 +145,6 @@ esac
           if [ -n "$cpms_raw" ]; then
               su=${cpms_raw%% *}; st_tot=${cpms_raw#* }
               echo "sms_used $su"; echo "sms_total $st_tot"
-              if [ "$su" -gt 0 ] 2>/dev/null; then
-                  "$cell_bin" sms-text >/dev/null 2>&1
-                  # Prefer the listing that keeps messages unread. Fall back if unsupported.
-                  sms_raw=$("$cell_bin" sms-peek 2>/dev/null | tr -d '\r' | head -c 16384)
-                  case "$sms_raw" in
-                      *+CMGL:*) ;;
-                      *) sms_raw=$("$cell_bin" sms-list 2>/dev/null | tr -d '\r' | head -c 16384);;
-                  esac
-                  # Senders choose the text: the prefix keeps it apart from status fields.
-                  printf '%s\n' "$sms_raw" | sed 's/^/SMS|/'
-              fi
           fi
         )
     fi
@@ -181,7 +194,11 @@ esac
     fi
     echo MODEM
     TELSTRA_WAIT=15 telstra-at "AT+COPS?" "AT+CEREG?" "AT+C5GREG?" "AT+ERAT?" AT+ECSQ AT+ECELL "AT+ECAINFO?" "AT+CPIN?" AT+CGMR "AT+EPBSEH?" 2>/dev/null | tr -d '\r' | head -c 16384
-} | awk -v plmn_db="${ULTRAWRT_PLMN_DB:-/usr/share/telstra/plmn.tsv}" '
+}
+{
+    if [ "$2" = inbox ]; then inbox 2>/dev/null; echo MODEM
+    else status; fi
+} | awk -v request="$2" -v plmn_db="${ULTRAWRT_PLMN_DB:-/usr/share/telstra/plmn.tsv}" '
 function q(x) { return (x ~ /^[A-Za-z0-9 ._()+:-]+$/ && length(x)<=64) ? "\"" x "\"" : "null" }
 # Quote untrusted bytes as JSON: cut to max bytes between characters, then escape.
 function jesc(s, max,  i,j,k,n,c,b,x,out,used) {
@@ -231,14 +248,14 @@ function radio(r) {
 }
 !modem {
  if ($0=="MODEM") {sms_flush(); modem=1; next}
- if (substr($0,1,4)=="SMS|") {
+ if (request=="inbox" && substr($0,1,4)=="SMS|") {
   row=substr($0,5)
   if (row ~ /^\+CMGL: [0-9]+,/) {
    if (sms_end!="") sms_add(sms_end)
    sms_flush()
    line=substr(row,8); k=split(line,sp,",")
    if (sp[1]~/^[0-9]+$/ && sp[1]+0<=255) {
-    sms_cur_id=sp[1]
+    sms_cur_id=sprintf("%d",sp[1])
     sms_cur_unr=(index(sp[2],"UNREAD")>0)
     gsub(/"/,"",sp[3]); sms_cur_snd=sp[3]
     ts=(k>=6 ? sp[5] "," sp[6] : sp[5]); gsub(/"/,"",ts); sms_cur_ts=ts
@@ -333,6 +350,11 @@ function radio(r) {
  if(report=="") report="unknown"
 }
 END {
+ if (request=="inbox") {
+   if (uint(v["sms_used"])=="null" || (v["sms_used"]+0>0 && !sms_cnt)) print "{\"error\":\"unavailable\"}"
+   else printf "{\"used\":%s,\"total\":%s,\"messages\":[%s]}\n",uint(v["sms_used"]),uint(v["sms_total"]),sms_list
+   exit
+ }
  regs[0]="not registered"; regs[1]="home network"; regs[2]="searching"; regs[3]="refused"; regs[5]="roaming"
  op["20801"]="Orange"; op["20810"]="SFR"; op["20815"]="Free"; op["20820"]="Bouygues Telecom"
  op["22801"]="Swisscom"; op["22802"]="Sunrise"; op["22803"]="Salt"

@@ -42,3 +42,4 @@ src/resources/integration/usage/ultra-usage integration/usage/ultra-usage
 src/resources/integration/usage/usage.init integration/usage/usage.init
 src/resources/integration/usage/usage.config integration/usage/usage.config
 src/resources/integration/selftest/ultra-selftest integration/selftest/ultra-selftest
+src/resources/integration/inbox/ultra-inbox.json integration/inbox/ultra-inbox.json

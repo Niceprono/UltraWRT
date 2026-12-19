@@ -42,6 +42,7 @@ option days 397
     mobile = repo / 'integration/mobile'
     put('usr/share/rpcd/acl.d/ultra-radio.json', (mobile/'ultra-radio.json').read_text())
     put('usr/libexec/rpcd/ultra-radio', (mobile/'ultra-radio').read_text())
+    put('usr/share/rpcd/acl.d/ultra-inbox.json', (repo/'integration/inbox/ultra-inbox.json').read_text())
     slots = repo / 'integration/slots'
     put('usr/share/rpcd/acl.d/ultra-slots.json', (slots/'ultra-slots.json').read_text())
     put('usr/libexec/rpcd/ultra-slots', (slots/'ultra-slots').read_text())
@@ -109,6 +110,11 @@ class Policy(unittest.TestCase):
                 path.touch()
                 self.validate(False)
                 path.unlink()
+
+    def test_inbox_privileges(self):
+        path = self.root/'usr/share/rpcd/acl.d/ultra-inbox.json'
+        path.write_text(path.read_text().replace('"inbox"', '"inbox","status"'))
+        self.validate(False)
 
     def test_slot_privileges(self):
         path = self.root/'usr/share/rpcd/acl.d/ultra-slots.json'
