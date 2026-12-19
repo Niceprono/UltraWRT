@@ -51,3 +51,13 @@ Consigner la révision de la carte, les versions radio, Linux et OpenWrt, le com
 5. **Endurance** — sur une installation déjà validée, suivre localement sur 24 h les déconnexions, la charge, les températures, la mémoire disponible et l’espace libre. Comparer avec et sans tableau de bord. Vérifier le redémarrage normal et la persistance des choix explicitement enregistrés. Aucune extension ne doit démarrer une collecte externe à l’insu du propriétaire.
 
 [Historique sur appareil](Essais.md) · [Critères de publication](Roadmap.md) · [Signalement confidentiel](../SECURITY.md)
+
+## Shield
+
+À effectuer sur la partition A de Meteor2 avec une connexion Ethernet directe et une session SSH de secours. Relever les résultats sur une fiche privée. Les essais suivants restent à réaliser.
+
+1. Avant activation, contrôler DNS local, DNS public, DHCP, IPv6 et mémoire libre. Vérifier que Shield n’a téléchargé aucune liste. Retirer tout résolveur concurrent pour cet essai.
+2. Depuis LuCI, choisir Standard et ajouter `example.org` au blocage avec `www.example.org` comme exception. Vérifier au préalable que les deux noms existent. Depuis un client qui interroge explicitement le routeur, comparer A et AAAA pour les deux noms. Attendre NXDOMAIN pour le premier, la résolution normale pour le second. Revérifier un nom local et un autre site public.
+3. Pour les trois profils, relever le délai du redémarrage DNS, les échecs transitoires, la mémoire libre, la charge CPU, la taille de /tmp et le volume téléchargé. Tester une actualisation hors connexion puis le retour du réseau. Vérifier que les anciennes règles continuent de répondre. Retirer les règles de test.
+4. Activer l’historique avec des noms de test. Vérifier les agrégats et leur effacement, puis la reprise après 15 minutes de pause. Contrôler après redémarrage que l’historique est vide, que le profil actif recharge ses règles et que le retour à une configuration désactivée persiste. Contrôler les permissions et les montages procd si une étape échoue.
+5. Pour [AdGuard Home](AdGuard.md), vérifier séparément les sockets, le tunnel SSH, le fournisseur DNS chiffré et les listes. Simuler l’arrêt du service local, observer la reprise du DNS classique et vérifier la désactivation permanente avant retrait. Une panne du fournisseur amont requiert un contrôle manuel.

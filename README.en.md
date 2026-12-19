@@ -8,11 +8,17 @@ UltraWRT is an independent project for the **Arcadyan AW1000 Ultra** (MediaTek M
 
 **[Desktop 0.1.0 Beta 4](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.4)** · [A/B assistant](docs/Alpha-3.md). Install a prepared private build or retrieve a signed, encrypted update from a private GitHub repository. Downloading leaves installation disarmed. The desktop installer remains experimental.
 
+## Beta 5 in development · UltraWRT Shield
+
+[Shield](docs/Shield.md) adds local DNS filtering to Easy and Pro modes. Choose Standard, Strict or Family, set domain exceptions and pause for 15 minutes. Filtering, daily updates and in-memory history are off by default. [AdGuard Home](docs/AdGuard.md) remains an advanced option with separate SSH setup.
+
+DNS and LuCI testing has been off-device. The Beta 4 downloads below do not include Shield. Run `python3 -IB tools/dashboard-demo.py ../shield.html --shield` and open the generated offline demo to try the controls without changing the router.
+
 ## 4G and 5G dashboard on the AW1000 Ultra
 
 On one AW1000 Ultra, [build 125a1f9d](docs/Essais.md#dashboard-125a1f9d) booted automatically on A with all nine LuCI tabs working. Recovery slot B remained unchanged across the reboot. After a deliberate loss of the mobile IPv4 route, the WAN supervisor recovered on a new CCMNI interface in 29 seconds. DNS and HTTPS worked again. A separate radio trial reached 5G NSA on n8 with LTE B3. Cell locking and long-term reliability still need testing.
 
-Open **LuCI → Network → UltraWRT** for a bilingual dashboard. It offers two views. **Easy mode**, the default, shows six sections: overview, mobile, placement, Wi-Fi, system and SMS. **Pro mode** adds radio, local network, statistics and captures. Other advanced settings stay in classic LuCI. Trial requests use a separate write permission. Local SSH diagnostics and temporary radio trials have separate safeguards. The pinned port already drains the CCMNI receive list. The [Beta 2 notes](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) cite one 5G NSA test where the CAKE profile halved p95 latency. This does not guarantee a gain on another network.
+Open **LuCI → Network → UltraWRT** for a bilingual dashboard. It offers two views. **Easy mode**, the default, includes overview, mobile, placement, Wi-Fi, system, SMS and Shield. **Pro mode** adds radio, local network, statistics and captures. Other advanced settings stay in classic LuCI. Trial requests use a separate write permission. Local SSH diagnostics and temporary radio trials have separate safeguards. The pinned port already drains the CCMNI receive list. The [Beta 2 notes](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) cite one 5G NSA test where the CAKE profile halved p95 latency. This does not guarantee a gain on another network.
 
 The Captures tab compares LTE and NR serving cells in saved ECELL frames and includes an experimental CAINFO carrier viewer. Imported data stays in browser memory. See [the dashboard notes](docs/Dashboard.md).
 

@@ -40,3 +40,9 @@ Les pages de démonstration fonctionnent sans accès au modem. Les opérations d
 ## Administration de la branche de développement
 
 Consulter le [parcours de première connexion et les contrôles de l’image](docs/Security.md). Garder le routeur isolé jusqu’à vérification des clés SSH, du pare-feu et des services. B conserve le système vendeur. Le transfert en RAM sur B peut exposer la clé d’hôte contenue dans l’image A si B est compromis. Ne partager aucune image personnalisée.
+
+## DNS et vie privée dans la bêta 5
+
+[Shield](docs/Shield.md) est facultatif. Accorder le droit de lecture expose les domaines personnalisés et, si activé, le classement des règles bloquées. Le droit d’écriture distinct modifie le DNS de tout le réseau. Réserver ces deux droits aux administrateurs de confiance. Aucun droit d’installation de paquet ou de commande libre n’est nécessaire via rpcd.
+
+Les [listes](docs/Shield-lists.md) sont téléchargées depuis GitHub en HTTPS après activation. L’[historique](docs/Shield-stats.md) est désactivé par défaut. Une fois activé, son journal privé en RAM contient temporairement les noms demandés et les IP des clients. Éviter de partager les journaux, captures, exceptions et sauvegardes. Le basculement sur le DNS ordinaire peut lever le filtrage et le chiffrement. Vérifier les restrictions d’écoute et la politique du fournisseur avant de sélectionner [AdGuard Home](docs/AdGuard.md).

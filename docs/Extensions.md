@@ -10,7 +10,8 @@ L’installation est expérimentale pour `ddns`, `doh` et `stats`. Par exemple, 
 |---|---|---|---|
 | wireguard · VPN | luci-proto-wireguard, wireguard-tools et CONFIG_WIREGUARD | Faible au repos. Clés et routage réseau. | Socle protégé. Désactiver le tunnel et retirer ses routes et règles. |
 | tailscale · VPN maillé | tailscale, TUN, coordination externe | Élevé en espace et RAM. Accès réseau, identité externe. | Révoquer le nœud, arrêter le démon, retirer le paquet et son état privé. |
-| adguard · filtrage | adguardhome, port DNS libre et espace pour listes | Élevé. Accès aux requêtes DNS. | Rétablir dnsmasq et ses ports avant retrait. |
+| [Shield](Shield.md) · filtrage natif | dnsmasq et curl inclus sur A, listes téléchargées après activation | RAM selon les listes. Historique facultatif. | Désactiver depuis LuCI et contrôler le DNS. |
+| [adguard](AdGuard.md) · mode Pro | adguardhome, préparation SSH avant installation, ports locaux 5354 et 3000 libres | Élevé. Accès aux requêtes DNS. | Désactiver le renvoi Shield et vérifier le DNS avant retrait. |
 | doh · DNS chiffré | luci-app-https-dns-proxy, certificats et horloge | Modéré. Résolveur externe choisi explicitement. | Rétablir les serveurs amont et vérifier la résolution avant retrait. |
 | sqm · files CAKE | luci-app-sqm, sqm-scripts et support tc/IFB | CPU élevé à haut débit. Contrôle des files. | Arrêter SQM, rétablir qdisc et offloading précédents, retirer les paquets optionnels. |
 | ddns · adresse dynamique | luci-app-ddns, ddns-scripts et fournisseur | Faible, identifiants privés et IP externe. Inutile pour contourner un CGNAT. | Désactiver les mises à jour et révoquer le jeton fournisseur avant retrait. |

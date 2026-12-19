@@ -4,7 +4,7 @@ Ouvrir **Réseau → UltraWRT** dans une session LuCI locale authentifiée. La r
 
 La vue suit le thème clair ou sombre du navigateur à l’ouverture. Les commandes de langue et de thème changent l’affichage sans faire relire le modem. Les boutons sont accessibles au clavier. Choisir **Suivi · 10 s** pour interrompre les lectures périodiques, ou **Actualiser** pour lire une fois. L’horaire indiqué est celui du navigateur. Une lecture longue peut décaler la suivante. Les mesures manquantes apparaissent sous forme de tirets. Un échec du RPC masque les valeurs et interrompt les calculs de variation.
 
-## Les neuf sections
+## Les onze sections
 
 | Section | Interprétation et limites |
 | --- | --- |
@@ -17,8 +17,10 @@ La vue suit le thème clair ou sombre du navigateur à l’ouverture. Les comman
 | Statistiques | Historique de la page, débits et SINR, volumes partiels du jour et du mois, douze dernières transitions WAN observées vers l’état inactif. Aucune collecte en arrière-plan après fermeture. Pas de mesure de latence, de perte ni de facturation par appareil. |
 | Système | Linux, OpenWrt, durée de marche, emplacement actif annoncé au démarrage, ressources et températures. Le drapeau de démarrage ne garantit pas que le secours est utilisable. Les raccourcis évitent le flash générique. |
 | Captures | Chronologie ECELL ou lecture expérimentale des porteuses CAINFO enregistrées. Pas de nouveau relevé périodique dans cet onglet. |
+| SMS | Consulter les messages disponibles sur la SIM. Les commandes sensibles exigent une fenêtre locale. |
+| [Shield](Shield.md) | Filtrage DNS sur A. Lecture par `ultra-shield.status`, demande confirmée par `ultra-shield.submit`. AdGuard Home est réservé à la vue Pro. |
 
-La consultation utilise `telstra-cell.status`. La confirmation peut déposer une proposition unique via `ultra-radio.trial` si une console locale a ouvert la fenêtre correspondante. `ultra-radio.wifi` règle uniquement le Wi-Fi, sans fenêtre, car la même session root peut déjà le modifier dans LuCI. Les liens vers les écrans classiques dépendent du menu fourni par `ui.menu.load()` et des routes statiques de LuCI. Les destinations ont leurs propres autorisations et peuvent modifier le routeur. Les chaînes du modem et des comparaisons sont insérées comme texte. Aucun champ SIM nominatif, clé ou adresse réseau ne figure dans les séries exportées.
+La consultation du modem utilise `telstra-cell.status`. La confirmation peut déposer une proposition unique via `ultra-radio.trial` si une console locale a ouvert la fenêtre correspondante. `ultra-radio.wifi` règle uniquement le Wi-Fi, sans fenêtre, car la même session root peut déjà le modifier dans LuCI. Les liens vers les écrans classiques dépendent du menu fourni par `ui.menu.load()` et des routes statiques de LuCI. Les destinations ont leurs propres autorisations et peuvent modifier le routeur. Les chaînes du modem et des comparaisons sont insérées comme texte. Aucun champ SIM nominatif, clé ou adresse réseau ne figure dans les séries exportées.
 
 ## Explorer les cellules et les porteuses
 
@@ -68,7 +70,7 @@ Depuis la racine, exécuter `node integration/test-luci.cjs` pour vérifier l’
 CHROMIUM=/usr/bin/chromium node tests/ui/dashboard.cjs
 ```
 
-Essai hors matériel avec Playwright, Chromium 149.0.7827.115 et la feuille Bootstrap locale de LuCI. Les 72 combinaisons des neuf sections, quatre largeurs (320, 390, 768, 1280 px) et deux langues ont passé les vérifications de largeur et de contenu. Le test exerce aussi l’activation clavier, la sélection des liens, l’enregistrement et l’effacement locaux, l’échappement du texte et le téléchargement CSV. Un bandeau distingue les données fictives dans ces captures.
+Essai hors matériel avec Playwright, Chromium 156.0.8078.79 et la feuille Bootstrap locale de LuCI. Les 88 combinaisons des onze sections, quatre largeurs (320, 390, 768, 1280 px) et deux langues ont passé les vérifications de largeur et de contenu. Le test exerce aussi l’activation clavier, la sélection des liens, l’enregistrement et l’effacement locaux, l’échappement du texte et le téléchargement CSV. Un bandeau distingue les données fictives dans ces captures.
 
 Ces essais remplacent le menu, les lectures périodiques et le RPC par des doubles locaux. Il reste à valider le chargement avec LuCI complet, l’expiration de la session, les affiliations radio, le débit des compteurs CCMNI, le coût des lectures AT et la stabilité de la page sur le matériel. En cas de doute, suspendre le suivi et revenir au menu LuCI classique.
 

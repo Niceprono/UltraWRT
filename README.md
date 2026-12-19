@@ -8,11 +8,17 @@ UltraWRT propose une interface locale en français et en anglais pour l’**Arca
 
 **[Desktop 0.1.0 Bêta 4](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.4)** · [Assistant A/B](docs/Alpha-3.md). Installez un lot privé préparé ou récupérez une mise à jour signée et chiffrée depuis un dépôt GitHub privé. Le téléchargement laisse l’installation désarmée. L’installation par Desktop reste expérimentale.
 
+## Bêta 5 en préparation · UltraWRT Shield
+
+[Shield](docs/Shield.md) ajoute le filtrage DNS local aux modes Easy et Pro. Choisissez Standard, Strict ou Famille, gérez les exceptions et suspendez le filtrage pendant 15 minutes. Le filtrage, les mises à jour quotidiennes et l’historique en RAM sont désactivés par défaut. [AdGuard Home](docs/AdGuard.md) reste une option avancée à préparer en SSH.
+
+Les essais DNS et LuCI ont été réalisés hors matériel. La bêta 4 téléchargeable ci-dessous ne contient pas Shield. Pour [essayer la démo hors ligne](docs/Shield.md) sans modifier le routeur, lancez `python3 -IB tools/dashboard-demo.py ../shield.html --shield` puis ouvrez le fichier.
+
 ## Dashboard 4G et 5G · essai sur AW1000 Ultra
 
 Sur un AW1000 Ultra, [la version 125a1f9d](docs/Essais.md#dashboard-125a1f9d) a redémarré automatiquement sur A avec ses neuf onglets LuCI. Les empreintes de B sont restées identiques lors du redémarrage. Après la suppression volontaire de la route IPv4 mobile, le superviseur a rétabli le WAN sur une nouvelle interface CCMNI en 29 secondes. DNS et HTTPS ont ensuite fonctionné. Un essai radio distinct a permis de relever la 5G NSA sur n8 avec la LTE B3. Le verrouillage de cellule et la stabilité sur la durée restent à valider.
 
-Dans **LuCI → Réseau → UltraWRT**, deux affichages sont proposés. Le **Mode Easy**, par défaut, montre six sections : vue d’ensemble, mobile, placement, Wi-Fi, système et SMS. Le **Mode Pro** ajoute la radio, le réseau local, les statistiques et les captures. Les autres réglages avancés restent dans LuCI classique. Le service de lecture et le dépôt d’un essai utilisent des droits distincts. Le diagnostic et les essais radio temporaires sont séparés. Le drainage CCMNI est déjà dans le portage épinglé. Les [notes de la Bêta 2](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) citent un essai en 5G NSA où le profil CAKE a réduit la latence p95 de moitié. Ce résultat ne garantit pas un gain sur un autre réseau.
+Dans **LuCI → Réseau → UltraWRT**, deux affichages sont proposés. Le **Mode Easy**, par défaut, regroupe la vue d’ensemble, le mobile, le placement, le Wi-Fi, le système, les SMS et Shield. Le **Mode Pro** ajoute la radio, le réseau local, les statistiques et les captures. Les autres réglages avancés restent dans LuCI classique. Le service de lecture et le dépôt d’un essai utilisent des droits distincts. Le diagnostic et les essais radio temporaires sont séparés. Le drainage CCMNI est déjà dans le portage épinglé. Les [notes de la Bêta 2](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.2) citent un essai en 5G NSA où le profil CAKE a réduit la latence p95 de moitié. Ce résultat ne garantit pas un gain sur un autre réseau.
 
 L’onglet [Captures](docs/Dashboard.md) compare les dessertes 4G et 5G des fichiers ECELL et lit les porteuses CAINFO à titre expérimental. Les données restent dans la mémoire du navigateur.
 
