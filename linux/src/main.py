@@ -9,7 +9,7 @@ STYLE = make_style('DejaVu Sans', 'DejaVu Sans Mono')
 
 class Window(BaseWindow):
     PLATFORM = {
-        'badge': 'Linux    ·    0.1  BETA 4',
+        'badge': 'Linux    ·    0.1  BETA 5',
         'window_size': (1020, 715),
         'min_size': (900, 620),
         'build_hint': (
