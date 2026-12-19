@@ -138,6 +138,12 @@ udp 0 0 127.0.0.1:53 0.0.0.0:* 411/dnsmasq
         self.assertEqual(checks['eth0_mbps']['detail'],'2500')
         self.assertEqual(self.check(0, '--json', '--dns')['dns_local']['status'],'ok')
 
+    def test_sim_challenges(self):
+        for reply, detail in [('PH-NET PIN','personalization_required'),('PH-SP PUK','personalization_required'),
+                              ('SIM PIN','pin_required'),('SIM PUK','puk_required')]:
+            self.program('usr/libexec/telstra/telstra-at', f'echo "+CPIN: {reply}"')
+            self.assertEqual(self.check(1,'--json')['sim']['detail'],detail)
+
     def test_reject_board_slot_and_options(self):
         self.check(64,'CANARY')
         self.write('proc/cmdline','bootslot=a bootslot=b root=/dev/mmcblk0p28')

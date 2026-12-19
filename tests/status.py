@@ -52,6 +52,34 @@ class Backend(unittest.TestCase):
         self.assertEqual(out.returncode, rc, out.stderr)
         return json.loads(out.stdout) if not rc else out.stdout
 
+    def test_carrier_pin_and_personalization(self):
+        for value, lock, state in [('READY','not_requested','unknown'), ('SIM PIN','unknown','pin'),
+                                   ('SIM PUK','unknown','puk'), ('NOT INSERTED','unknown','absent'),
+                                   ('PH-NET PIN','network','personalization'), ('PH-NETSUB PUK','subset','personalization'),
+                                   ('PH-CORP PIN','corporate','personalization'), ('PH-SP PUK','provider','personalization')]:
+            self.assertEqual(self.call('+CPIN: '+value)['carrierCheck'],
+                             {'state':state,'lock':lock,'epsReject':None})
+        for x in ['+CPIN: READY\n+CPIN: PH-NET PIN','+CPIN: PH-NET PIN 123456','### AT+COPS?\n+CPIN: READY']:
+            result=self.call(x)
+            self.assertIsNone(result['modem']['sim'])
+            self.assertEqual(result['carrierCheck']['lock'], 'unknown')
+            self.assertNotIn('123456',json.dumps(result))
+
+    def test_carrier_registration_and_policy(self):
+        base='### AT+CPIN?\n+CPIN: READY\n### AT+CEREG?\n+CEREG: '
+        denied='3,3,"ABCD","DEADBEF",7,0,11'
+        doc=self.call(base+denied)
+        self.assertNotIn('DEADBEF',json.dumps(doc))
+        self.assertEqual(doc['carrierCheck'],{'state':'denied','lock':'not_requested','epsReject':11})
+        for x in ['2,3,,,7,0,11','5,3,,,7,1,11','5,3,,,7,0,500',denied+'\n+CEREG: 3,3']:
+            self.assertIsNone(self.call(base+x)['carrierCheck']['epsReject'])
+        for x, state in [('0,2','searching'), ('2,0','unregistered'), ('0,1','attached'),
+                         (denied+'\n### AT+C5GREG?\n+C5GREG: 2,1','attached')]:
+            self.assertEqual(self.call(base+x)['carrierCheck']['state'],state)
+        (self.base/'jsonfilter').write_text('#!/bin/sh\necho false\n')
+        self.assertEqual(self.call(base+'0,5')['carrierCheck']['state'],'roaming_policy')
+        self.assertEqual(self.call(base+'0,1')['carrierCheck']['state'],'data_down')
+
     def test_boot_evidence(self):
         data = self.call()['system']
         self.assertIsNone(data['image'])

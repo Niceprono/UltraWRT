@@ -280,7 +280,13 @@ function radio(r) {
  }
  v[$1]=$2; w[$1]=$3; next
 }
-/^\+CPIN: (READY|NOT INSERTED|SIM PIN|SIM PUK|NOT READY)$/ {sim=substr($0,8)}
+# telstra-at prefixes each response when multiple commands are sent.
+/^### / {frame=substr($0,5); next}
+/^\+CPIN:/ && (frame=="" || frame=="AT+CPIN?") {
+ pins++
+ pin=substr($0,7); sub(/^ +/,"",pin); sub(/ +$/,"",pin)
+ if(pin ~ /^(READY|NOT INSERTED|SIM PIN|SIM PUK|NOT READY|PH-(NET|NETSUB|SP|CORP) (PIN|PUK))$/) sim=pin
+}
 /^\+CGMR: / {split(substr($0,8),a,","); if(a[1] ~ /^[0-9]+[.][0-9.]+$/) fw=a[1]}
 /^\+COPS: / {
  split(substr($0,8),a,","); gsub(/"/,"",a[3])
@@ -288,8 +294,21 @@ function radio(r) {
  if(a[2]~/^[01]$/ && a[3]~/[a-zA-Z]/) operator=a[3]
  act=a[4]
 }
-/^\+CEREG: / {split(substr($0,9),a,","); st=a[2]}
-/^\+C5GREG: / {split(substr($0,10),a,","); st5=a[2]}
+/^\+CEREG:/ && (frame=="" || frame=="AT+CEREG?") {
+ lteRegs++
+ line=substr($0,8); sub(/^ +/,"",line); count=split(line,a," *, *")
+ if(count>=2 && a[1]~/^[0-5]$/ && a[2]~/^[0-5]$/) {
+   st=a[2]
+   # Only EPS, reporting mode 3 or 5 and standard EMM cause type 0.
+   if(st==3 && a[1]~/^[35]$/ && count>=7 && count<=9 && a[6]=="0" &&
+      a[7]~/^[1-9][0-9]?[0-9]?$/ && a[7]+0<=255) reject=a[7]
+ }
+}
+/^\+C5GREG:/ && (frame=="" || frame=="AT+C5GREG?") {
+ nrRegs++
+ line=substr($0,9); sub(/^ +/,"",line); count=split(line,a," *, *")
+ if(count>=2 && a[1]~/^[0-5]$/ && a[2]~/^[0-5]$/) st5=a[2]
+}
 /^\+EPBSEH: / {
  masks++; line=toupper(substr($0,10)); gsub(/"/,"",line)
  n=split(line,a,",")
@@ -355,6 +374,35 @@ END {
    else printf "{\"used\":%s,\"total\":%s,\"messages\":[%s]}\n",uint(v["sms_used"]),uint(v["sms_total"]),sms_list
    exit
  }
+ if(pins!=1) sim=""
+ if(lteRegs!=1) {st=""; reject=""}
+ if(nrRegs!=1) st5=""
+ # A serving network, CPIN READY or a rejection never proves permanent unlock.
+ lock="unknown"
+ if(sim~/^PH-NET /) lock="network"
+ else if(sim~/^PH-NETSUB /) lock="subset"
+ else if(sim~/^PH-SP /) lock="provider"
+ else if(sim~/^PH-CORP /) lock="corporate"
+ else if(sim=="READY") lock="not_requested"
+ registered=(st==1 || st==5 || st5==1 || st5==5)
+ reason="unknown"
+ if(sim~/^PH-/) reason="personalization"
+ else if(sim=="SIM PIN") reason="pin"
+ else if(sim=="SIM PUK") reason="puk"
+ else if(sim=="NOT INSERTED") reason="absent"
+ else if(sim=="NOT READY") reason="pending"
+ else if(sim=="READY") {
+   if(registered) {
+     if(v["up"]=="true") reason="attached"
+     else if(v["up"]=="false") {
+       if((st==5 || st5==5) && v["uci_roaming"]=="0") reason="roaming_policy"
+       else reason="data_down"
+     } else reason="registered"
+   } else if(st==3 || st5==3) reason="denied"
+   else if(st==2 || st5==2) reason="searching"
+   else if(st=="0" || st5=="0") reason="unregistered"
+ }
+ printf "{\"carrierCheck\":{\"lock\":%s,\"state\":%s,\"epsReject\":%s},",q(lock),q(reason),uint(reject)
  regs[0]="not registered"; regs[1]="home network"; regs[2]="searching"; regs[3]="refused"; regs[5]="roaming"
  op["20801"]="Orange"; op["20810"]="SFR"; op["20815"]="Free"; op["20820"]="Bouygues Telecom"
  op["22801"]="Swisscom"; op["22802"]="Sunrise"; op["22803"]="Salt"
@@ -371,7 +419,7 @@ END {
  for (tk in tmap) if (tk != "rf_ntc") temps=arr(temps,q(tk) ":" tmap[tk])
  endc_on=(v["regdet_endc"]=="1")
  tech=(act==11?"5G SA":((act==13 || (act==7 && endc_on))?"5G NSA (4G + 5G)":(act==7?(carriers>1?"4G+ (LTE-A)":"4G (LTE)"):"unknown")))
- printf "{\"modem\":{\"firmware\":%s,\"sim\":%s,\"antenna\":%s},",q(fw),q(sim),q(v["antenna"]~/^(internal|external)$/?v["antenna"]:"")
+ printf "\"modem\":{\"firmware\":%s,\"sim\":%s,\"antenna\":%s},",q(fw),q(sim),q(v["antenna"]~/^(internal|external)$/?v["antenna"]:"")
  if(reports!=1) {report=(reports?"ambiguous":"missing"); observations=""}
  printf "\"ecell\":{\"status\":%s,\"observations\":[%s]},",q(report),observations
  if (masks!=1) {lteList="";nrList=""}

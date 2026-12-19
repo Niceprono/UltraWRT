@@ -738,7 +738,8 @@ return view.extend({
       const wanUp = s.wan?.up === true;
       const stateCls = (simBad || !wanUp) ? 'uw-state-bad' : (score != null && score < 38) ? 'uw-state-warn' : '';
       const verdict = s.modem?.sim === 'NOT INSERTED' ? t('Carte SIM absente — insérez une SIM','SIM card missing — insert a SIM') :
-        simBad ? t('Carte SIM bloquée ou non prête','SIM card locked or not ready') :
+        s.carrierCheck?.state==='personalization' ? t('Code opérateur demandé · voir Mobile','Carrier code requested · see Mobile') :
+        simBad ? t('État SIM à vérifier dans Mobile','Check SIM status in Mobile') :
         !wanUp ? t('Données mobiles déconnectées','Mobile data disconnected') :
         score == null ? t('Connexion active — signal en cours d’évaluation','Connection active — measuring signal') :
         score >= 70 ? t('Connexion excellente — 4K et visio très fluides','Excellent connection — 4K and video calls ready') :
@@ -900,6 +901,42 @@ return view.extend({
         ].filter(Boolean);
     }
 
+    function carrierPanel(s) {
+      const c=s.carrierCheck || {}, network=s.network || {};
+      const from=(table, key, fallback=missing) => Object.prototype.hasOwnProperty.call(table,key) ? table[key] : fallback;
+      const guidance=from({
+        absent:t('Éteignez le modem avant de vérifier la SIM.','Power down before checking the SIM.'),
+        pending:t('SIM en cours de préparation. Attendez la prochaine lecture.','SIM initializing. Wait for the next reading.'),
+        pin:t('La SIM demande son PIN. Vérifiez-le sur votre support SIM avant tout essai.','The SIM requests its PIN. Check your SIM documents before trying.'),
+        puk:t('SIM bloquée. Demandez le PUK à votre opérateur.','SIM blocked. Ask your carrier for the PUK.'),
+        personalization:t('Le modem demande un code de personnalisation. Contactez le fournisseur d’origine. Ne tentez pas le PIN de la SIM.','Modem personalization code requested. Contact the original provider. Do not try the SIM PIN.'),
+        searching:t('Recherche d’un réseau. Vérifiez la couverture avant de modifier les bandes.','Searching for service. Check coverage before changing bands.'),
+        denied:t('Enregistrement refusé. Vérifiez le forfait et le réseau autorisé auprès de votre opérateur. Ce refus ne prouve pas un verrouillage.','Registration denied. Check subscription and permitted networks with your carrier. A denial alone does not prove a lock.'),
+        unregistered:t('Aucun enregistrement observé. Vérifiez la couverture et la sélection réseau.','No registration observed. Check coverage and network selection.'),
+        roaming_policy:t('Itinérance détectée et désactivée dans les réglages. Vérifiez les frais et les conditions du forfait.','Roaming detected and disabled in settings. Check fees and plan terms.'),
+        registered:t('Enregistrement confirmé. État de la liaison de données inconnu.','Registered. Data link status unknown.'),
+        data_down:t('Enregistré sans liaison de données. Vérifiez l’APN Internet de votre forfait.','Registered without a data link. Check the Internet APN for your plan.'),
+        attached:t('Enregistré avec liaison de données. Aucun test Internet effectué.','Registered with a data link. Internet reachability not tested.')
+      },c.state,t('Diagnostic incomplet. Attendez une nouvelle lecture.','Incomplete diagnosis. Wait for another reading.'));
+      const reg=key=>from({'home network':t('Réseau habituel','Home network'),roaming:t('Itinérance','Roaming'),
+        searching:t('Recherche','Searching'),refused:t('Refusé','Denied'),'not registered':t('Non enregistré','Not registered')},key);
+      const challenge=from({
+        network:t('Code réseau requis','Network code required'),subset:t('Code de sous-réseau requis','Network subset code required'),
+        provider:t('Code fournisseur requis','Provider code required'),corporate:t('Code entreprise requis','Corporate code required'),
+        not_requested:t('Aucun code demandé avec cette SIM','No code requested with this SIM')
+      }, c.lock, t('Indéterminé','Unknown'));
+      const items=[
+        [t('Réseau de service','Serving network'),clean(network.operator)],
+        ['MCC / MNC',/^[0-9]{5,6}$/.test(network.mccmnc) ? network.mccmnc : missing],
+        [t('Verrouillage opérateur','Carrier lock'),challenge],
+        ['LTE / EPS',reg(network.registration)],['5G / 5GS',reg(network.registration5g)]
+      ];
+      if (network.registration==='refused' && Number.isInteger(c.epsReject) && c.epsReject>0 && c.epsReject<=255)
+        items.push([t('Cause de refus LTE','LTE reject cause'),String(c.epsReject)]);
+      return block(t('Diagnostic opérateur','Carrier diagnostics'),note(guidance),rows(items),
+        note(t('Le réseau affiché peut héberger votre opérateur. Une SIM acceptée ne garantit pas la compatibilité avec toutes les SIM.',
+          'The displayed network may host your carrier. One accepted SIM does not prove compatibility with every SIM.')));
+    }
     function mobile(s,g) {
       const l = s.lte || {}, n = s.nr || {}, caInfo = s.ca || {}, lock = s.cellLock || {};
       const ca = Array.isArray(l.bandwidths) && l.bandwidths.length === l.carriers &&
@@ -948,7 +985,7 @@ return view.extend({
       apnIn.value = apnDraft;
       const apnLocked = () => !apnReady || sending || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(apnDraft.trim());
       apnIn.addEventListener('input', () => { apnDraft = apnIn.value; apnApply.disabled = apnLocked(); });
-      const apnPresets = box('flex', ...[['internet','Auto (internet)'],['gprs.swisscom.ch','Swisscom'],['free','Free'],['orange','Orange']].map(([val, lbl]) =>
+      const apnPresets = box('flex', ...[['internet','internet'],['gprs.swisscom.ch','Swisscom'],['free','Free'],['orange','Orange']].map(([val, lbl]) =>
         action((apnDraft.trim()===val?'✓ ':'')+lbl, () => { apnDraft = val; paint(); }, {id:'uw-apn-preset-'+val.replace(/[^a-z0-9]/gi,''), 'aria-pressed':String(apnDraft.trim()===val)})));
       const roamBtn = action(roamVal ? t('Itinérance autorisée (Oui)','Roaming allowed (Yes)') : t('Itinérance bloquée (Non)','Roaming blocked (No)'),
         () => { roamDraft = !roamVal; paint(); }, {id:'uw-roaming-toggle', 'aria-pressed':String(roamVal)});
@@ -956,7 +993,7 @@ return view.extend({
         () => sendAction('apn:'+apnDraft.trim()+':'+(roamVal?1:0)), {id:'uw-apn-apply', class:'uw-submit'});
       apnApply.disabled = apnLocked();
       const apnCard = block(t('APN & Itinérance (1 clic)','APN & Roaming (1-click)'),
-        line(box('muted', t('APN actif : ','Active APN: ') + curApn), box('badge', roamVal ? t('Roaming ON','Roaming ON') : t('Roaming OFF','Roaming OFF'))),
+        line(box('muted', t('APN configuré · ','Configured APN · ') + clean(apnInfo.apn)), box('badge', roamVal ? t('Roaming ON','Roaming ON') : t('Roaming OFF','Roaming OFF'))),
         apnPresets,
         apnIn,
         line(roamBtn, apnApply),
@@ -977,7 +1014,7 @@ return view.extend({
       const tuneShortcut = action(t('Ouvrir les réglages radio','Open radio settings'),()=>{tab='tune';header();paint();});
       tuneShortcut.setAttribute('class','uw-expert-only');
       return [
-        apnCard,
+        carrierPanel(s), apnCard,
         grid(block(g[0][0],rows([...g[0][1].slice(0,4),[t('Accès radio','Radio access'),technology(s)],
             [t('Verrouillage cellule','Cell lock'),lockText],[t('Watchdog WAN','WAN watchdog'),wdText]])),
           block('Modem',rows(g[1][1]),

@@ -92,7 +92,10 @@ mobile_checks() {
 	fi
 	case "$(printf '%s\n' "$reply" | tr -d '\r' | sed -n 's/^+CPIN: *//p')" in
 		READY) report sim ok;;
-		'SIM PIN'|'SIM PUK') report sim warn locked;;
+		'SIM PIN') report sim warn pin_required;;
+		'SIM PUK') report sim warn puk_required;;
+		'PH-NET PIN'|'PH-NET PUK'|'PH-NETSUB PIN'|'PH-NETSUB PUK'|'PH-SP PIN'|'PH-SP PUK'|'PH-CORP PIN'|'PH-CORP PUK')
+			report sim warn personalization_required;;
 		'NOT INSERTED') report sim warn absent;;
 		'NOT READY') report sim warn pending;;
 		*) report sim unknown;;
