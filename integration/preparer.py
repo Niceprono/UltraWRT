@@ -105,6 +105,8 @@ for tool in ('ultra-shield','ultra-shield-lists','ultra-shield-stats','ultra-adg
 patch+=add_file('shield/shield.init','openwrt612/files/etc/init.d/ultra-shield')
 patch+=add_file('shield/shield.rpc',prefix+'libexec/rpcd/ultra-shield')
 patch+=add_file('shield/ultra-shield.json',prefix+'share/rpcd/acl.d/ultra-shield.json','100644')
+patch+=add_file('slots/ultra-slots','openwrt612/files/usr/libexec/rpcd/ultra-slots')
+patch+=add_file('slots/ultra-slots.json','openwrt612/files/usr/share/rpcd/acl.d/ultra-slots.json','100644')
 selection=[{'fonction':options[i][1],'etat':options[i][3],'paquets_a_evaluer':options[i][5]} for i in ids]
 check(all(p in index for f in selection for p in f['paquets_a_evaluer'] if p.startswith(('luci-app-','luci-i18n-'))),'Paquet absent du relevé')
 for name in ['interface-fr.patch','selection.json']: check(not Path(name).exists(),name+' existe déjà')

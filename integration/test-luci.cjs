@@ -14,7 +14,14 @@ let shieldReads=0,shieldQueued=true;
 let shieldData={profile:'standard',enabled:false,active:false,busy:false,rules:0,updated:0,paused:0,auto:false,history:false,
   allow:'',deny:'',adguard:'absent',stats:null,error:''};
 const shieldCalls=[];
+const slotCalls=[];
+let slotData={active:'A',a:[15,1,0,0],b:[14,2,1,1],readonly_b:true};
 const rpc = {declare(spec){
+  if (spec.object==='ultra-slots') {
+    assert.deepEqual(Object.keys(spec),['object','method']);
+    assert(['status','fingerprints'].includes(spec.method));
+    return async (...args)=>{assert.equal(args.length,0);slotCalls.push(spec.method);return slotData;};
+  }
   if (spec.object==='ultra-shield') {
     if (spec.method==='status') {
       assert.deepEqual(spec,{object:'ultra-shield',method:'status'});
@@ -242,7 +249,7 @@ assert.deepEqual(api.readPlaces(),[]);
   find('button','Wi-Fi').click();
   assert(text().includes('Wi-Fi 6 Facile'));assert(text().includes('Activer / Enregistrer le Wi-Fi'));
   find('button','Mobile').click();
-  assert(text().includes('APN & Itinérance'));
+  assert(text().includes('APN & Itinérance'));assert(text().includes('interrupteur physique'));
   assert(text().includes('EN-DC'));assert(text().includes('20 + 15 MHz'));assert(text().includes('PCI 235'));assert(text().includes('B7 · 2600 MHz'));
   assert(text().includes('5G NSA seul (5)'));assert(text().includes('Gel RX détecté'));
   find('button','Radio').click();
@@ -255,13 +262,32 @@ assert.deepEqual(api.readPlaces(),[]);
   find('button','Placement').click();
   assert(text().includes('Radar d’alignement 4G + 5G'));assert(text().includes('Score combiné'));
   find('button','Réseau local').click();
-  assert(text().includes('DMZ / IP Passthrough'));assert(text().includes('192.168.1.50'));
+  assert(text().includes('Redirection IPv4 (DMZ)'));assert(!text().includes('IP Passthrough'));assert(text().includes('192.168.1.50'));
   find('button','Statistiques').click();
   assert(text().includes('RSRP · 4G / 5G'));
   find('button','Système').click();
   assert(text().includes('Maintenance planifiée'));
   assert(text().includes('cake'));assert(text().includes('bbr'));assert(/32\D?768/.test(text()));assert(text().includes('Modem 5G'));
   assert(text().includes('TTL 65'));assert(text().includes('52 ms'));
+  assert.deepEqual(slotCalls,[]);
+  await find('button','Lire les emplacements').click();
+  assert(text().includes('Essais restants'));assert(text().includes('B en lecture seule'));
+  assert(!text().includes('boot_a'));
+  const digest='b'.repeat(64);
+  slotData={...slotData,boot_a:digest,boot_b:'e'.repeat(64),readonly_b:false};
+  selector.value='en';selector.change();
+  await find('button','Calculate boot SHA-256 hashes').click();
+  assert(text().includes('Write protection for B is unconfirmed'));assert(text().includes(digest));
+  assert(!Array.from(prefs.values()).join('').includes(digest));
+  slotData={...slotData,boot_b:'<unsafe>'};
+  await find('button','Calculate boot SHA-256 hashes').click();
+  assert(text().includes('Unable to read slots'));assert(!text().includes(digest));assert(!text().includes('<unsafe>'));
+  slotData={error:'record'};
+  await find('button','Read slots').click();assert(text().includes('Unknown or unreadable'));
+  find('button','Easy').click();assert(!find('button','Read slots'));
+  find('button','Pro').click();assert(!text().includes('Unknown or unreadable'));
+  selector.value='fr';selector.change();
+  assert.deepEqual(slotCalls,['status','fingerprints','fingerprints','status']);
   find('button','SMS').click();
   assert(text().includes('CarrierInfo'));assert(text().includes('Welcome to 5G'));
   const byId=id=>page.all.find(x=>x.attrs.id===id);
@@ -298,6 +324,9 @@ assert.deepEqual(api.readPlaces(),[]);
   type('uw-apn-input','orange');assert.equal(byId('uw-apn-apply').disabled,false);
   find('button','Réseau local').click();
   type('uw-bridge-ip','8.8.8.8');assert.equal(byId('uw-bridge-apply').disabled,true);
+  for(const ip of ['192.168.1.255','192.168.1.999','192.168.999.11']){
+    type('uw-bridge-ip',ip);assert.equal(byId('uw-bridge-apply').disabled,true);
+  }
   type('uw-bridge-ip','192.168.1.60');assert.equal(byId('uw-bridge-apply').disabled,false);
   find('button','Captures').click();
   clock+=15000;await tick();await btn.click();

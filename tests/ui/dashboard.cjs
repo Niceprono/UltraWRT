@@ -41,7 +41,11 @@ const source = fs.readFileSync(path.join(__dirname,
       window.shield={enabled:true,active:true,profile:'standard',auto:true,history:true,allow:'shop.example.org',deny:'',
         rules:8231,updated:Math.floor(base/1000),paused:0,error:'',busy:false,adguard:'absent',
         stats:{total:32,top:[['ads.example.org',20],['other.example.org',12]],hourly:Array.from({length:24},(_,i)=>i%3),daily:Array.from({length:30},(_,i)=>i%2)}};
-      const rpc={declare:spec=>spec.object==='ultra-shield'?async()=>{
+      window.slotReads=[];
+      const rpc={declare:spec=>spec.object==='ultra-slots'?async()=>{
+        window.slotReads.push(spec.method);
+        return {active:'A',a:[15,2,1,1],b:[14,2,1,1],readonly_b:true,boot_a:'e'.repeat(64),boot_b:'f'.repeat(64)};
+      }:spec.object==='ultra-shield'?async()=>{
         if (spec.method!=='status') throw Error('Unexpected Shield write');
         return window.shield;
       }:spec.method==='trial'?async(...args)=>{
@@ -83,6 +87,11 @@ const source = fs.readFileSync(path.join(__dirname,
         for (let i=0;i<11;i++) {
           await nav.nth(i).click();
           if (i===10) await page.locator('#uw-shield-adguard').waitFor();
+          if (i===7) {
+            await page.locator('#uw-slots-fingerprints').click();
+            await page.locator('.uw-digest').first().waitFor();
+            assert.equal(await page.locator('.uw-digest').count(),2);
+          }
           const total = await page.evaluate(()=>document.documentElement.scrollWidth);
           assert(total<=width,locale+' @ '+width+', panel '+i+' overflow: '+total);
           assert(!/NaN|undefined|null/.test(await page.locator('.uw-panel').innerText()));
@@ -98,6 +107,7 @@ const source = fs.readFileSync(path.join(__dirname,
         await page.locator('.uw-top button').click();
       }
     }
+    assert.deepEqual(await page.evaluate(()=>window.slotReads),Array(8).fill('fingerprints'));
     await page.locator('#uw-shield-daily').click();
     assert.equal(await page.locator('.uw-shield-chart > span').count(),30);
     const allow=page.locator('#uw-shield-allow');

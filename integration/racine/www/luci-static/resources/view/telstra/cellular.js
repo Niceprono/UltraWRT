@@ -381,6 +381,7 @@ const css = `
 }
 .uw h2 { font-size:20px; line-height:1.2; font-weight:700; letter-spacing:-.45px }
 .uw h3 { font-size:15px; font-weight:700 }
+.uw .uw-digest { overflow-wrap:anywhere; user-select:all; font:13px monospace }
 .uw .uw-row { border-top:1px solid var(--rule); padding:9px 0; font-size:13px; gap:4px 10px }
 .uw .uw-row:last-child { padding-bottom:0 }
 .uw .uw-row > :last-child { font-weight:600; margin-inline-start:auto }
@@ -574,9 +575,11 @@ return view.extend({
     let peakScore=null, peakRsrp=null, peakSinr=null, basePci=null;
     let apnDraft='', roamDraft=null, dmzMode=null, dmzIpDraft='', schedModeDraft=null, schedHourDraft=null;
     let wifiSsidDraft='', wifiPassDraft='', wifiCountryDraft=null;
+    const slots={data:null,loading:false,error:'',epoch:0};
     const shield = {data:null, draft:null, loading:false, sending:false, message:'', period:'hourly',lastRead:-Infinity};
 
     function header() {
+      if (tab!=='system' || uiMode!=='expert') { slots.epoch++; slots.data=null; slots.error=''; }
       page.lang = lang.code;
       page.setAttribute('class', 'uw' + (dark ? ' uw-dark' : '') + (uiMode === 'simple' ? ' uw-simple' : ''));
       theme.textContent = dark ? t('Mode clair','Light mode') : t('Mode sombre','Dark mode');
@@ -975,7 +978,9 @@ return view.extend({
         apnCard,
         grid(block(g[0][0],rows([...g[0][1].slice(0,4),[t('Accès radio','Radio access'),technology(s)],
             [t('Verrouillage cellule','Cell lock'),lockText],[t('Watchdog WAN','WAN watchdog'),wdText]])),
-          block('Modem',rows(g[1][1]))),
+          block('Modem',rows(g[1][1]),
+            note(t('L’interrupteur physique sélectionne les antennes. Comparez les deux positions au même endroit.',
+              'The physical switch selects the antennas. Compare both settings at the same location.')))),
         expertBlock(t('Agrégation & EN-DC','Carrier aggregation & EN-DC'),
           line(box('hero',comboLabel),
             box(caInfo.endc===true || caInfo.lte_active===true ? 'teal' : 'muted',
@@ -1619,6 +1624,70 @@ return view.extend({
           !win && msgs.length ? lockedCard() : null)
       ].filter(Boolean);
     }
+    // Never hash eMMC from a periodic poll. Discard a snapshot on navigation.
+    async function readSlots(hashes) {
+      if (tab!=='system' || uiMode!=='expert' || simulation || slots.loading) return;
+      const epoch=slots.epoch;
+      slots.loading=true; slots.data=null; slots.error='';
+      paint();
+      try {
+        const data=await rpc.declare({object:'ultra-slots',method:hashes?'fingerprints':'status'})();
+        if (epoch!==slots.epoch) return;
+        const entry=v=>Array.isArray(v) && v.length===4 && v.every((x,i)=>
+          Number.isInteger(x) && x>=0 && x<=[15,3,1,1][i]);
+        const digest=v=>typeof v==='string' && /^[0-9a-f]{64}$/.test(v);
+        if (data?.active!=='A' || !entry(data.a) || !entry(data.b) ||
+            typeof data.readonly_b!=='boolean' || (hashes && (!digest(data.boot_a)||!digest(data.boot_b)))) {
+          slots.error=['target','layout','record','changed','digest'].includes(data?.error)?data.error:'unavailable';
+          return;
+        }
+        slots.data={...data, hashes, now:Date.now()};
+      } catch (e) {
+        if (epoch===slots.epoch) slots.error='unavailable';
+      } finally {
+        slots.loading=false;
+        if (tab==='system' && page.isConnected) paint();
+      }
+    }
+    function slotPanel(sys) {
+      const d=slots.data;
+      const errors={
+        target:t('Démarrage sur A non confirmé.','Boot from A could not be confirmed.'),
+        layout:t('Partitions ou montage de A inattendus.','Unexpected partitions or A mount.'),
+        record:t('Enregistrement misc illisible ou inconnu.','Unknown or unreadable misc record.'),
+        changed:t('L’enregistrement misc a changé. Relisez les emplacements.','The misc record changed. Read the slots again.'),
+        digest:t('Calcul des empreintes interrompu.','Fingerprint calculation interrupted.'),
+        unavailable:t('Lecture indisponible. Vérifiez vos droits LuCI.','Unable to read slots. Check LuCI permissions.')
+      };
+      const controls=box('flex',...[
+        ['status',t('Lire les emplacements','Read slots')],
+        ['fingerprints',t('Calculer les SHA-256 de démarrage','Calculate boot SHA-256 hashes')]
+      ].map(([id,label])=>{
+        const button=action(label,()=>readSlots(id==='fingerprints'),{id:'uw-slots-'+id});
+        button.disabled=slots.loading || simulation;
+        return button;
+      }));
+      const detail=(slot,row)=>box('rows',title(slot),rows([
+        [t('Priorité','Priority'),row[0]],
+        [t('Essais restants','Tries left'),row[2]?t('Non décomptés','Not counted'):row[1]],
+        [t('Succès enregistré','Success flag'),row[2]?t('Oui','Yes'):t('Non','No')]
+      ]));
+      const mismatch=d && sys.slot && sys.slot!==d.active;
+      return block(t('Emplacements A/B','A/B slots'),
+        note(t('Lecture seule. Le calcul facultatif lit 64 Mio sur l’eMMC. Gardez ces empreintes privées.',
+          'Read only. Optional hashing reads 64 MiB from eMMC. Keep these fingerprints private.')),
+        controls,
+        node('div',{role:'status'},simulation?t('Indisponible en simulation.','Unavailable in simulation.'):
+          slots.loading?t('Lecture en cours…','Reading…'):slots.error?errors[slots.error]:
+          mismatch?errors.target:d?t('A actif · relevé à ','A active · snapshot at ')+time(d):''),
+        d && !mismatch ? grid(detail('A',d.a),detail('B',d.b)) : null,
+        d && !mismatch ? box(d.readonly_b?'muted':'warn',d.readonly_b?
+          t('Partitions de secours B en lecture seule.','B recovery partitions are read-only.'):
+          t('Protection en écriture de B non confirmée.','Write protection for B is unconfirmed.')) : null,
+        d && !mismatch && d.hashes ? rows(['boot_a','boot_b'].map(key=>[key,box('digest',d[key])])) : null,
+        d ? note(t('Les indicateurs de misc et les empreintes ne garantissent pas un prochain démarrage.',
+          'Neither the misc flags nor these fingerprints guarantee a successful next boot.')) : null);
+    }
     function advanced(sys,g) {
       const dmzInfo = snapshot.dmz || {}, schedInfo = snapshot.schedule || {}, wifiInfo = snapshot.wifi || {};
       const perf = snapshot.perf || {}, wanInfo = snapshot.wan || {}, rt = snapshot.radioTrial || {};
@@ -1686,19 +1755,20 @@ return view.extend({
         dmzIpIn.value = dmzIpDraft;
         dmzIpIn.addEventListener('input', () => { dmzIpDraft = dmzIpIn.value; dmzApply.disabled = dmzLocked(); });
         const dmzIpOk = () => /^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.([0-9]{1,3}\.)?[0-9]{1,3}\.[1-9][0-9]{0,2}$/.test(dmzIpDraft.trim()) &&
-          /^([1-9][0-9]{0,2}\.){3}[1-9][0-9]{0,2}$/.test(dmzIpDraft.trim());
+          /^([1-9][0-9]{0,2}\.){3}[1-9][0-9]{0,2}$/.test(dmzIpDraft.trim()) &&
+          dmzIpDraft.trim().split('.').every((x,i)=>Number(x)<=(i===3?254:255));
         const dmzApply = action(t('Appliquer le mode','Apply mode'),
           () => sendAction(dmzMode==='dmz' ? 'dmz:'+dmzIpDraft.trim() : 'dmz:0'), {id:'uw-bridge-apply', class:'uw-submit'});
         const dmzLocked = () => !perfReady || sending || (dmzMode==='dmz' && !dmzIpOk());
         dmzApply.disabled = dmzLocked();
-        const dmzCard = block(t('Mode Pont / IP Passthrough (DMZ)','Bridge / IP Passthrough (DMZ)'),
-          line(box('muted', curDmzIp ? t('DMZ actif vers ','DMZ active to ') + clean(curDmzIp) : t('Mode routeur standard (NAT)','Standard router mode (NAT)')),
+        const dmzCard = block(t('Redirection IPv4 (DMZ)','IPv4 forwarding (DMZ)'),
+          line(box('muted', curDmzIp ? t('DMZ configurée vers ','DMZ configured for ') + clean(curDmzIp) : t('Mode routeur standard (NAT)','Standard router mode (NAT)')),
             box('badge', curDmzIp ? 'DMZ' : 'NAT')),
-          note(t('Redirige tout le trafic entrant vers votre propre routeur (UniFi, pfSense, Asus…) tout en gardant LuCI accessible sur le LAN.',
-            'Forwards all incoming traffic to your own router (UniFi, pfSense, etc.) while keeping local LuCI access.')),
+          note(t('Le NAT reste actif. La DMZ redirige le trafic IPv4 entrant reçu du WAN vers un appareil du LAN, ce qui peut exposer ses services. L’opérateur peut bloquer les connexions entrantes.',
+            'NAT stays enabled. DMZ forwards incoming IPv4 traffic received from the WAN to one LAN device and may expose its services. Your carrier may block incoming connections.')),
           box('flex',
             action((dmzMode==='router'?'✓ ':'')+t('Routeur standard (NAT)','Standard router (NAT)'), ()=>{dmzMode='router';paint();}, {id:'uw-bridge-router','aria-pressed':String(dmzMode==='router')}),
-            action((dmzMode==='dmz'?'✓ ':'')+t('DMZ / IP Passthrough','DMZ / IP Passthrough'), ()=>{dmzMode='dmz';paint();}, {id:'uw-bridge-dmz','aria-pressed':String(dmzMode==='dmz')})),
+            action((dmzMode==='dmz'?'✓ ':'')+'DMZ', ()=>{dmzMode='dmz';paint();}, {id:'uw-bridge-dmz','aria-pressed':String(dmzMode==='dmz')})),
           dmzMode==='dmz' ? dmzIpIn : null,
           dmzApply,
           perfReady ? null : lockedCard());
@@ -1785,6 +1855,7 @@ return view.extend({
       cakeIn.setAttribute('class','uw-expert-only');
       return [
         sysVersions,
+        uiMode==='expert' ? slotPanel(sys) : null,
         block(t('Performances & optimisation','Performance & tuning'),rows([
           [t('Profil actif','Active profile'), profLabels[perf.profile] || clean(perf.profile)],
           [t('Congestion TCP','TCP congestion'), clean(perf.tcp_cc)],

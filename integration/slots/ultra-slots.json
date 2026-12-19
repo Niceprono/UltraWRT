@@ -1,0 +1,6 @@
+{
+  "ultrawrt-slots": {
+    "description": "Read Meteor2 slot metadata and boot partition fingerprints",
+    "read": {"ubus": {"ultra-slots": ["status", "fingerprints"]}}
+  }
+}

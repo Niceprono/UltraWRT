@@ -208,6 +208,15 @@ check([line.strip() for line in shield_rpc.splitlines() if line.lstrip().startsw
       ["""list:) echo '{"status":{},"submit":{"action":"","profile":"","allow":"","deny":"","auto":"","history":""}}'; exit 0;;"""],
       'Méthodes Shield inattendues')
 
+slots = json.loads(regular('usr/share/rpcd/acl.d/ultra-slots.json').read_text())
+check(set(slots) == {'ultrawrt-slots'}, 'Groupe des emplacements inattendu')
+group = slots['ultrawrt-slots']
+check(set(group) == {'description','read'} and group['read'] == {'ubus': {'ultra-slots': ['status','fingerprints']}},
+      'ACL des emplacements trop large')
+slot_rpc = regular('usr/libexec/rpcd/ultra-slots').read_text()
+check([line.strip() for line in slot_rpc.splitlines() if line.lstrip().startswith('list:')] ==
+      ["""list:) echo '{"status":{},"fingerprints":{}}'; exit 0;;"""], 'Méthodes des emplacements inattendues')
+
 # Retirer les écouteurs existants et imposer une seule instance locale.
 web = regular('etc/config/uhttpd')
 lines = []

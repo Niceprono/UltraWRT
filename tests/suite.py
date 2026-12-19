@@ -142,6 +142,17 @@ def integration(upstream):
             if not name.endswith('.json'):
                 assert installed.stat().st_mode & 0o111
                 run('sh','-n',installed)
+        packaged_tools = [
+            ('slots/ultra-slots','usr/libexec/rpcd/ultra-slots'),
+            ('slots/ultra-slots.json','usr/share/rpcd/acl.d/ultra-slots.json'),
+        ]
+        for file, path in packaged_tools:
+            installed = tree/'openwrt612/files'/path
+            assert installed.read_bytes() == (INT/file).read_bytes()
+            executable = not file.endswith(('.json','.config'))
+            assert bool(installed.stat().st_mode & 0o111) == executable
+            if executable:
+                run('sh','-n',installed)
         for path in (INT/'racine').rglob('*'):
             if path.is_file():
                 copy = tree/'full/cell'/path.relative_to(INT/'racine')
@@ -183,6 +194,7 @@ def main():
     run(*py,'-m','unittest','discover','-s','tests/security')
     for test in ('test_shield.py','test_shield_stats.py','test_shield_lists.py','test_adguard.py'):
         run(*py, 'tests/'+test)
+    run(*py, 'tests/test_slots.py')
     run('node','integration/test-luci.cjs')
     for file in sorted([ROOT/"tests/qemu-user.sh",*INT.rglob('*.sh'),INT/'racine/usr/libexec/rpcd/telstra-cell',
                         INT/'mobile/ultra-radio',INT/'mobile/ultra-mobile',INT/'mobile/ultra-tune',INT/'extensions/ultra-extensions',

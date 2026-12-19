@@ -1,0 +1,117 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Fixed, read-only RPCs. Never accept a path, a device number or a command.
+set -u
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[ "$#" = 1 ] && [ "$1" = list ] || [ "$#" = 2 ] || exit 2
+case "${1:-}:${2:-}" in
+list:) echo '{"status":{},"fingerprints":{}}'; exit 0;;
+call:status|call:fingerprints) ;;
+*) exit 2;;
+esac
+exec 2>/dev/null
+fail() { printf '{"error":"%s"}\n' "$1"; exit 0; }
+
+target() {
+	[ "$(uname -m)" = aarch64 ] &&
+	tr '\000' '\n' </proc/device-tree/compatible | awk '
+		$0=="telstra,meteor2" { t++ }
+		$0=="mediatek,mt6890" { m++ }
+		END { exit !(t==1 && m==1) }' &&
+	awk '{
+		for(i=1; i<=NF; i++) {
+			if ($i ~ /^bootslot=/ && (++s>1 || $i!="bootslot=a")) wrong=1
+			if ($i ~ /^root=/ && (++r>1 || $i!="root=/dev/mmcblk0p28")) wrong=1
+		}
+	} END {exit !(s==1 && r==1 && !wrong)}' /proc/cmdline
+}
+
+# /dev must point to the same device numbers as sysfs. BusyBox stat is optional.
+partition() {
+	local path dev num
+	path=/sys/class/block/mmcblk0p$1
+	dev=/dev/mmcblk0p$1
+	[ -b "$dev" ] && [ ! -L "$dev" ] || return 1
+	num=$(ls -ln "$dev" | awk '
+		NR==1 && $1~/^b/ {
+			id=$5
+			if(id~/^[0-9]+,$/) id=id $6
+			if(id~/^[0-9]+,[0-9]+$/) {sub(/,/,":",id);print id}
+		}') || return 1
+	[ -n "$num" ] && [ "$num" = "$(cat "$path/dev")" ]
+}
+# Same geometry guard as slotA-ipv6-trial.sh, checked in tests/test_slots.py.
+layout() {
+awk '
+BEGIN {
+    spec[1]="misc:64:1024"
+    spec[26]="boot_a:552000:65536"; spec[28]="rootfs_a:618560:524288"
+    spec[39]="boot_b:1345600:65536"; spec[41]="rootfs_b:1412160:524288"
+    spec[27]="rootfs_sig_a::1024"; spec[40]="rootfs_sig_b::1024"
+    for (p in spec) { split(spec[p],a,":"); names[a[1]]=p }
+}
+FNR==1 {
+    files++
+    dir=FILENAME; sub(/uevent$/,"",dir)
+    p=dir; sub(/^.*mmcblk0p/,"",p); sub(/\/$/,"",p)
+    if (p !~ /^[1-9][0-9]*$/ || seen[p]++) bad=1
+    if ((getline start < (dir "start")) != 1 || (getline size < (dir "size")) != 1 ||
+        start !~ /^[1-9][0-9]*$/ || size !~ /^[1-9][0-9]*$/) bad=1
+    close(dir "start"); close(dir "size")
+    for (i in spec) {
+        split(spec[i],a,":")
+        if (i==p) {
+            if ((a[2]!="" && a[2]!=start) || a[3]!=size) bad=1
+        } else if (a[2]!="" && start+0<a[2]+a[3] && start+size>a[2]+0) bad=1
+    }
+}
+/^PARTNAME=/ {
+    name=substr($0,10)
+    if ((name in names || p in spec) && (!(name in names) || names[name]!=p || found[p]++)) bad=1
+}
+END {
+    for (p in spec) if (!(p in found)) bad=1
+    if (bad || files!=ARGC-1) exit 1
+}' /sys/class/block/mmcblk0p*/uevent || return 1
+	for n in 1 26 27 28 39 40 41; do partition "$n" || return 1; done
+	awk -v id="$(cat /sys/class/block/mmcblk0p28/dev)" '
+		$5=="/rom" {n++; if($3==id && $6~/^ro(,|$)/ && / - squashfs /) ok++}
+		END {exit !(n==1 && ok==1)}' /proc/self/mountinfo
+}
+record() {
+	hexdump -v -s 2048 -n 16 -e '1/1 "%02x"' /dev/mmcblk0p1
+}
+digest() {
+	local line
+	line=$(timeout 5 sha256sum "/dev/mmcblk0p$1") || return 1
+	line=${line%% *}
+	[ "${#line}" = 64 ] || return 1
+	case "$line" in *[!a-f0-9]*) return 1;; esac
+	printf '%s' "$line"
+}
+
+target || fail target
+layout || fail layout
+first=$(record) || fail record
+# Same known records as slotA-ipv6-trial.sh. The loaded slot and the priorities
+# in misc are distinct observations, especially during a pending restart.
+case "$first" in
+	00414230000000000f0201010e020101) a='15,2,1,1'; b='14,2,1,1';;
+	00414230000000000f0[0-3]00000e020101)
+		tries=${first#00414230000000000f0}
+		a="15,${tries%00000e020101},0,0"; b='14,2,1,1';;
+	00414230000000000e0201010f020101) a='14,2,1,1'; b='15,2,1,1';;
+	0041423000000000000000000f020101) a='0,0,0,0'; b='15,2,1,1';;
+	*) fail record;;
+esac
+hashes=''
+if [ "$2" = fingerprints ]; then
+	ha=$(digest 26) && hb=$(digest 39) || fail digest
+	hashes=",\"boot_a\":\"$ha\",\"boot_b\":\"$hb\""
+fi
+ro=true
+for n in 39 40 41; do
+	[ "$(cat "/sys/class/block/mmcblk0p$n/ro")" = 1 ] || ro=false
+done
+last=$(record) && [ "$first" = "$last" ] || fail changed
+printf '{"active":"A","a":[%s],"b":[%s],"readonly_b":%s%s}\n' "$a" "$b" "$ro" "$hashes"

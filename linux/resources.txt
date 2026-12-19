@@ -34,3 +34,5 @@ integration/shield/ultra-shield
 integration/shield/ultra-shield-lists
 integration/shield/ultra-shield-stats
 integration/shield/ultra-shield.json
+integration/slots/ultra-slots
+integration/slots/ultra-slots.json
