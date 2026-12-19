@@ -10,7 +10,19 @@ assert(!acl['luci-app-telstra-cell'].write);
 
 let calls = 0, answer, tick, clock = 0;
 const wifiCalls=[]; let wifiAnswer={applied:true};
+let shieldReads=0,shieldQueued=true;
+let shieldData={profile:'standard',enabled:false,active:false,busy:false,rules:0,updated:0,paused:0,auto:false,history:false,
+  allow:'',deny:'',adguard:'absent',stats:null,error:''};
+const shieldCalls=[];
 const rpc = {declare(spec){
+  if (spec.object==='ultra-shield') {
+    if (spec.method==='status') {
+      assert.deepEqual(spec,{object:'ultra-shield',method:'status'});
+      return async()=>{shieldReads++; if (shieldData instanceof Error) throw shieldData; return {...shieldData};};
+    }
+    assert.deepEqual(spec,{object:'ultra-shield',method:'submit',params:['action','profile','allow','deny','auto','history']});
+    return async(...args)=>{shieldCalls.push(args);return {queued:shieldQueued};};
+  }
   if (spec.method==='wifi') {
     assert.deepEqual(spec,{object:'ultra-radio',method:'wifi',params:['settings']});
     return async s => {wifiCalls.push(s);if (wifiAnswer instanceof Error) throw wifiAnswer;return wifiAnswer;};
@@ -291,6 +303,54 @@ assert.deepEqual(api.readPlaces(),[]);
   clock+=15000;await tick();await btn.click();
   assert.equal(calls,12);
   assert(text().includes('Aucune capture'));
+  assert.equal(shieldReads,0);
+  const dns=id=>byId('uw-shield-'+id);
+  find('button','Mode Easy').click();
+  await find('button','Shield').click();
+  assert.equal(shieldReads,1); assert(!dns('adguard')); assert(!dns('pause'));
+  assert.equal(dns('history').attrs['aria-pressed'],'false');
+  for (const input of ['https://bad.net','evil.com;cmd','*.domain.org','home.arpa','a.local','a.test','a.lan','a.invalid','a.localhost',
+    '127.0.0.1','-bad.org','bad-.org','a'.repeat(64)+'.org',Array.from({length:65},(_,i)=>i+'.org').join(',')]) {
+    type('uw-shield-allow',input);
+    assert(dns('enable').disabled,input);
+    await dns('enable').click();
+  }
+  assert.equal(shieldCalls.length,0);
+  type('uw-shield-allow','Shop.Example.org\nshop.example.org');
+  type('uw-shield-deny','shop.example.org');
+  assert(dns('enable').disabled);
+  type('uw-shield-deny','ads.example.org');
+  dns('auto').click(); dns('history').click(); dns('family').click();
+  clock+=10000; await tick(); assert.equal(calls,12); assert.equal(shieldReads,2);
+  assert.equal(dns('deny').value,'ads.example.org');
+  windowMock.confirm=()=>false;await dns('enable').click();assert.equal(shieldCalls.length,0);
+  windowMock.confirm=()=>true;
+  shieldData.busy=true;
+  await dns('enable').click();
+  assert.deepEqual(shieldCalls.pop(),['enable','family','shop.example.org','ads.example.org','1','1']);
+  assert(dns('enable').disabled);assert(!text().includes('Filtrage actif'));
+  Object.assign(shieldData,{busy:false,enabled:true,active:true,profile:'family',history:true,rules:1234,
+    stats:{total:2,hourly:Array(24).fill(0),daily:Array(30).fill(0),top:[['ads.example.org',2],['<b>Unsafe</b>',3]]}});
+  await btn.click();assert(text().includes('Filtrage actif'));assert(text().includes('ads.example.org'));assert(!text().includes('Unsafe'));
+  for (const op of ['clear','refresh','pause','disable']) {
+    await dns(op).click();assert.deepEqual(shieldCalls.pop(),[op,'standard','','','0','0']);
+  }
+  shieldData.paused=900;shieldData.active=false;
+  await btn.click();assert(text().includes('15 min'));assert(!dns('pause'));
+  await dns('resume').click();assert.deepEqual(shieldCalls.pop(),['resume','standard','','','0','0']);
+  find('button','Mode Pro').click();dns('adguard').click();
+  assert(dns('enable').disabled);assert(!dns('deny'));
+  shieldData.adguard='ready';shieldData.paused=0;
+  await btn.click();shieldQueued=false;await dns('enable').click();
+  assert.deepEqual(shieldCalls.pop(),['enable','adguard','','','0','0']);assert(text().includes('Demande refusée'));
+  shieldQueued=true;await dns('enable').click();
+  shieldData.profile='adguard';shieldData.error='recovered';shieldData.history=false;
+  await btn.click();find('button','Mode Easy').click();
+  assert(text().includes('Retour au DNS classique'));assert(!dns('enable'));assert(!dns('disable'));
+  selector.value='en';selector.change();assert(text().includes('Standard DNS restored'));
+  shieldData=new Error();await btn.click();assert(text().includes('Shield unavailable'));assert(!dns('enable'));
+  assert(!JSON.stringify([...prefs]).includes('example.org'));
+  find('button','Mobile').click();clock+=10000;const n=shieldReads;await tick();assert.equal(shieldReads,n);
   page.isConnected=false;await tick();assert.equal(tick,null);
-  console.log('OK · ACL, 5 lectures simulées, FR/EN, polling, débits, CPU, placement, CSV');
+  console.log('OK · ACL, FR/EN, polling, débits, CPU, placement, CSV, Shield et AdGuard');
 })().catch(e=>{console.error(e);process.exitCode=1;});

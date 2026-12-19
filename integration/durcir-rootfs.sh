@@ -197,6 +197,17 @@ trial_rpc = regular('usr/libexec/rpcd/ultra-radio').read_text()
 check([line.strip() for line in trial_rpc.splitlines() if line.lstrip().startswith('list:')] ==
       ["""list:) echo '{"trial":{"proposal":"","window":""},"wifi":{"settings":""}}'; exit 0;;"""], "Méthodes des essais inattendues")
 
+shield = json.loads(regular('usr/share/rpcd/acl.d/ultra-shield.json').read_text())
+check(set(shield) == {'ultrawrt-shield-status', 'ultrawrt-shield-control'}, 'Groupes Shield inattendus')
+for name, access, method in [('status','read','status'), ('control','write','submit')]:
+    group = shield['ultrawrt-shield-' + name]
+    check(set(group) == {'description', access} and group[access] == {'ubus': {'ultra-shield': [method]}},
+          'ACL DNS trop large')
+shield_rpc = regular('usr/libexec/rpcd/ultra-shield').read_text()
+check([line.strip() for line in shield_rpc.splitlines() if line.lstrip().startswith('list:')] ==
+      ["""list:) echo '{"status":{},"submit":{"action":"","profile":"","allow":"","deny":"","auto":"","history":""}}'; exit 0;;"""],
+      'Méthodes Shield inattendues')
+
 # Retirer les écouteurs existants et imposer une seule instance locale.
 web = regular('etc/config/uhttpd')
 lines = []

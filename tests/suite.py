@@ -72,6 +72,17 @@ def integration(upstream):
         run('git','apply',patch,cwd=tree)
         assert '6.12.118' not in (tree/'openwrt612/build-mac.sh').read_text()
         assert 'V=6.12.122' in (tree/'openwrt612/make-stub-apk.sh').read_text()
+        config = (tree/'openwrt612/build-in-container.sh').read_text()
+        assert 'S99ultra-shield' in config and 'K10ultra-shield' in config and 'P="$P curl ' in config
+        targets = {'shield.init':'etc/init.d/ultra-shield', 'shield.rpc':'usr/libexec/rpcd/ultra-shield',
+                   'ultra-shield.json':'usr/share/rpcd/acl.d/ultra-shield.json'}
+        for name in ('ultra-shield','ultra-shield-lists','ultra-shield-stats','ultra-adguard',*targets):
+            source = INT/'shield'/name
+            installed = tree/'openwrt612/files'/targets.get(name,'usr/sbin/'+name)
+            assert (package/'integration/shield'/name).read_bytes() == installed.read_bytes() == source.read_bytes()
+            if not name.endswith('.json'):
+                assert installed.stat().st_mode & 0o111
+                run('sh','-n',installed)
         for path in (INT/'racine').rglob('*'):
             if path.is_file():
                 copy = tree/'full/cell'/path.relative_to(INT/'racine')
@@ -111,6 +122,8 @@ def main():
         run(*py,script)
     run(*py,'integration/mobile/test_mobile.py',upstream)
     run(*py,'-m','unittest','discover','-s','tests/security')
+    for test in ('test_shield.py','test_shield_stats.py','test_shield_lists.py','test_adguard.py'):
+        run(*py, 'tests/'+test)
     run('node','integration/test-luci.cjs')
     for file in sorted([ROOT/"tests/qemu-user.sh",*INT.rglob('*.sh'),INT/'racine/usr/libexec/rpcd/telstra-cell',
                         INT/'mobile/ultra-radio',INT/'mobile/ultra-mobile',INT/'mobile/ultra-tune',INT/'extensions/ultra-extensions',

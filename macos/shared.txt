@@ -29,3 +29,10 @@ src/resources/integration/mobile/ultra-radio.json integration/mobile/ultra-radio
 src/resources/integration/mobile/ultra-cell.c integration/mobile/ultra-cell.c
 src/resources/integration/mobile/plmn.tsv integration/mobile/plmn.tsv
 src/resources/integration/kernel/build-local.sh integration/kernel/build-local.sh
+src/resources/integration/shield/shield.init integration/shield/shield.init
+src/resources/integration/shield/shield.rpc integration/shield/shield.rpc
+src/resources/integration/shield/ultra-adguard integration/shield/ultra-adguard
+src/resources/integration/shield/ultra-shield integration/shield/ultra-shield
+src/resources/integration/shield/ultra-shield-lists integration/shield/ultra-shield-lists
+src/resources/integration/shield/ultra-shield-stats integration/shield/ultra-shield-stats
+src/resources/integration/shield/ultra-shield.json integration/shield/ultra-shield.json

@@ -27,3 +27,10 @@ integration/mobile/ultra-radio.json
 integration/mobile/ultra-cell.c
 integration/mobile/plmn.tsv
 integration/kernel/build-local.sh
+integration/shield/shield.init
+integration/shield/shield.rpc
+integration/shield/ultra-adguard
+integration/shield/ultra-shield
+integration/shield/ultra-shield-lists
+integration/shield/ultra-shield-stats
+integration/shield/ultra-shield.json

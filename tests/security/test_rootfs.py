@@ -42,6 +42,9 @@ option days 397
     mobile = repo / 'integration/mobile'
     put('usr/share/rpcd/acl.d/ultra-radio.json', (mobile/'ultra-radio.json').read_text())
     put('usr/libexec/rpcd/ultra-radio', (mobile/'ultra-radio').read_text())
+    shield = repo / 'integration/shield'
+    put('usr/share/rpcd/acl.d/ultra-shield.json', (shield/'ultra-shield.json').read_text())
+    put('usr/libexec/rpcd/ultra-shield', (shield/'shield.rpc').read_text())
     put(acl, (repo / 'integration/racine' / acl).read_text())
     put(rpc, (repo / 'integration/racine' / rpc).read_text())
     (root / 'etc/rc.d').mkdir()
@@ -103,6 +106,11 @@ class Policy(unittest.TestCase):
                 path.touch()
                 self.validate(False)
                 path.unlink()
+
+    def test_shield_privileges(self):
+        acl_path = self.root/'usr/share/rpcd/acl.d/ultra-shield.json'
+        acl_path.write_text(acl_path.read_text().replace('["status"]','["status","submit"]'))
+        self.validate(False)
 
     def test_trial_acl(self):
         path=self.root/'usr/share/rpcd/acl.d/ultra-radio.json'

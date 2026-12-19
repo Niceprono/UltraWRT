@@ -28,7 +28,11 @@ builder='openwrt612/build-in-container.sh'
 before=(src/builder).read_text(encoding='utf-8')
 anchor='P="$P fping"'
 check(before.count(anchor)==1,'Dépendances modifiées')
-new=before.replace(anchor,'P="$P '+' '.join(translation)+'"\n'+anchor)
+new=before.replace(anchor,'P="$P curl '+' '.join(translation)+'"\n'+anchor)
+startup='for s in 05telstra-data'
+check(new.count(startup)==1, 'Séquence de démarrage inattendue')
+new=new.replace(startup, 'ln -s ../init.d/ultra-shield "$R/etc/rc.d/S99ultra-shield"\n'
+                'ln -s ../init.d/ultra-shield "$R/etc/rc.d/K10ultra-shield"\n'+startup)
 updates={builder:new}
 for f in (acl,menu,js,'usr/libexec/rpcd/telstra-cell'): updates['full/cell/'+f]=(root/f).read_text(encoding='utf-8')
 def diff(k,v):
@@ -38,7 +42,8 @@ patch+=(base/'mobile/passive-monitor.patch').read_text(encoding='utf-8')
 def add_file(source, target, mode='100755'):
     check(not (src/target).exists(), 'Outil déjà présent en amont')
     content=(base/source).read_text(encoding='utf-8')
-    check((mode=='100644' or content.startswith('#!/bin/sh\n')) and content.endswith('\n'), 'Script incomplet')
+    check((mode=='100644' or content.startswith('#!/bin/sh\n') or
+           (source=='shield/shield.init' and content.startswith('#!/bin/sh /etc/rc.common\n'))) and content.endswith('\n'), 'Script incomplet')
     return (f'diff --git a/{target} b/{target}\nnew file mode {mode}\n' +
             ''.join(difflib.unified_diff([],content.splitlines(True),'/dev/null','b/'+target)))
 prefix='openwrt612/files/usr/'
@@ -73,6 +78,11 @@ marker='# 3. MT7915 firmware'
 check(stage.count(marker)==1,'Étape de préparation introuvable')
 patch+=diff(mac,stage.replace(marker,'[ ! -x out/ultra-cell ] || cp -a out/ultra-cell "$R/usr/libexec/telstra/ultra-cell"\n'+marker))
 patch+=add_file('extensions/ultra-extensions', prefix+'sbin/ultra-extensions')
+for tool in ('ultra-shield','ultra-shield-lists','ultra-shield-stats','ultra-adguard'):
+    patch+=add_file('shield/'+tool, prefix+'sbin/'+tool)
+patch+=add_file('shield/shield.init','openwrt612/files/etc/init.d/ultra-shield')
+patch+=add_file('shield/shield.rpc',prefix+'libexec/rpcd/ultra-shield')
+patch+=add_file('shield/ultra-shield.json',prefix+'share/rpcd/acl.d/ultra-shield.json','100644')
 selection=[{'fonction':options[i][1],'etat':options[i][3],'paquets_a_evaluer':options[i][5]} for i in ids]
 check(all(p in index for f in selection for p in f['paquets_a_evaluer'] if p.startswith(('luci-app-','luci-i18n-'))),'Paquet absent du relevé')
 for name in ['interface-fr.patch','selection.json']: check(not Path(name).exists(),name+' existe déjà')

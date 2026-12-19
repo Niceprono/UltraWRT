@@ -442,6 +442,25 @@ const css = `
 .uw .uw-reception { display:grid; grid-template-columns:minmax(35px,1fr) auto; gap:12px; align-items:center }
 .uw .uw-reception .uw-bar { height:7px }
 .uw .uw-rf .uw-reception strong { font-size:14px }
+.uw .uw-shield-mark { display:flex; align-items:center; gap:12px }
+.uw .uw-shield-mark svg { flex:none; color:var(--muted) }
+.uw .uw-shield-mark svg.uw-on { color:var(--teal) }
+.uw .uw-shield-profiles { display:grid; gap:8px; grid-template-columns:repeat(auto-fit,minmax(min(148px,100%),1fr)) }
+.uw .uw-shield-profiles button { display:grid; text-align:start; justify-content:stretch; padding:12px; gap:4px }
+.uw .uw-shield-profiles button span { font-size:12px; font-weight:450 }
+.uw .uw-shield-profiles button strong { display:block; font-size:14px; font-weight:700; margin-bottom:4px }
+.uw .uw-shield-profiles button[aria-pressed=true] strong::after { content:" ✓" }
+.uw .uw-shield-switches button::before { content:""; border:1px solid var(--muted); border-radius:4px; width:14px; line-height:14px; height:14px }
+.uw .uw-shield-switches button[aria-pressed=true]::before { content:"✓"; background:var(--teal); border-color:var(--teal); color:var(--paper) }
+.uw .uw-shield-domains { display:grid; gap:6px; font-size:13px; font-weight:600; color:var(--ink); margin:0 }
+.uw .uw-shield-domains textarea {
+  background:var(--elev); border:1px solid var(--rule); border-radius:10px; resize:vertical; width:100%;
+  padding:10px; color:var(--ink); min-height:84px; font:14px/1.45 monospace; margin:0;
+}
+.uw .uw-shield-domains textarea:focus-visible { outline:3px solid var(--blue); outline-offset:2px }
+.uw .uw-shield-domains textarea[aria-invalid=true] { border-color:var(--bad) }
+.uw .uw-shield-chart { display:flex; align-items:flex-end; height:104px; gap:3px; border-bottom:1px solid var(--rule) }
+.uw .uw-shield-chart > span { flex:1; background:var(--teal); border-radius:3px 3px 0 0 }
 @container (max-width:440px) {
   .uw .uw-cap { gap:10px; padding:12px }
   .uw .uw-tools button { padding-inline:8px }
@@ -532,11 +551,13 @@ return view.extend({
     const modeExpertBtn = action('', () => { uiMode = 'expert'; saveUiMode('expert'); header(); paint(); }, {id:'uw-mode-expert'});
     const modeSwitch = box('mode-toggle', modeSimpleBtn, modeExpertBtn);
     const stamp = box('stamp uw-flex uw-split', status, box('flex', modeSwitch, auto, refresh));
-    const tabs = ['home','mobile','tune','place','wifi','lan','stats','system','captures','sms'];
+    const tabs = ['home','mobile','tune','place','wifi','lan','stats','system','captures','sms','shield'];
     const buttons = tabs.map(id => action('', () => {
       if (tab==='captures' && id!==tab) {resetCapture();previous=null;}
+      if (tab==='shield' && id!==tab) { shield.data=null; shield.draft=null; shield.message=''; previous=null; }
       review=''; tab = id;
       header();
+      if (id==='shield') return readShield();
       paint();
       if (!snapshot && !busy && live && tab!=='captures') read();
     }, {'data-tab':id}));
@@ -553,6 +574,7 @@ return view.extend({
     let peakScore=null, peakRsrp=null, peakSinr=null, basePci=null;
     let apnDraft='', roamDraft=null, dmzMode=null, dmzIpDraft='', schedModeDraft=null, schedHourDraft=null;
     let wifiSsidDraft='', wifiPassDraft='', wifiCountryDraft=null;
+    const shield = {data:null, draft:null, loading:false, sending:false, message:'', period:'hourly',lastRead:-Infinity};
 
     function header() {
       page.lang = lang.code;
@@ -568,7 +590,7 @@ return view.extend({
       stamp.hidden = tab==='captures';
       nav.setAttribute('aria-label', t('Sections UltraWRT','UltraWRT sections'));
       const labels = [t('Vue d’ensemble','Overview'),t('Mobile','Mobile'),t('Radio','Radio'),t('Placement','Placement'),
-        'Wi-Fi',t('Réseau local','LAN'),t('Statistiques','Statistics'),t('Système','System'),t('Captures','Captures'),'SMS'];
+        'Wi-Fi',t('Réseau local','LAN'),t('Statistiques','Statistics'),t('Système','System'),t('Captures','Captures'),'SMS','Shield'];
       const smsUsed = snapshot?.sms?.used;
       buttons.forEach((b,i) => {
         b.textContent = labels[i];
@@ -1379,6 +1401,204 @@ return view.extend({
           ['status/realtime/bandwidth',t('Trafic des interfaces','Interface traffic')]])
       ];
     }
+    // Shield is independent of the cellular snapshot. Never poll DNS data on other tabs.
+    async function readShield() {
+      if (shield.loading || shield.sending) { paint(); return; }
+      shield.loading=true;
+      shield.lastRead=performance.now();
+      if (!shield.data) paint();
+      try {
+        const data=await rpc.declare({object:'ultra-shield',method:'status'})();
+        if (!data || !['standard','strict','family','adguard'].includes(data.profile) ||
+            !['enabled','active','auto','history','busy'].every(k=>typeof data[k]==='boolean') ||
+            !['allow','deny'].every(k=>typeof data[k]==='string') || !counter(data.paused)) throw Error();
+        if (tab==='shield') {
+          shield.data=data;
+          if (!shield.draft?.dirty) shield.draft={
+            profile:data.profile,auto:data.auto,history:data.history,
+            allow:data.allow.split(',').join('\n'),deny:data.deny.split(',').join('\n')
+          };
+        }
+      } catch (e) { shield.data=null; }
+      finally {
+        shield.loading=false;
+        if (tab==='shield' && page.isConnected) paint();
+      }
+    }
+    async function sendShield(verb,question,args=['standard','','','0','0']) {
+      if (tab!=='shield' || !page.isConnected || !shield.data || shield.data.busy ||
+          shield.loading || shield.sending || !window.confirm(question)) return;
+      shield.sending=true;
+      shield.message='';
+      paint();
+      try {
+        const submit=rpc.declare({object:'ultra-shield',method:'submit',
+          params:['action','profile','allow','deny','auto','history']});
+        const res=await submit(verb,...args);
+        if (res?.queued!==true) shield.message='rejected';
+        else if (verb==='enable' && shield.draft) shield.draft.dirty=false;
+      } catch (e) { shield.message='unknown'; }
+      finally { shield.sending=false; }
+      // Only a fresh status can attest to the result. Never treat "queued" as "enabled".
+      if (tab==='shield' && page.isConnected) await readShield();
+    }
+    function shieldHistory(stats) {
+      if (!stats || !counter(stats.total)) return note(t('Statistiques indisponibles.','Statistics unavailable.'));
+      const hourly=shield.period==='hourly', values=stats[shield.period];
+      const period=(id,label)=>action(label,()=>{ shield.period=id; paint(); },
+        {id:'uw-shield-'+id,'aria-pressed':String(shield.period===id)});
+      const chart=box('plot');
+      if (Array.isArray(values) && values.length===(hourly?24:30) && values.every(counter)) {
+        const peak=Math.max(...values);
+        const labels=values.map((v,i)=>(i-values.length+1)+' '+(hourly?'h':t('j','d'))+' · '+fmt(v));
+        chart.append(line(box('muted',t('Maximum','Peak')+' · '+fmt(peak)),box('muted','UTC')),
+          node('div',{'class':'uw-shield-chart',role:'img','aria-label':labels.join(', ')},
+            ...values.map((n,i)=>node('span',{title:labels[i],style:'height:'+(peak?n*100/peak:0)+'%'}))),
+          line(box('muted',hourly?t('−23 h','−23 h'):t('−29 j','−29 d')),box('muted',t('Maintenant','Now'))));
+      } else chart.appendChild(note(t('Historique indisponible.','History unavailable.')));
+      const top=Array.isArray(stats.top) ? stats.top.slice(0,10).filter(row=>Array.isArray(row) &&
+        typeof row[0]==='string' && /^[a-z0-9.-]{1,253}$/i.test(row[0]) && counter(row[1])) : [];
+      return box('grid',
+        block(t('Requêtes DNS bloquées','Blocked DNS queries'),
+          line(box('hero',fmt(stats.total)),box('flex uw-tools',period('hourly','24 h'),period('daily',t('30 jours','30 days')))),
+          chart,note(t('Total depuis le dernier effacement ou redémarrage.','Total since last reset or reboot.'))),
+        block(t('Domaines les plus bloqués','Most blocked domains'),
+          top.length ? rows(top.map(([domain,n])=>[domain,fmt(n)])) : note(t('Aucun domaine à afficher.','No domains to show.'))));
+    }
+    function shieldView() {
+      const s=shield.data, d=shield.draft;
+      const pending=shield.sending || s?.busy;
+      refresh.disabled=shield.loading || shield.sending;
+      status.textContent=pending ? t('Shield · traitement en cours…','Shield · processing…') :
+        shield.loading ? t('Lecture de Shield…','Reading Shield…') :
+        s ? t('Shield · état du filtrage DNS','Shield · DNS filtering status') : t('Shield indisponible','Shield unavailable');
+      if (!s || !d) return [block('UltraWRT Shield',note(shield.loading ?
+        t('Lecture du service DNS…','Reading DNS service…') :
+        t('Vérifiez le service Shield et les droits LuCI, puis actualisez.','Check the Shield service and LuCI permissions, then refresh.')))];
+      const pro=uiMode==='expert', advanced=s.profile==='adguard', paused=s.paused>0;
+      const labels={standard:'Standard',strict:'Strict',family:t('Famille','Family'),adguard:'AdGuard Home'};
+      const msg={
+        download:t('Échec de la mise à jour des listes. Vérifiez la connexion et la date du modem.','List update failed. Check connectivity and router time.'),
+        conflict:t('Configuration DNS incompatible. Vérifiez les services concurrents.','DNS configuration conflict. Check other DNS services.'),
+        invalid:t('Réglages refusés. Vérifiez les domaines.','Settings rejected. Check the domains.'),
+        dns:t('Le contrôle DNS a échoué. Vérifiez dnsmasq.','DNS check failed. Check dnsmasq.'),
+        adguard:t('AdGuard Home indisponible. Vérifiez son service local.','AdGuard Home unavailable. Check its local service.'),
+        recovered:t('Retour au DNS classique. Vérifiez le service avant de réactiver le filtrage.','Standard DNS restored. Check the service before enabling filtering again.'),
+        system:t('Erreur du service Shield. Vérifiez la configuration locale.','Shield service error. Check local configuration.'),
+        rejected:t('Demande refusée. Vérifiez les droits et les réglages.','Request rejected. Check permissions and settings.'),
+        unknown:t('Réponse perdue. Vérifiez l’état avant de réessayer.','Response lost. Check status before retrying.')
+      };
+      const mark=svg('svg',{width:36,height:40,viewBox:'0 0 36 40','aria-hidden':true,'class':s.active?'uw-on':''});
+      mark.appendChild(svg('path',{d:'M18 2L33 8V18Q33 31 18 38Q3 31 3 18V8Z'+(s.active?'M11 19L16 24L25 14':''),
+        stroke:'currentColor','stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round',fill:'none'}));
+      const state=paused?t('En pause · ','Paused · ')+Math.ceil(s.paused/60)+' min':
+        s.active?t('Filtrage actif','Filtering active'):s.enabled?t('Filtrage inactif','Filtering inactive'):t('Désactivé','Off');
+      const control=(verb,label,question)=>{
+        const b=action(label,()=>sendShield(verb,question),{id:'uw-shield-'+verb});
+        b.disabled=!!pending;
+        return b;
+      };
+      const resetNotice=s.history?t(' L’historique local sera effacé.',' Local history will be cleared.'):'';
+      const controls=box('flex',
+        paused ? control('resume',t('Reprendre','Resume'),t('Reprendre le filtrage DNS ?','Resume DNS filtering?')) :
+        s.active ? control('pause',t('Pause 15 min','Pause 15 min'),t('Suspendre le filtrage sur le réseau pendant 15 minutes ?','Pause network filtering for 15 minutes?')+resetNotice) : null,
+        s.enabled && !advanced && !paused ? control('refresh',t('Mettre à jour les listes','Update lists'),
+          t('Télécharger les listes HaGeZi depuis GitHub et actualiser le DNS ?','Download HaGeZi lists from GitHub and refresh DNS?')) : null,
+        s.enabled ? control('disable',t('Désactiver','Disable'),t('Revenir au DNS classique en conservant vos réglages ?','Return to standard DNS and keep your settings?')+resetNotice) : null);
+      const easyGuard=!pro && (advanced || d.profile==='adguard');
+      const overview=block('UltraWRT Shield',
+        line(box('shield-mark',mark,box('hero',state)),box('badge',labels[s.profile])),
+        s.error ? box('warn',Object.hasOwn(msg,s.error)?msg[s.error]:msg.system) : null,
+        shield.message ? box('warn',msg[shield.message]) : null,
+        s.enabled && !advanced ? box('metrics',
+          metric(t('Règles chargées','Loaded rules'),counter(s.rules)?fmt(s.rules):missing),
+          metric(t('Dernière mise à jour','Last update'),valid(s.updated,1,8640000000000)?
+            new Date(s.updated*1000).toLocaleString(lang.locale,{dateStyle:'short',timeStyle:'short'}):missing)) : null,
+        note(t('Seuls les appareils qui utilisent le DNS du modem sont concernés. Un DNS privé peut contourner le filtre.',
+          'Filtering applies to devices using the router DNS. Private DNS can bypass it.')),
+        easyGuard ? note(t('Passez en mode Pro pour gérer AdGuard Home.','Switch to Pro to manage AdGuard Home.')) : controls);
+      if (easyGuard) return [overview];
+      const choose=(id,description)=>{
+        const b=action(node('span',{},node('strong',{},labels[id]),description),()=>{
+          d.profile=id; d.dirty=true; paint();
+        },{id:'uw-shield-'+id,'aria-pressed':String(d.profile===id)});
+        b.disabled=!!pending;
+        return b;
+      };
+      const profiles=box('shield-profiles',
+        choose('standard',t('Publicités et traceurs courants','Common ads and trackers')),
+        choose('strict',t('Filtrage renforcé, risque de faux positifs','Broader filtering, more false positives')),
+        choose('family',t('Standard et sites pour adultes','Standard plus adult sites')),
+        pro ? choose('adguard',t('Service avancé distinct','Separate advanced service')) : null);
+      const settings=block(t('Profil de protection','Protection profile'),profiles);
+      const useAG=d.profile==='adguard';
+      const save=action(s.enabled?t('Appliquer','Apply'):t('Activer Shield','Enable Shield'),()=>{
+        if (save.disabled) return;
+        const q=useAG ? t('Utiliser AdGuard Home pour le DNS du réseau ? Les règles et exceptions de Shield seront remplacées.',
+          'Use AdGuard Home for network DNS? This replaces Shield rules and exceptions.')+resetNotice :
+          t('Appliquer le profil ','Apply the ')+labels[d.profile]+t(' au réseau et autoriser le téléchargement des listes HaGeZi depuis GitHub ?',' profile to the network and allow downloading HaGeZi lists from GitHub?')+
+          (d.history?t(' Le modem consignera temporairement les requêtes DNS et leurs adresses clientes en mémoire.',
+            ' The router will temporarily log DNS queries and client addresses in memory.'):resetNotice);
+        return sendShield('enable',q,useAG ? ['adguard','','','0','0'] :
+          [d.profile,domains('allow').join(','),domains('deny').join(','),d.auto?'1':'0',d.history?'1':'0']);
+      },{id:'uw-shield-enable','class':'uw-submit'});
+      const domains=key=>[...new Set(d[key].toLowerCase().split(/[,\s]+/).filter(Boolean))];
+      if (useAG) {
+        const ag={
+          ready:t('Prêt','Ready'),absent:t('Paquet absent','Package absent'),stopped:t('Service arrêté','Service stopped'),
+          unconfigured:t('Configuration requise','Setup required'),unsafe:t('Configuration non sûre','Unsafe configuration')
+        };
+        save.disabled=!!pending || s.adguard!=='ready';
+        settings.append(line(title('AdGuard Home'),box('badge',Object.hasOwn(ag,s.adguard)?ag[s.adguard]:missing)),
+          note(t('Consultez docs/AdGuard.md avant d’installer le paquet. Préparez la configuration en SSH avec ultra-adguard setup. Accédez à 127.0.0.1:3000 via un tunnel SSH.',
+            'See docs/AdGuard.md before installing the package. Prepare it over SSH using ultra-adguard setup. Access 127.0.0.1:3000 through an SSH tunnel.')),
+          note(t('AdGuard gère ses propres filtres et journaux.','AdGuard manages its own filters and logs.')));
+      } else {
+        const hint=node('div',{id:'uw-shield-validation','class':'uw-warn',role:'status'});
+        const domainOK=name=>name.length<=127 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name) &&
+          !/(^|\.)(lan|local|localhost|invalid|test|arpa)$/.test(name);
+        const validate=()=>{
+          const allow=domains('allow'),deny=domains('deny');
+          const bad=list=>list.length>64 || !list.every(domainOK);
+          const clash=allow.some(a=>deny.includes(a));
+          const long=allow.join(',').length+deny.join(',').length>3000;
+          allowField.setAttribute('aria-invalid',String(bad(allow)||clash||long));
+          denyField.setAttribute('aria-invalid',String(bad(deny)||clash||long));
+          hint.textContent=clash ? t('Un domaine apparaît dans les deux listes.','A domain appears on both lists.') :
+            long ? t('Limite de 3 000 caractères au total.','Maximum 3,000 characters combined.') :
+            bad(allow)||bad(deny) ? t('Jusqu’à 64 domaines publics par liste, sans URL ni joker (127 caractères ASCII par domaine).',
+              'Up to 64 public domains per list, without URLs or wildcards (127 ASCII characters each).') : '';
+          save.disabled=!!pending || !!hint.textContent;
+        };
+        const field=key=>{
+          const el=node('textarea',{id:'uw-shield-'+key,rows:3,autocomplete:'off',spellcheck:false,autocapitalize:'none',
+            maxlength:3064,'aria-describedby':'uw-shield-validation'});
+          el.disabled=!!pending;
+          el.value=d[key];
+          el.addEventListener('input',()=>{ d[key]=el.value; d.dirty=true; validate(); });
+          return el;
+        };
+        const toggle=(key,label)=>{
+          const b=action(label,()=>{ d[key]=!d[key]; d.dirty=true; paint(); },
+            {id:'uw-shield-'+key,'aria-pressed':String(d[key])});
+          b.disabled=!!pending;
+          return b;
+        };
+        const allowField=field('allow'),denyField=field('deny');
+        validate();
+        settings.append(note(t('Domaines personnalisés · un par ligne. Les exceptions autorisent également les sous-domaines.',
+          'Custom domains · one per line. Exceptions also allow subdomains.')),
+          grid(node('label',{'class':'uw-shield-domains'},t('Toujours autoriser','Always allow'),allowField),
+            node('label',{'class':'uw-shield-domains'},t('Bloquer','Block'),denyField)),hint,
+          box('flex uw-shield-switches',toggle('auto',t('Mise à jour quotidienne','Daily updates')),toggle('history',t('Historique local','Local history'))),
+          box('privacy-notice',t('Listes HaGeZi via GitHub, environ 2 à 4 Mo par téléchargement, y compris au redémarrage si Shield est actif. L’historique facultatif conserve temporairement les requêtes DNS en RAM. Les statistiques disparaissent au redémarrage.',
+            'HaGeZi lists via GitHub, about 2 to 4 MB per download, including at startup when Shield is enabled. Optional history temporarily logs DNS queries in RAM. Statistics are cleared on reboot.')));
+      }
+      settings.appendChild(line(save,d.dirty && !pending?action(t('Annuler','Cancel'),()=>{ d.dirty=false; readShield(); },{id:'uw-shield-cancel'}):null));
+      return [overview,settings,s.active && s.history && !advanced ? shieldHistory(s.stats) : null,
+        s.active && s.history && !advanced ? line(control('clear',t('Effacer l’historique','Clear history'),
+          t('Effacer les statistiques et le journal DNS temporaire ?','Clear statistics and the temporary DNS log?'))) : null];
+    }
     function smsView() {
       const sms = snapshot.sms || {}, msgs = Array.isArray(sms.messages) ? sms.messages : [];
       const win = consoleReady('rat');
@@ -1601,9 +1821,9 @@ return view.extend({
         if (restore) document.getElementById(focus.id)?.focus({preventScroll:true});
         return;
       }
-      if (!snapshot) { panel.replaceChildren(); return; }
-      const g = fiche(snapshot,lang), sys = snapshot.system || {};
-      const sections = tab==='home' ? overview(snapshot,g,sys) :
+      if (!snapshot && tab!=='shield') { panel.replaceChildren(); return; }
+      const g = fiche(snapshot,lang), sys = snapshot?.system || {};
+      const sections = tab==='shield' ? shieldView() : tab==='home' ? overview(snapshot,g,sys) :
         tab==='mobile' ? mobile(snapshot,g) :
         tab==='tune' ? tune(snapshot) :
         tab==='place' ? position() :
@@ -1614,7 +1834,7 @@ return view.extend({
         const next = document.getElementById(focus.id);
         if (next) {
           next.focus({preventScroll:true});
-          if (['uw-name','uw-apn-input','uw-bridge-ip','uw-cake-kbit','uw-bench-probe','uw-wifi-ssid','uw-wifi-pass'].includes(next.id))
+          if (['uw-name','uw-apn-input','uw-bridge-ip','uw-cake-kbit','uw-bench-probe','uw-wifi-ssid','uw-wifi-pass','uw-shield-allow','uw-shield-deny'].includes(next.id))
             next.setSelectionRange(focus.selectionStart,focus.selectionEnd);
         }
       }
@@ -1630,6 +1850,7 @@ return view.extend({
       return group;
     }
     async function read(manual = false) {
+      if (tab==='shield') return readShield();
       if (busy || tab==='captures') return;
       busy = true;
       refresh.disabled = true;
@@ -1668,7 +1889,7 @@ return view.extend({
     function tick() {
       if (!page.isConnected) { poll.remove(tick); return; }
       if (document.hidden) { previous = null; return; }
-      if (live && performance.now()-lastRead >= 9500) return read(false);
+      if (live && performance.now()-(tab==='shield'?shield.lastRead:lastRead) >= 9500) return read(false);
     }
     header();
     if (tab==='captures' && exampleCapture) loadCapture(null);

@@ -13,6 +13,7 @@ const source = fs.readFileSync(path.join(__dirname,
     args:['--disable-background-networking','--disable-component-update','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND']});
   try {
     const page = await browser.newPage({offline:true,colorScheme:'light',reducedMotion:'reduce'});
+    page.setDefaultTimeout(5000);
     const errors = [];
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*', route => {
@@ -37,7 +38,13 @@ const source = fs.readFileSync(path.join(__dirname,
       const base=Date.now();
       Date.now=()=>base+10000*n;
       window.sent=[];
-      const rpc={declare:spec=>spec.method==='trial'?async(...args)=>{
+      window.shield={enabled:true,active:true,profile:'standard',auto:true,history:true,allow:'shop.example.org',deny:'',
+        rules:8231,updated:Math.floor(base/1000),paused:0,error:'',busy:false,adguard:'absent',
+        stats:{total:32,top:[['ads.example.org',20],['other.example.org',12]],hourly:Array.from({length:24},(_,i)=>i%3),daily:Array.from({length:30},(_,i)=>i%2)}};
+      const rpc={declare:spec=>spec.object==='ultra-shield'?async()=>{
+        if (spec.method!=='status') throw Error('Unexpected Shield write');
+        return window.shield;
+      }:spec.method==='trial'?async(...args)=>{
         if (spec.object!=='ultra-radio'||spec.params.join()!=='proposal,window') throw Error();
         window.sent.push(args);
         return {queued:true};
@@ -64,13 +71,18 @@ const source = fs.readFileSync(path.join(__dirname,
     assert.equal(await page.locator('svg.uw-chart').count(),1);
     assert(await page.getByText('26 %',{exact:true}).isVisible());
     const nav = page.locator('.uw-nav button');
+    await button('Shield').click();
+    await page.locator('#uw-shield-standard').waitFor();
+    assert.equal(await page.locator('#uw-shield-adguard').count(),0);
+    await page.locator('#uw-mode-expert').click();
     let checks=0;
     for (const width of [320,390,768,1280]) {
       await page.setViewportSize({width,height:900});
       for (const locale of ['en','fr']) {
         await page.locator('select').selectOption(locale);
-        for (let i=0;i<9;i++) {
+        for (let i=0;i<11;i++) {
           await nav.nth(i).click();
+          if (i===10) await page.locator('#uw-shield-adguard').waitFor();
           const total = await page.evaluate(()=>document.documentElement.scrollWidth);
           assert(total<=width,locale+' @ '+width+', panel '+i+' overflow: '+total);
           assert(!/NaN|undefined|null/.test(await page.locator('.uw-panel').innerText()));
@@ -79,13 +91,24 @@ const source = fs.readFileSync(path.join(__dirname,
             assert(text.includes('612-21-uw4e984ffc'));
             assert(text.includes(locale==='fr'?'Présent':'Present') && text.includes('Absent'));
           }
-          if (process.env.UI_SHOTS && (i<=3 || i===7) && [390,1280].includes(width))
+          if (process.env.UI_SHOTS && (i<=3 || i===7 || i===10) && [390,1280].includes(width))
             await page.screenshot({path:path.join(process.env.UI_SHOTS,'uw-'+width+'-'+i+(locale==='fr'?'':'-en')+'.png'),fullPage:true});
           checks++;
         }
         await page.locator('.uw-top button').click();
       }
     }
+    await page.locator('#uw-shield-daily').click();
+    assert.equal(await page.locator('.uw-shield-chart > span').count(),30);
+    const allow=page.locator('#uw-shield-allow');
+    await allow.fill('untrusted.example.org');
+    await allow.evaluate(el=>el.setSelectionRange(1,4));
+    await button('Actualiser').evaluate(el=>el.click());
+    assert.deepEqual(await allow.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd,el.value]),
+      [true,1,4,'untrusted.example.org']);
+    await page.locator('#uw-shield-adguard').click();
+    assert(await page.locator('#uw-shield-enable').isDisabled());
+    assert.equal(await page.evaluate(()=>Object.values(localStorage).some(v=>v.includes('untrusted.example.org'))),false);
     await button('Placement').focus();
     await page.keyboard.press('Enter');
     await page.locator('#uw-name').fill('<img src=x>');

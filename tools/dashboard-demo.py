@@ -3,8 +3,8 @@
 from pathlib import Path
 import sys
 
-if len(sys.argv) not in (2, 3) or (len(sys.argv)==3 and sys.argv[2]!='--captures'):
-    raise SystemExit('Usage: dashboard-demo.py OUTPUT.html [--captures]')
+if len(sys.argv) not in (2, 3) or (len(sys.argv)==3 and sys.argv[2] not in ('--captures','--shield')):
+    raise SystemExit('Usage: dashboard-demo.py OUTPUT.html [--captures|--shield]')
 
 view = Path(__file__).resolve().parents[1] / 'integration/racine/www/luci-static/resources/view/telstra/cellular.js'
 source = view.read_text(encoding='utf-8')
@@ -74,7 +74,32 @@ main{max-width:1240px;margin:0 auto}button,select,input{font:inherit}
   const timers=new Map();
   const poll={add:(f,s)=>timers.set(f,setInterval(f,s*1000)),remove:f=>clearInterval(timers.get(f))};
   let n=0,rx=0,tx=0,last=window.performance.now();
-  const rpc={declare:()=>async()=>{
+  // Simulation only. State exists for this page and no DNS requests are issued.
+  const shield={enabled:true,active:true,profile:'standard',allow:'shop.example.org',deny:'',
+    auto:false,history:true,busy:false,error:'',adguard:'absent',paused:0,
+    updated:Math.floor(window.Date.now()/1000),rules:90000,
+    stats:{total:72,top:[['ads.example.org',50],['metrics.example.org',22]],
+      hourly:Array.from({length:24},(_,i)=>i%4),daily:Array.from({length:30},(_,i)=>i>=28?36:0)}};
+  let resumeAt=0;
+  function demoShield(method,verb,profile,allow,deny,auto,history) {
+    const now=Math.floor(window.Date.now()/1000);
+    if(method==='status') {
+      shield.paused=Math.max(0,resumeAt-now);
+      shield.active=shield.enabled && !shield.paused;
+      return {...shield};
+    }
+    if(method!=='submit'||profile==='adguard') return {queued:false};
+    if(verb==='enable') Object.assign(shield,{enabled:true,profile,allow,deny,auto:auto==='1',
+      history:history==='1',rules:{standard:90000,strict:160000,family:180000}[profile]});
+    if(verb==='disable') shield.enabled=false;
+    if(verb==='refresh'||verb==='enable') shield.updated=now;
+    if(verb==='pause') resumeAt=now+900;
+    if(['enable','resume','disable'].includes(verb)) resumeAt=0;
+    if(!shield.history||['pause','disable','clear'].includes(verb))
+      shield.stats={total:0,top:[],hourly:Array(24).fill(0),daily:Array(30).fill(0)};
+    return {queued:true};
+  }
+  const rpc={declare:spec=>spec.object==='ultra-shield'?async(...args)=>demoShield(spec.method,...args):async()=>{
     n++; last=window.performance.now(); rx+=Math.round(8e7+5e7*Math.sin(n)); tx+=Math.round(9e6+6e6*Math.cos(n));
     return {modem:{sim:'READY',antenna:'internal'},network:{operator:'Demo Mobile',act:13,registration:'home network',mode:19},
       radioTrial:{lte:[1,3,5,7,8,20,28,32,38,40,41],nr:[1,3,5,7,8,20,28,38,40,41,77,78,79]},
@@ -111,5 +136,9 @@ if '--captures' in sys.argv[2:]:
     page=page[:start]+page[page.index('  });\n})();',start):]
     page=page.replace("SIMULATION · Données fictives / Sample data · Hors ligne / Offline",
                       "UltraWRT · Démo hors ligne / Offline demo · Données fictives hors imports / Simulated unless imported")
+if '--shield' in sys.argv[2:]:
+    start=page.index('    const tab=window.location.hash')
+    page=page[:start]+'''    document.querySelector('[data-tab="shield"]').click();
+''' + page[page.index('  });\n})();',start):]
 with Path(sys.argv[1]).open('x',encoding='utf-8') as f:
     f.write(page)
