@@ -20,7 +20,6 @@
 #   BOOT_IMG        Image boot_a signée de 32 Mio (+ fichier .sha256 associé)
 #   ROOT_IMG        Image rootfs_a de 256 Mio (+ fichier .sha256 associé)
 #   VERIFIER        Script optionnel de contrôle hors ligne de BOOT_IMG avant écriture
-#   EXPECTED_MMC_SECTORS Nombre de secteurs attendu sur mmcblk0 (défaut : 30547968)
 #   TRIES           Nombre d’essais pour trial : 1, 2 ou 3 (défaut : 1)
 #   DRYRUN          Si non vide, exécute tous les contrôles sans rien écrire sur l’eMMC
 #   LOG_ROOT        Dossier où écrire les journaux locaux (défaut : répertoire courant)
@@ -36,7 +35,6 @@ DRYRUN=${DRYRUN:-}
 IFACE=${IFACE:-en0}
 LOG_ROOT=${LOG_ROOT:-$PWD}
 EXPECTED_KERNEL=${EXPECTED_KERNEL:-6.12.122}
-EXPECTED_MMC_SECTORS=${EXPECTED_MMC_SECTORS:-30547968}
 ALLOW_OLD_BOOT_SHA=${ALLOW_OLD_BOOT_SHA:-}
 
 case "$TRIES" in
@@ -113,7 +111,6 @@ iface_is_active() {
 }
 
 [[ "$IFACE" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}$ ]] || stop "interface invalide"
-[[ "$EXPECTED_MMC_SECTORS" =~ ^[1-9][0-9]+$ ]] || stop "taille eMMC invalide"
 [[ "$EXPECTED_KERNEL" =~ ^6[.]12[.]([1-9][0-9]{0,4})$ ]] || stop "version 6.12.x attendue"
 # Retain access to an older installed A for recovery, never confirm it.
 case "$STEP" in
@@ -300,6 +297,39 @@ check_storage() {
   local fn="$1" root="$2" guard
   guard=$(cat <<'LAYOUT'
 set -e
+# Sector offsets from dpusta ed72a6f. For p27/p40 only number, name and
+# size are pinned. Even unrelated partitions must not overlap a protected range.
+awk '
+BEGIN {
+    spec[1]="misc:64:1024"
+    spec[26]="boot_a:552000:65536"; spec[28]="rootfs_a:618560:524288"
+    spec[39]="boot_b:1345600:65536"; spec[41]="rootfs_b:1412160:524288"
+    spec[27]="rootfs_sig_a::1024"; spec[40]="rootfs_sig_b::1024"
+    for (p in spec) { split(spec[p],a,":"); names[a[1]]=p }
+}
+FNR==1 {
+    files++
+    dir=FILENAME; sub(/uevent$/,"",dir)
+    p=dir; sub(/^.*mmcblk0p/,"",p); sub(/\/$/,"",p)
+    if (p !~ /^[1-9][0-9]*$/ || seen[p]++) bad=1
+    if ((getline start < (dir "start")) != 1 || (getline size < (dir "size")) != 1 ||
+        start !~ /^[1-9][0-9]*$/ || size !~ /^[1-9][0-9]*$/) bad=1
+    close(dir "start"); close(dir "size")
+    for (i in spec) {
+        split(spec[i],a,":")
+        if (i==p) {
+            if ((a[2]!="" && a[2]!=start) || a[3]!=size) bad=1
+        } else if (a[2]!="" && start+0<a[2]+a[3] && start+size>a[2]+0) bad=1
+    }
+}
+/^PARTNAME=/ {
+    name=substr($0,10)
+    if ((name in names || p in spec) && (!(name in names) || names[name]!=p || found[p]++)) bad=1
+}
+END {
+    for (p in spec) if (!(p in found)) bad=1
+    if (bad || files!=ARGC-1) exit 1
+}' /sys/class/block/mmcblk0p*/uevent
 for p in 1 26 27 28 39 40 41; do
   d=/sys/class/block/mmcblk0p$p
   dev=/dev/mmcblk0p$p
@@ -319,8 +349,6 @@ for p in 1 26 27 28 39 40 41; do
   fi
   test -n "$num" && test "$num" = "$(cat "$d/dev")" || exit 1
 done
-test "$(cat /sys/class/block/mmcblk0p27/size)" = 1024
-grep -qx 'PARTNAME=rootfs_sig_a' /sys/class/block/mmcblk0p27/uevent
 rom=$(cat /sys/class/block/mmcblk0p$expected/dev)
 test -n "$rom"
 awk -v id="$rom" '
@@ -350,9 +378,10 @@ $guard" </dev/null || stop "périphériques, /rom, /tmp ou occupation de A non c
 }
 
 check_slot() {
-  local fn="$1" slot="$2" root="$3" hw pre release
-  hw=$("$fn" 'echo "$(uname -m) $(cat /sys/class/block/mmcblk0/size) $(tr "\0" "\n" < /proc/device-tree/compatible | grep -x telstra,meteor2)"' </dev/null)
-  [ "$hw" = "aarch64 ${EXPECTED_MMC_SECTORS} telstra,meteor2" ] || stop "matériel inattendu"
+  local fn="$1" slot="$2" root="$3" hw release
+  hw=$("$fn" 'echo "$(uname -m) $(cat /sys/class/block/mmcblk0/size) $(tr "\0" "\n" < /proc/device-tree/compatible | grep -Ex "telstra,meteor2|mediatek,mt6890" | LC_ALL=C sort | tr "\n" " ")"' </dev/null)
+  [[ "$hw" =~ ^aarch64\ ([1-9][0-9]*)\ mediatek,mt6890\ telstra,meteor2\ $ ]] || stop "matériel inattendu"
+  say "eMMC · ${BASH_REMATCH[1]} secteurs"
   st=$("$fn" 'tr " " "\n" < /proc/cmdline | grep -E "^(root|bootslot)=" | sort | tr "\n" " "; uname -r' </dev/null)
   release="${st##* }"
   [[ "$st" = "bootslot=$slot root=/dev/mmcblk0p$root $release" && "$release" =~ ^[0-9a-zA-Z_.+-]+$ ]] || stop "emplacement ou racine inattendu"
@@ -361,9 +390,6 @@ check_slot() {
     [[ "$release" = "$EXPECTED_KERNEL" || "$release" = "$EXPECTED_KERNEL"[-+]* ]] || stop "version différente"
   fi
   say "État courant du routeur : $st"
-  pre=$("$fn" 'for p in 1 26 28 39 40 41; do printf "%s:%s " "$(sed -n s/^PARTNAME=//p /sys/class/block/mmcblk0p$p/uevent)" "$(( $(cat /sys/class/block/mmcblk0p$p/size) * 512 ))"; done' </dev/null)
-  [ "$pre" = "misc:524288 boot_a:33554432 rootfs_a:268435456 boot_b:33554432 rootfs_sig_b:524288 rootfs_b:268435456 " ] \
-    || stop "table de partitions inattendue"
   check_storage "$fn" "$root"
   m=$(remote_misc "$fn")
   case "$slot:$m" in
@@ -407,6 +433,7 @@ upload_image() {
 
 set_misc_via_cmd() {
   local fn="$1" slots="$2" expect="$3"
+  if [ "$fn" = SB ]; then check_storage SB 41; else check_storage SA_WRAP 28; fi
   [ "$(remote_misc "$fn")" = "$m" ] || return 1
   "$fn" "set -e
     tmp=\$(mktemp /tmp/uw-misc.XXXXXXXX)
@@ -590,6 +617,7 @@ case "$STEP" in
       say "DRYRUN=1 : recopierait boot_b ($B0) dans boot_a (p26). Aucune écriture."
       exit 0
     fi
+    check_storage SB 41
     res=$(SB "IF=''
       dd if=/dev/zero of=/dev/null bs=4096 count=1 iflag=direct 2>/dev/null && IF=iflag=direct
       (command -v blockdev >/dev/null && blockdev --setrw /dev/mmcblk0p26 || true)

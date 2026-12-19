@@ -3,8 +3,12 @@ from unittest.mock import patch,Mock
 from main import *
 noop=lambda *args:None
 class Fake:
+    capacity='30547968'
     def guard(self,*a):return ORIG
     def run(self,cmd,f=None):
+        if cmd=='cat /sys/class/block/mmcblk0/size':return self.capacity
+        if 'count=33' in cmd:
+            assert f'skip={int(self.capacity)-33} count=33' in cmd
         if f:
             f.write(b'x'*512*(34 if 'count=34' in cmd else 33 if 'count=33' in cmd else 1))
         elif cmd.startswith('dd'):return hashlib.sha256(b'x'*512*(34 if 'count=34' in cmd else 33)).hexdigest()
@@ -58,6 +62,15 @@ class Test(unittest.TestCase):
         self.assertRaises(Stop,self.backup,Fake())
         (self.p/'p4.img').write_bytes(b'oops')
         self.assertRaises(Stop,verify,self.p,noop,self.event)
+    def test_backup_gpt_tail(self):
+        d=Fake()
+        for d.capacity in ('1','20365312;echo',''):
+            self.assertRaises(Stop,self.backup,d)
+            self.assertFalse((self.p/'backup.json').exists())
+        d.capacity='20365312'
+        self.backup(d)
+        self.assertEqual(verify(self.p,noop,self.event)['sectors'],20365312)
+        self.assertEqual((self.p/'gpt-end.img').stat().st_size,33*512)
     def test_cancel(self):
         self.event.set();self.assertRaises(Stop,self.backup,Fake())
         self.assertFalse((self.p/'backup.json').exists())
@@ -150,15 +163,19 @@ class Test(unittest.TestCase):
     def test_slot_map(self):
         d=Device(None)
         hw='aarch64 30547968 mediatek,mt6890 telstra,meteor2'
-        parts='misc 1024 boot_a 65536 rootfs_sig_a 1024 rootfs_a 524288 boot_b 65536 rootfs_sig_b 1024 rootfs_b 524288 rom'
+        parts='layout rom'
         for a,slot,root,state in [(True,'a','28',USED),(False,'b','41',ORIG)]:
             cmd='root=/dev/mmcblk0p'+root+' bootslot='+slot
-            d.run=Mock(side_effect=[hw,cmd,parts,state])
-            self.assertEqual(d.guard(a),state)
-            self.assertIn('/sys/class/block/mmcblk0p'+root+'/dev',d.run.call_args_list[2].args[0])
+            for capacity in ('30547968','20365312'):
+                d.run=Mock(side_effect=[hw.replace('30547968',capacity),cmd,parts,state])
+                self.assertEqual(d.guard(a),state)
+                probe=d.run.call_args_list[2].args[0]
+                self.assertIn('/sys/class/block/mmcblk0p'+root+'/dev',probe)
+                self.assertIn('/sys/class/block/mmcblk0p*/uevent',probe)
             for wrong in [[hw.replace('mt6890','mt7986')], [hw,cmd+' bootslot=b'],
                           [hw,cmd+' root=/dev/mmcblk0p28'], [hw,cmd,parts[:-4]],
-                          [hw,cmd,parts.replace('rootfs_a','rootfs_b')], [hw,cmd,parts,'unknown']]:
+                          [hw.replace('aarch64','arm')], [hw.replace('meteor2','meteor')],
+                          [hw,cmd,'rom'], [hw,cmd,parts,'unknown']]:
                 d.run=Mock(side_effect=wrong)
                 self.assertRaises(Stop,d.guard,a)
                 self.assertFalse(any('of=' in c.args[0] for c in d.run.call_args_list))

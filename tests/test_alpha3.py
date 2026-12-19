@@ -69,6 +69,8 @@ class Hardware:
         if upload:
             with gzip.open(upload) as src:
                 self.pending = src.read()
+        elif cmd == 'cat /sys/class/block/mmcblk0/size':
+            return '20365312'
         elif cmd.startswith('cat /sys/class/block/'):
             return str(len(self.blocks[cmd.split('mmcblk0')[1].split('/')[0]])//512)
         elif cmd.startswith('cat /dev/mmcblk0'):

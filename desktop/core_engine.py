@@ -137,7 +137,8 @@ class Device:
 
     def guard(self, a=False):
         hw = self.run(r"""uname -m; cat /sys/class/block/mmcblk0/size; tr '\000' '\n' </proc/device-tree/compatible""").split()
-        check(hw[:2] == ['aarch64', '30547968'] and {'telstra,meteor2', 'mediatek,mt6890'} <= set(hw[2:]),
+        check(len(hw) >= 4 and hw[0] == 'aarch64' and re.fullmatch(r'[1-9][0-9]*', hw[1])
+              and hw[2:].count('telstra,meteor2') == hw[2:].count('mediatek,mt6890') == 1,
               'Modèle incompatible|Unsupported model')
         cmd = self.run('cat /proc/cmdline').split()
         slot = 'bootslot=a' if a else 'bootslot=b'
@@ -147,6 +148,39 @@ class Device:
         # Check partition labels, sector counts, ROM mount and device node identities.
         # Do not trust a /dev alias pointing at the recovery slot.
         lines = self.run(r"""set -e
+# Sector offsets from dpusta ed72a6f. For p27/p40 only number, name and
+# size are pinned. Even unrelated partitions must not overlap a protected range.
+awk '
+BEGIN {
+    spec[1]="misc:64:1024"
+    spec[26]="boot_a:552000:65536"; spec[28]="rootfs_a:618560:524288"
+    spec[39]="boot_b:1345600:65536"; spec[41]="rootfs_b:1412160:524288"
+    spec[27]="rootfs_sig_a::1024"; spec[40]="rootfs_sig_b::1024"
+    for (p in spec) { split(spec[p],a,":"); names[a[1]]=p }
+}
+FNR==1 {
+    files++
+    dir=FILENAME; sub(/uevent$/,"",dir)
+    p=dir; sub(/^.*mmcblk0p/,"",p); sub(/\/$/,"",p)
+    if (p !~ /^[1-9][0-9]*$/ || seen[p]++) bad=1
+    if ((getline start < (dir "start")) != 1 || (getline size < (dir "size")) != 1 ||
+        start !~ /^[1-9][0-9]*$/ || size !~ /^[1-9][0-9]*$/) bad=1
+    close(dir "start"); close(dir "size")
+    for (i in spec) {
+        split(spec[i],a,":")
+        if (i==p) {
+            if ((a[2]!="" && a[2]!=start) || a[3]!=size) bad=1
+        } else if (a[2]!="" && start+0<a[2]+a[3] && start+size>a[2]+0) bad=1
+    }
+}
+/^PARTNAME=/ {
+    name=substr($0,10)
+    if ((name in names || p in spec) && (!(name in names) || names[name]!=p || found[p]++)) bad=1
+}
+END {
+    for (p in spec) if (!(p in found)) bad=1
+    if (bad || files!=ARGC-1) exit 1
+}' /sys/class/block/mmcblk0p*/uevent
 for p in 1 26 27 28 39 40 41; do
     d=/sys/class/block/mmcblk0p$p
     dev=/dev/mmcblk0p$p
@@ -165,15 +199,12 @@ for p in 1 26 27 28 39 40 41; do
         END {exit !(ok && NR==1)}')
     fi
     test -n "$num" && test "$num" = "$(cat "$d/dev")" || exit 1
-    sed -n s/^PARTNAME=//p "$d/uevent"
-    cat "$d/size"
 done
 awk -v id="$(cat /sys/class/block/ROOT_NODE/dev)" '
     $5=="/rom" {n++; if($3==id && $6~/^ro(,|$)/ && / - squashfs /) ok++}
-    END {if (n==1 && ok==1) print "rom"}
+    END {if (n==1 && ok==1) print "layout rom"}
 ' /proc/self/mountinfo""".replace('ROOT_NODE', root.split('/')[-1])).split()
-        expected = 'misc 1024 boot_a 65536 rootfs_sig_a 1024 rootfs_a 524288 boot_b 65536 rootfs_sig_b 1024 rootfs_b 524288 rom'
-        check(lines == expected.split(), 'Partitions ou montage incompatibles|Unexpected partitions or mount')
+        check(lines == ['layout', 'rom'], 'Partitions ou montage incompatibles|Unexpected partitions or mount')
         state = self.misc()
         check(state in ((TRIAL, USED, ACTIVE) if a else (ORIG, FALL)), 'État A/B inattendu|Unexpected A/B state')
         return state
@@ -206,7 +237,12 @@ def backup(d, folder, pin, log, cancel):
     state = d.guard()
     check(_get('shutil').disk_usage(folder).free > 18 * 1024**3, '18 Gio libres requis|18 GiB free required')
     check(not (folder / 'backup.json').exists(), 'Choisir un dossier neuf|Choose a new folder')
-    info = {'pin': pin, 'files': {}}
+    # The backup GPT lives at the end of this device, regardless of capacity.
+    raw = d.run('cat /sys/class/block/mmcblk0/size')
+    check(re.fullmatch(r'[1-9][0-9]{0,14}', raw) and int(raw) >= 1412160 + 524288 + 33,
+          'Position GPT invalide|Invalid backup GPT position')
+    sectors = int(raw)
+    info = {'pin': pin, 'files': {}, 'sectors': sectors}
     for i in range(1, 56):
         check(not cancel.is_set(), 'Sauvegarde interrompue|Backup cancelled')
         n = 'p' + str(i) if i <= 51 else ('boot0', 'boot1', 'gpt-start', 'gpt-end')[i - 52]
@@ -216,7 +252,7 @@ def backup(d, folder, pin, log, cancel):
             size = int(d.run('cat /sys/class/block/mmcblk0' + n + '/size')) * 512
         else:
             size = (34 if i == 54 else 33) * 512
-            cmd = 'dd if=/dev/mmcblk0 bs=512 ' + ('count=34' if i == 54 else 'skip=30547935 count=33') + ' 2>/dev/null'
+            cmd = 'dd if=/dev/mmcblk0 bs=512 ' + ('count=34' if i == 54 else f'skip={sectors - 33} count=33') + ' 2>/dev/null'
         p = folder / (n + '.img')
         with p.open('xb') as f:
             d.run(cmd, f=f)

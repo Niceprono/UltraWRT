@@ -214,7 +214,19 @@ export ADMIN_KEY="$PRIV/admin_ed25519"
 export BOOT_IMG="$PRIV/boot-A.img"
 export ROOT_IMG="$PRIV/racine-A.img"
 ```
-*(Si votre exemplaire embarque une puce eMMC dont le nombre total de secteurs diffère de `30547968`, vérifier la table GPT avant d’exporter éventuellement `EXPECTED_MMC_SECTORS`.)*
+**Vérification eMMC.** La capacité n’identifie pas le modèle. Desktop et le script contrôlent ARM64, les deux compatibles du DTS, le montage de la ROM, les numéros des périphériques et les partitions suivantes en secteurs de 512 octets.
+
+| Nom | Partition | Début | Taille |
+|---|---|---:|---:|
+| misc | p1 | 64 | 1 024 |
+| boot_a | p26 | 552 000 | 65 536 |
+| rootfs_a | p28 | 618 560 | 524 288 |
+| boot_b | p39 | 1 345 600 | 65 536 |
+| rootfs_b | p41 | 1 412 160 | 524 288 |
+
+Un doublon, un décalage ou un chevauchement d’une de ces plages fait échouer le contrôle. Les noms et les tailles des partitions de signature p27 et p40 restent contrôlés. La sauvegarde GPT finale couvre les 33 derniers secteurs en fonction de la capacité mesurée.
+
+Les tests sur données synthétiques couvrent 30 547 968 et 20 365 312 secteurs. [L’issue amont nº 4](https://github.com/dpusta/telstra-5g-modem-2/issues/4) documente une petite eMMC avec une autre bibliothèque libubus. Cette compatibilité géométrique ne valide ni la racine B entière ni l’installation sur un second appareil. Desktop exige toujours l’empreinte du SquashFS de B indiquée au §1. En cas de différence, rester au diagnostic et à la sauvegarde. Ne pas remplacer cette empreinte par celle d’une bibliothèque.
 
 ### Étape 1 — Contrôle lecture seule et simulations (`DRYRUN=1`)
 

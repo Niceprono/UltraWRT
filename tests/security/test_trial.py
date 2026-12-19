@@ -17,10 +17,9 @@ cmd="${!#}"
 printf '%s\n' "$cmd" >> "$TRACE"
 case "$cmd" in
     root@*) exit 0 ;;
-    *device-tree*) echo "aarch64 30547968 ${BOARD:-telstra,meteor2}" ;;
+    *device-tree*) echo "aarch64 ${CAPACITY:-30547968} ${SOC:-mediatek,mt6890} ${BOARD:-telstra,meteor2} " ;;
     *cmdline*) echo "${SLOT:-bootslot=a root=/dev/mmcblk0p28 6.12.122}" ;;
     expected=*) sh -n -c "$cmd"; exit "${LAYOUT:-0}" ;;
-    *PARTNAME*) printf '%s' "${PARTS:-misc:524288 boot_a:33554432 rootfs_a:268435456 boot_b:33554432 rootfs_sig_b:524288 rootfs_b:268435456 }" ;;
     *skip=2048*)
         if test -f "$TRACE.once"; then
             echo "${NEXT:-00414230000000000f0000000e020101}"
@@ -75,6 +74,13 @@ class Trial(unittest.TestCase):
             with self.subTest(step=step):
                 self.attempt(step)
 
+    def test_emmc_sizes(self):
+        for size in ('30547968','20365312'):
+            self.attempt('back', CAPACITY=size)
+            self.assertIn('boot_a:552000:65536', self.trace.read_text())
+        self.attempt('back',False,CAPACITY='unexpected')
+        self.attempt('back',False,SOC='mediatek,mt7986')
+
     def test_kernel_floor_keeps_recovery(self):
         old = 'bootslot=a root=/dev/mmcblk0p28 6.12.118'
         self.attempt('commit', False, SLOT=old)
@@ -102,24 +108,36 @@ class Trial(unittest.TestCase):
     def test_no_write_on_bad_state(self):
         for params in ({'LAYOUT':'1'}, {'BOARD':'wrong'}, {'SLOT':'bootslot=b root=/dev/mmcblk0p41 4.19.190'},
                        {'SLOT':'bootslot=a root=/dev/mmcblk0p28 6.12.1220', 'EXPECTED_KERNEL':'6.12.122'},
-                       {'PARTS':'unexpected'}, {'MISC':'unexpected'}, {'NEXT':'changed'}):
+                       {'MISC':'unexpected'}, {'NEXT':'changed'}):
             with self.subTest(params=params):
                 self.attempt('back', False, DRYRUN='', **params)
 
     def test_storage_guard(self):
         # Execute the exact remote check against a synthetic sysfs/mount table.
         command = SCRIPT.read_text().split("<<'LAYOUT'\n")[1].split('\nLAYOUT')[0]
+        # Standalone Desktop and the standalone shell utility must run the same
+        # read-only geometry check before either can reach an eMMC write.
+        geometry=command.split('for p in 1 26')[0]
+        self.assertIn(geometry, (SCRIPT.parents[1]/'desktop/core_engine.py').read_text())
         command = command.replace('/sys/', './sys/').replace('/proc/self/mountinfo', 'mountinfo')
         command = command.replace('test -b "$dev"', 'test -n "$dev"')
         stat = self.base/'stat'
         stat.write_text('#!/bin/sh\nprintf "b3 %x\\n" "${3##*p}"\n')
         stat.chmod(0o700)
-        for n in (1,26,27,28,39,40,41):
-            dev = self.base/'sys/class/block'/f'mmcblk0p{n}'
+        # The sig offsets here fit the gaps on the fixture. Only the five
+        # starts documented by dpusta are mandatory on a device.
+        layout={1:('misc',64,1024),26:('boot_a',552000,65536),
+                27:('rootfs_sig_a',617536,1024),28:('rootfs_a',618560,524288),
+                39:('boot_b',1345600,65536),40:('rootfs_sig_b',1411136,1024),
+                41:('rootfs_b',1412160,524288),50:('user_data',2100000,17000000)}
+        block=self.base/'sys/class/block'
+        for n,(label,start,size) in layout.items():
+            dev = block/f'mmcblk0p{n}'
             dev.mkdir(parents=True)
             (dev/'dev').write_text(f'179:{n}')
-            (dev/'size').write_text('1024')
-            (dev/'uevent').write_text('PARTNAME=rootfs_sig_a')
+            (dev/'start').write_text(f'{start}\n')
+            (dev/'size').write_text(f'{size}\n')
+            (dev/'uevent').write_text(f'DEVNAME=mmcblk0p{n}\nPARTNAME={label}\n')
         def check(expect=True, root=41, fs='tmpfs', extra=''):
             (self.base/'mountinfo').write_text(
                 f'1 0 179:{root} / /rom ro,relatime - squashfs /dev/root ro\n'
@@ -128,6 +146,30 @@ class Trial(unittest.TestCase):
                 env={'expected':'41','PATH':str(self.base)+':/usr/bin:/bin'})
             self.assertEqual(p.returncode==0, expect)
         check()
+        for n,(label,start,size) in layout.items():
+            if n in (1,26,28,39,41):
+                for key,bad in [('start',str(start+1)),('size',str(size-1)),
+                                ('uevent','PARTNAME=wrong'),('uevent','DEVTYPE=partition'),
+                                ('uevent',f'PARTNAME={label}\nPARTNAME={label}')]:
+                    with self.subTest(n=n,key=key,bad=bad):
+                        path=block/f'mmcblk0p{n}'/key
+                        keep=path.read_text()
+                        path.write_text(bad+'\n')
+                        check(False)
+                        path.write_text(keep)
+        for n,key,bad in [(27,'size','1'), (40,'uevent','PARTNAME=rootfs_sig_a'),
+                          (50,'uevent','PARTNAME=boot_a'), (50,'start','1412170'),
+                          (1,'start','64.0')]:
+            with self.subTest(n=n,key=key,bad=bad):
+                path=block/f'mmcblk0p{n}'/key
+                keep=path.read_text()
+                path.write_text(bad+'\n')
+                check(False)
+                path.write_text(keep)
+        dev=block/'mmcblk0p26'
+        dev.rename(block/'mmcblk0p25')
+        check(False)
+        (block/'mmcblk0p25').rename(dev)
         check(False, root=28)
         check(False, fs='ext4')
         check(False, extra='4 0 179:28 / /mnt rw - ext4 root rw\n')
