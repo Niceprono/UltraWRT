@@ -75,8 +75,8 @@ echo "$3" >> reconnect
     def fake(self, tool, body):
         self.write("bin/" + tool, "#!/bin/sh\n" + body + "\n").chmod(0o700)
 
-    def run_sh(self, *args, code=0, **env):
-        p = subprocess.run([SHELL, *args], cwd=self.root,
+    def run_sh(self, *args, code=0, stdin=None, **env):
+        p = subprocess.run([SHELL, *args], cwd=self.root, input=stdin,
                            env={**self.env, **env}, capture_output=True, text=True, timeout=30,
                            preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_DFL))
         self.assertEqual(p.returncode, code, p.stderr + p.stdout)
@@ -296,6 +296,32 @@ esac
         self.write("cell",env.pop('INITIAL','0')+'\n')
         return self.run_sh("ultra-mobile","arm",proposal.split(':')[0],"192.0.2.2",
                            "--confirm",PROPOSAL=proposal,code=code,**env)
+
+    def guide(self, entry, **kwargs):
+        path = self.root / "ultra-mobile"
+        path.write_text(path.read_text().replace("[ -t 0 ] && [ -t 1 ]", "true"))
+        return self.run_sh("ultra-mobile", "guide", "192.0.2.2", stdin=entry, **kwargs)
+
+    def test_guide_requires_terminal_and_confirmation(self):
+        self.run_sh("ultra-mobile", "guide", "192.0.2.2", stdin="3:78\nTRY\n", code=1)
+        self.guide("3:78\nNO\n")
+        self.guide("3:78;echo\nTRY\n", code=1)
+        self.guide("3:78\nTRY\n", STEER='1', code=1)
+        self.assertFalse((self.root / "writes").exists())
+
+    def test_guide_restores_before_next_trial(self):
+        out = self.guide("3,7:78\nTRY\n3:78\nTRY\n\n")
+        self.assertEqual(out.count("probe_replies=12/12"), 2)
+        self.assertEqual(out.count("radio=restored"), 2)
+        self.assertLess(out.index("radio=restored"), out.index("2/6 LTE"))
+        self.assertEqual(self.writes()[1::2], [self.mask, self.mask])
+        self.assertNotEqual(self.writes()[0], self.writes()[2])
+
+    def test_guide_stops_on_outage(self):
+        out = self.guide("3,7:78\nTRY\n3:78\nTRY\n", code=3, OUTAGE="1")
+        self.assertIn("link=unverified", out)
+        self.assertNotIn("2/6 LTE", out)
+        self.assertEqual(self.writes()[1:], [self.mask])
 
     def test_dashboard_bands(self):
         self.assertIn("radio=restored",self.dashboard("bands:3,7,33:1,32,33,64,65,78,96"))

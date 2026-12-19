@@ -114,7 +114,7 @@ restrict_bands() {
 		for(i=1;i<=k;i++) {
 			if(a[i]!~/^[1-9][0-9]?$/ || a[i]+0>4*length(old) || a[i]+0<=p+0) exit 1
 			p=a[i]+0; b=p-1; j=int(b/32)*8+8-int((b%32)/4)
-			v=index(hex,substr(old,j,1))-1; s=2^(b%4)
+			v=index(hex,substr(old,j,1))-1; s=substr("1248",1+b%4,1)
 			if(int(v/s)%2!=1) exit 1
 			bits[length(old),j]+=s
 		}
@@ -375,7 +375,7 @@ trial() {
 	dev=$(mobile_dev "$(bounded ifstatus wan)") || die no_mobile_link
 	reachable || die no_baseline
 	case "$kind" in
-		bands) [ "$(read_mask)" = "$original" ] || die mask_changed;;
+		bands|lte) [ "$(read_mask)" = "$original" ] || die mask_changed;;
 		cell)
 			if [ "$persist" = yes ]; then
 				[ "$(parse_current_cell_lock)" = "$original" ] || die lock_changed
@@ -387,11 +387,11 @@ trial() {
 	# Even a timeout may mean the modem applied a change.
 	armed=yes
 	write_checked "$next" || die change_unverified
-	failures=0; samples=0
+	failures=0; samples=0; replies=0
 	while [ "$samples" -lt 12 ]; do
 		sleep 5 || die interrupted
 		samples=$((samples + 1))
-		if reachable; then failures=0; else failures=$((failures + 1)); fi
+		if reachable; then failures=0; replies=$((replies + 1)); else failures=$((failures + 1)); fi
 		[ "$failures" -lt 3 ] || die link_lost
 	done
 	if [ "$kind" = cell ]; then
@@ -414,8 +414,26 @@ trial() {
 		echo 'radio=applied'
 		echo 'persistent=yes'
 	else
+		[ "$kind" != bands ] || echo "probe_replies=$replies/$samples"
 		echo 'trial=complete'
 	fi
+}
+guide() {
+	[ -t 0 ] && [ -t 1 ] || die console_required
+	valid_probe "$1" || die invalid_probe
+	step=1
+	while [ "$step" -le 6 ]; do
+		printf '%s/6 LTE:NR (ex. 3,7:78) | Entrée / Enter = stop > ' "$step"
+		IFS= read -r candidate || return 0
+		case "$candidate" in '') return 0;; *[!0-9,:]*) die invalid_bands;; esac
+		[ "${#candidate}" -le 200 ] || die invalid_bands
+		printf 'Essai temporaire / temporary trial %s. Coupure possible / may disconnect. TRY > ' "$candidate"
+		IFS= read -r confirm || return 0
+		[ "$confirm" = TRY ] || return 0
+		# Each child must finish its EXIT handler (restore and recheck) before we continue.
+		( trial bands "$candidate" "$1" no 0 ) || return $?
+		step=$((step + 1))
+	done
 }
 unlock_cell() {
 	mkdir "$lock" 2>/dev/null || die trial_locked
@@ -629,6 +647,7 @@ arm_window() {
 target || die unsupported_target
 case "$#:$1" in
 	1:status) status;;
+	2:guide) guide "$2";;
 	1:sms) list_sms;;
 	2:unlock) [ "$2" = --confirm ] || die confirmation_required; unlock_cell;;
 	2:reset-bands) [ "$2" = --confirm ] || die confirmation_required; reset_bands;;
@@ -645,5 +664,5 @@ case "$#:$1" in
 	5:apply) case "$2" in rat|lte|bands|cell) ;; *) die invalid_trial;; esac; [ "$5" = --confirm ] || die confirmation_required; trial "$2" "$3" "$4" yes 0;;
 	6:try) [ "$2" = cell ] && [ "$5" = --manual ] && [ "$6" = --confirm ] || die invalid_trial; trial cell "$3" "$4" no 1;;
 	6:apply) [ "$2" = cell ] && [ "$5" = --manual ] && [ "$6" = --confirm ] || die invalid_trial; trial cell "$3" "$4" yes 1;;
-	*) die 'usage: ultra-mobile status | ultra-mobile unlock --confirm | ultra-mobile reset-bands --confirm | ultra-mobile try|apply rat|lte|bands|cell VALUE PROBE_IPV4 [--manual] --confirm | ultra-mobile arm bands|cell|rat|perf|radio PROBE_IPV4 --confirm';;
+	*) die 'usage: ultra-mobile status | ultra-mobile guide PROBE_IPV4 | ultra-mobile unlock --confirm | ultra-mobile reset-bands --confirm | ultra-mobile try|apply rat|lte|bands|cell VALUE PROBE_IPV4 [--manual] --confirm | ultra-mobile arm bands|cell|rat|perf|radio PROBE_IPV4 --confirm';;
 esac

@@ -19,3 +19,11 @@ L’installation est expérimentale pour `ddns`, `doh` et `stats`. Par exemple, 
 | stats · supervision locale | luci-app-statistics, collectd et RRD | Modéré à élevé. Mesures locales, écritures possibles. Utiliser la RAM. | Arrêter la collecte, exporter les séries souhaitées, retirer l’interface. |
 
 Coûts qualitatifs, sans mesure sur T750. Les trois options de modification sont des interfaces LuCI avec dépendances résolues par APK. La configuration du noyau contient TUN, WireGuard et CAKE, ce qui ne garantit ni la résolution APK ni la compatibilité de tous les modules. SMS, notifications locales et sauvegarde automatique restent à étudier. Aucun accès au contenu des messages, aucune destination de sauvegarde ou notification prédéfinie. Tests sur doublure APK uniquement, voir [les contrôles](../tests/extensions.py).
+
+## luci-app-5gmodem 4.2.14 Lite
+
+Extension tierce non intégrée. D’après le [test amont sur 6.12](https://github.com/dpusta/telstra-5g-modem-2/blob/03986f7/openwrt612/README.md), la détection, la vue générale et la reconnexion fonctionnent. Les SMS, l’USSD et le GPS ne sont pas disponibles dans cette extension sur ce portage. Les bandes LTE sont en lecture seule quand le pilotage automatique est actif. Cela ne préjuge pas des fonctions SMS propres à UltraWRT.
+
+L’installation ajoute un dépôt APK et une clé autorisant de futurs scripts root, modifie les règles ICMPv6 (source `fe80::1` côté mobile) et les exceptions de protection DNS contre le rebinding. Son superviseur peut redémarrer le réseau filaire ou Wi-Fi et modifier les métriques. La recherche d’IP publique contacte des tiers (Yandex, ip-api) si elle reste activée. Éviter de combiner ces mécanismes avec les essais de bascule.
+
+Avant tout essai, conserver une sauvegarde locale des configurations et des dépôts. Pour le retrait, désinstaller le paquet via APK puis comparer à cette sauvegarde. Retirer uniquement ses ajouts résiduels dans `/etc/apk/repositories.d/customfeeds.list`, la clé `/etc/apk/keys/5gmodem.pem`, `/etc/config/5gmodem` et `/etc/5gmodem`. Restaurer les seules règles pare-feu, options dnsmasq et métriques modifiées. Vérifier DNS, routes, absence du superviseur et accès LAN avant de quitter la console.

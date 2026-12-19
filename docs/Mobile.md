@@ -89,3 +89,17 @@ python3 -I -B integration/mobile/test_mobile.py ../telstra-5g-modem-2
 ```
 
 Utiliser la révision épinglée. Le test copie et corrige deux fichiers amont dans un dossier temporaire. Sans argument, les tests nécessitant ces fichiers sont ignorés. La variable facultative `ULTRA_TEST_SH` désigne un interpréteur compatible, par exemple un lien `ash` vers BusyBox. Les essais remplacent les exécutables modem, sondes et états système. Ils ne valident ni les binaires propriétaires ni les délais réels de netifd. Pour la qualification, répéter sur A la détection sans SIM puis avec SIM, la perte d’enregistrement, la récupération, la perte de la sonde choisie, la restauration du mode et du masque puis le retour des services IPv4 et IPv6. Ne conserver que des comptes rendus expurgés.
+
+## Comparer quelques combinaisons en console
+
+Sur A, garder une liaison Ethernet LAN directe et une session SSH interactive. Lancer `ultra-mobile guide IP_DE_SONDE` en remplaçant le dernier argument par une adresse IPv4 de confiance répondant aux pings sur le réseau mobile. La sonde verra l’adresse de sortie de la connexion. Ne pas utiliser un lien d’administration dépendant de la 5G.
+
+1. Saisir deux listes en ordre croissant, LTE puis NR, par exemple `3,7:78` uniquement si ces bandes sont disponibles dans le masque initial. Une ligne vide termine le guide.
+2. Taper `TRY` pour cet essai. Le modem peut se déconnecter. Le guide réutilise le chemin temporaire de `try bands`, vérifie la sonde avant toute modification et refuse notamment un masque imposé ou le pilotage automatique actif.
+3. Comparer `probe_replies` sur douze essais espacés de cinq secondes. Trois échecs successifs interrompent la mesure. Attendre `radio=restored` et le retour de la sonde. Tout échec interrompt la série, limitée à six essais. En cas de `restore_failed`, contrôler le modem en local avant de reprendre.
+
+Le guide ne conserve aucun réglage. Le nombre de réponses mesure la joignabilité vers cette destination. Il ne permet pas de déduire le débit, la cellule réellement choisie ni la meilleure bande. Un arrêt brutal ou une coupure de courant peut empêcher la restauration. Validation par simulations uniquement.
+
+## Antennes
+
+Le service `telstra-antenna` suit l’interrupteur physique via `telstra-gpio follow`. L’interface indique la position connue, sans forcer la sortie. [L’auteur du portage](https://github.com/dpusta/telstra-5g-modem-2/blob/03986f7/docs/FINDINGS.md#L216-L217) rapporte environ 5 dB de RSRP en plus en revenant aux antennes internes sur son exemplaire. Comparer à emplacement et cellule constants. Le résultat dépend notamment du câble et de l’antenne externe.
