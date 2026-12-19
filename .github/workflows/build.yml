@@ -52,7 +52,7 @@ jobs:
           compression-level: 1
 
   windows:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/dashboard-radio' || startsWith(github.ref, 'refs/tags/desktop-v')))
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/dashboard-radio' || startsWith(github.ref, 'refs/heads/feature/beta-') || startsWith(github.ref, 'refs/tags/desktop-v')))
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -73,6 +73,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python -B -m unittest test_app
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -B ..\tests\test_calibration.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           python -B ..\tests\test_alpha3.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
           python -B ..\tests\test_alpha3_ui.py
@@ -92,7 +94,7 @@ jobs:
           if-no-files-found: error
 
   appimage:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/dashboard-radio' || startsWith(github.ref, 'refs/tags/desktop-v')))
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/dashboard-radio' || startsWith(github.ref, 'refs/heads/feature/beta-') || startsWith(github.ref, 'refs/tags/desktop-v')))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -120,6 +122,7 @@ jobs:
           export QT_QPA_PLATFORM_PLUGIN_PATH="$QT_PLUGIN_PATH/platforms"
           export QT_QPA_PLATFORM=offscreen
           (cd linux/src && "$py" -B test_app.py)
+          "$py" -B tests/test_calibration.py
           "$py" -B tests/test_alpha3.py
           "$py" -B tests/test_alpha3_ui.py
           "$py" -B tests/test_github_update.py

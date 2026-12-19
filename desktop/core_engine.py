@@ -18,7 +18,7 @@ import threading
 import time
 import uuid
 
-from desktop.alpha3 import DEFAULT_KERNEL, MIN_KERNEL, Refused, parse_kernel
+from desktop.alpha3 import DEFAULT_KERNEL, MIN_KERNEL, Refused, parse_kernel, check_private_permissions
 
 import paramiko
 from cryptography.hazmat.primitives import serialization as ser
@@ -110,7 +110,7 @@ class Device:
     def __init__(self, t):
         self.t = t
 
-    def run(self, cmd, f=None, upload=None):
+    def run(self, cmd, f=None, upload=None, *, binary=False):
         with self.t.open_session(timeout=15) as c:
             c.settimeout(360)
             c.set_combine_stderr(False)
@@ -130,6 +130,8 @@ class Device:
                 check(len(data) < limit, 'SSH • réponse trop longue|SSH • response too large')
             check(c.recv_exit_status() == 0,
                   'Commande refusée par le modem. Contrôlez son état.|Device command failed. Check device state.')
+            if binary:
+                return bytes(data)
             return bytes(data).decode('utf8', 'replace').strip()
 
     def misc(self):
@@ -231,6 +233,104 @@ if [ "$(uci -q get dropbear.@dropbear[0].PasswordAuth)" = off ] &&
 then echo ready; fi""")
         check(ready == 'ready', 'Vérifiez LuCI, SSH et les services réseau|Check LuCI, SSH and network services')
         return state
+
+
+# dpusta 03986f7, ram/ram-switch.sh and openwrt612/files/usr/sbin/telstra-wifi.
+# Only checked RAM mirrors on A. No partition access, writes or restore API.
+_E2P = (('e2p-2g.bin', '0001'), ('e2p-5g.bin', '0000'))
+_E2P_SIZE = 128 * 1024
+_E2P_ERROR = 'Calibration MT7915 invalide ou incomplète|Invalid or incomplete MT7915 calibration'
+_E2P_PREFLIGHT = r"""set -e
+test -f /tmp/telstra/OK
+test ! -L /mnt/vendor
+test ! -L /mnt/vendor/nvcfg
+awk '$2=="/mnt/vendor" && $3=="tmpfs" {ok=1} $2 ~ /^\/mnt\/vendor\/nvcfg(\/|$)/ {bad=1} END{exit (!ok || bad)}' /proc/mounts
+for p in 39 40 41; do test "$(cat /sys/class/block/mmcblk0p$p/ro)" = 1; done
+for f in /mnt/vendor/nvcfg/e2p-2g /mnt/vendor/nvcfg/e2p-5g; do
+    test -f "$f" && test ! -L "$f" || exit 1
+    test "$(wc -c < "$f")" = 131072
+    sha256sum < "$f"
+done"""
+
+
+def _radio_hashes(d):
+    lines = d.run(_E2P_PREFLIGHT).splitlines()
+    check(len(lines) == 2 and all(re.fullmatch(r'[a-f0-9]{64}\s+-', line) for line in lines), _E2P_ERROR)
+    return [line[:64] for line in lines]
+
+
+def _calibration_manifest(blobs, host):
+    check(isinstance(host, str) and re.fullmatch(r'SHA256:[A-Za-z0-9+/]{43}', host), _E2P_ERROR)
+    files = {}
+    for name, domain in _E2P:
+        data = blobs[name]
+        check(len(data) == _E2P_SIZE and data[:2] == b'\x15\x79' and
+              len(set(data[2:])) > 1, _E2P_ERROR)
+        files[name] = {'size': len(data), 'pci_domain': domain, 'sha256': hashlib.sha256(data).hexdigest()}
+    check(blobs['e2p-2g.bin'] != blobs['e2p-5g.bin'], _E2P_ERROR)
+    record = {'format': 'ultrawrt-wifi-v1', 'board': 'telstra,meteor2', 'slot': 'A',
+              'source': 'nvcfg-ram', 'ssh_host': host, 'files': files}
+    return (json.dumps(record, sort_keys=True, indent=2) + '\n').encode('ascii')
+
+
+def verify_calibration(folder, expected_host=None):
+    """Offline consistency and optional SSH binding. Never interpret paths from a manifest."""
+    check(folder.is_dir() and not folder.is_symlink(), _E2P_ERROR)
+    check_private_permissions(folder)
+
+    def read(name, limit):
+        path = regular(folder / name)
+        check(path.stat().st_nlink == 1 and path.stat().st_size <= limit, _E2P_ERROR)
+        check_private_permissions(path)
+        with path.open('rb') as f:
+            return f.read(limit + 1)
+
+    raw = read('calibration.json', 2048)
+    try:
+        host = json.loads(raw.decode('ascii'))['ssh_host']
+    except (ValueError, KeyError, TypeError, RecursionError):
+        raise Stop(_E2P_ERROR) from None
+    if expected_host is not None:
+        check(host == expected_host, 'Clé SSH A différente|Different slot A SSH key')
+    blobs = {name: read(name, _E2P_SIZE) for name, _ in _E2P}
+    check(raw == _calibration_manifest(blobs, host), _E2P_ERROR)
+
+
+def backup_calibration(d, dest, secure_folder):
+    """Use only the already pinned A transport and fixed remote commands."""
+    state = d.guard(True)
+    host = fingerprint(d.t.get_remote_server_key())
+    before = _radio_hashes(d)
+    blobs = {}
+    for (name, _), expected in zip(_E2P, before):
+        # Keep the existing transport size limit even for binary replies.
+        path = '/mnt/vendor/nvcfg/' + name[:-4]
+        data = d.run(f'test -f {path} && test ! -L {path} && head -c 131073 {path}', binary=True)
+        check(hashlib.sha256(data).hexdigest() == expected, _E2P_ERROR)
+        blobs[name] = data
+    manifest = _calibration_manifest(blobs, host)
+    check(_radio_hashes(d) == before and d.guard(True) == state, _E2P_ERROR)
+
+    # Never reuse a directory, even when its previous backup is incomplete.
+    dest.mkdir(mode=0o700)
+    created = []
+    try:
+        secure_folder(dest)
+        check_private_permissions(dest)
+        for name, data in [*blobs.items(), ('calibration.json', manifest)]:
+            path = dest / name
+            with open(path, 'xb', opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+                created.append(path)
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+        verify_calibration(dest, host)
+    except Exception:
+        for path in reversed(created):
+            path.unlink(missing_ok=True)
+        dest.rmdir()
+        raise
+
 
 
 def backup(d, folder, pin, log, cancel):
@@ -588,7 +688,7 @@ __all__ = [
     'Path', 'paramiko', 'Ed25519PrivateKey', 'ser',
     'Mi', 'STOCK', 'HEADER', 'ORIG', 'FALL', 'TRIAL', 'USED', 'ACTIVE', 'MIN_KERNEL',
     'Stop', 'check', 'valid_kernel', 'fingerprint', 'regular', 'digest', 'meta', 'save',
-    'ssh', 'Device', 'backup', 'verify', 'images', 'details', 'auth', 'kit_inputs',
+    'ssh', 'Device', 'backup_calibration', 'verify_calibration', 'backup', 'verify', 'images', 'details', 'auth', 'kit_inputs',
     'build', 'bound', 'preflight', 'inactive', 'switch', 'deploy', 'finish', 'Tunnel',
     'BUILD_LABEL', 'POPEN_KWARGS',
 ]

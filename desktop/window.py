@@ -137,6 +137,12 @@ class BaseWindow(QMainWindow):
         w.layout().setContentsMargins(18, 16, 18, 16)
         return w
 
+    def check_calibration(self):
+        path = QFileDialog.getExistingDirectory(self, self.tr2('Dossier UltraWRT-WiFi|UltraWRT-WiFi folder'))
+        if path:
+            self.start(lambda log: engine.verify_calibration(Path(path)),
+                       lambda _: self.msg('Deux fichiers conformes au manifeste local.|Both files match the local manifest.'))
+
     def secure_backup_folder(self, folder):
         folder.chmod(0o700)
         engine.check(folder.stat().st_mode & 0o077 == 0, self.PLATFORM['private_error'])
@@ -252,7 +258,14 @@ class BaseWindow(QMainWindow):
 
         self.add(
             self.pages[1],
-            self.label('Depuis le système B d’origine. Gardez au moins 18 Gio libres. Le dossier doit être local, privé et hors synchronisation cloud.|From the original B system. Keep at least 18 GiB free. Use a private local folder outside cloud sync.'),
+            self.label('Utilisez un disque privé chiffré, hors synchronisation cloud.|Use an encrypted private drive outside cloud sync.'),
+            self.card(
+                self.label('Calibration Wi-Fi · système A|Wi-Fi calibration · slot A', 'lead'),
+                self.label('Deux fichiers MT7915 et leurs empreintes dans le dossier privé sélectionné. Aucune restauration. Ne partagez pas ces fichiers.|Two MT7915 files and their checksums in your selected private folder. No restore. Never share these files.'),
+                self.btn('Sauvegarder le Wi-Fi de A|Back up Wi-Fi from A', lambda: self.act('calibration')),
+                self.btn('Vérifier la calibration hors ligne|Verify calibration offline', self.check_calibration),
+            ),
+            self.label('Sauvegarde complète depuis B · 18 Gio libres requis|Full backup from B · 18 GiB free required'),
             self.card(
                 self.label('51 partitions    +    boot0 / boot1    +    GPT', 'lead'),
                 self.label('Comparaison SHA-256 après chaque lecture. Une différence arrête la copie. Les données et les clés restent sensibles.|SHA-256 comparison after each read. A mismatch stops the backup. Data and keys are sensitive.'),
@@ -338,7 +351,7 @@ class BaseWindow(QMainWindow):
             self.pages[5],
             self.card(
                 self.label('Arcadyan AW1000 Ultra   /   MT6890', 'lead'),
-                self.label('Bêta 5 pour AW1000 Ultra uniquement. Installation expérimentale (Linux 6.12.122). Utilisez une liaison Ethernet directe et isolée. Comparez la clé SSH avant de saisir le mot de passe. Le dossier privé contient des secrets. Conservez-le sur un disque chiffré. Ne le partagez jamais.|Beta 5 for AW1000 Ultra only. Experimental installation (Linux 6.12.122). Use an isolated direct Ethernet link. Check the SSH key before entering a password. The private folder contains secrets. Keep it on an encrypted drive and never share it.'),
+                self.label('Bêta 6 en développement pour AW1000 Ultra uniquement. Installation expérimentale (Linux 6.12.122). Utilisez une liaison Ethernet directe et isolée. Comparez la clé SSH avant de saisir le mot de passe. Le dossier privé contient des secrets. Conservez-le sur un disque chiffré. Ne le partagez jamais.|Beta 6 development build for AW1000 Ultra only. Experimental installation (Linux 6.12.122). Use an isolated direct Ethernet link. Check the SSH key before entering a password. The private folder contains secrets. Keep it on an encrypted drive and never share it.'),
                 self.btn('Guide du projet|Project guide', lambda: self.link(self.PLATFORM['guide_url'])),
                 self.btn('Atelier hors ligne|Offline workshop', lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(engine.RES / 'Atelier.html')))),
             ),
@@ -495,14 +508,17 @@ class BaseWindow(QMainWindow):
         if network:
             if not idx or not ip:
                 return self.msg('Ouvrez Connexion et détectez le modem.|Open Connection and detect your device.')
-            if op != 'info' and a != (op in ('health', 'luci', 'arm_radio', 'commit', 'back')):
+            if op != 'info' and a != (op in ('health', 'luci', 'arm_radio', 'commit', 'back', 'calibration')):
                 return self.msg('Vérifiez le mode SSH dans Connexion.|Check SSH mode in Connection.')
             if not a and (not pin or not pw or not self.trust.isChecked()):
                 return self.msg('Dans Connexion, vérifiez la clé et indiquez le mot de passe.|In Connection verify the key and enter the password.')
-        if op == 'backup':
+        if op in ('backup', 'calibration'):
             cloud_parts = self.PLATFORM.get('cloud_parts', ())
-            if (cloud_parts and any(x in folder.resolve().parts for x in cloud_parts)) or str(folder).startswith('\\\\') or any(z.lower() in ('onedrive', 'dropbox', 'google drive') for z in folder.parts):
+            if (cloud_parts and any(x in folder.resolve().parts for x in cloud_parts)) or str(folder).startswith('\\\\') or any(z.lower() in ('onedrive', 'dropbox', 'google drive') for z in folder.resolve().parts):
                 return self.msg('Utilisez un disque privé local.|Use a private local drive.')
+        if op == 'calibration':
+            destination = folder / ('UltraWRT-WiFi-' + time.strftime('%Y%m%d-%H%M%S') + '.nosync')
+        if op == 'backup':
             folder = folder / ('UltraWRT-' + time.strftime('%Y%m%d-%H%M%S'))
             try:
                 folder.mkdir()
@@ -577,6 +593,8 @@ class BaseWindow(QMainWindow):
                     # Reject incompatible devices before calling any modem tool.
                     d.guard(a)
                     return engine.details(d)
+                if op == 'calibration':
+                    return engine.backup_calibration(d, destination, self.secure_backup_folder)
                 if op == 'backup':
                     self.secure_backup_folder(folder)
                     return engine.backup(d, folder, pin, log, self.cancel)
@@ -607,6 +625,8 @@ class BaseWindow(QMainWindow):
                     t.close()
 
         def done(r):
+            if op == 'calibration':
+                self.msg('Calibration vérifiée · ' + destination.name + '|Calibration verified · ' + destination.name)
             if op == 'info':
                 states = {engine.ORIG: 'B', engine.TRIAL: 'A • trial', engine.USED: 'A • trial',
                           engine.FALL: 'B • fallback', engine.ACTIVE: 'A'}

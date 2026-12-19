@@ -9,7 +9,7 @@ STYLE = make_style('Helvetica Neue', 'Menlo')
 
 class Window(BaseWindow):
     PLATFORM = {
-        'badge': 'macOS    ·    0.1  BETA 5',
+        'badge': 'macOS    ·    0.1  BETA 6 DEV',
         'window_size': (1020, 715),
         'min_size': (900, 620),
         'build_hint': (

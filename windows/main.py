@@ -9,7 +9,7 @@ STYLE = make_style('Segoe UI', 'Consolas')
 
 class Window(BaseWindow):
     PLATFORM = {
-        'badge': 'WINDOWS    ·    0.1  BETA 5',
+        'badge': 'WINDOWS    ·    0.1  BETA 6 DEV',
         'window_size': (1040, 760),
         'min_size': (910, 670),
         'build_hint': (

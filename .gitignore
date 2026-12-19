@@ -69,3 +69,9 @@ private/
 *.nosync
 .vscode/
 .idea/
+
+# Device-specific Wi-Fi data and private SSH binding
+UltraWRT-WiFi-*/
+calibration.json
+e2p-2g
+e2p-5g
