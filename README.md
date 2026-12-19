@@ -101,7 +101,7 @@ Ces trois contrôles datent de l’installation initiale sous Linux 6.12.118. **
 | --- | --- |
 | API du modem · TCP 10240 | Sur le système livré, le service était en écoute. L’absence d’authentification signalée par un acheteur reste à confirmer. Sur A, vérifier si le service est présent et, le cas échéant, ses restrictions d’accès. |
 | Wi-Fi · CVE-2025-20654 | Les pilotes signés `mt76` et `mt7915e` se chargent sous 6.12.122. Vérifier si les composants concernés par la CVE sont présents avant de conclure sur son applicabilité. |
-| Blocage au démarrage | Le [script de compilation amont](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/openwrt612/build-in-container.sh) vérifie l’absence de fichiers `fibo*`, dont `fibo_rndis.init`. Le système a démarré sur A. Il reste à tester la page **Système → Démarrage** de LuCI, où le blocage a été signalé. |
+| Blocage au démarrage | Le [script de compilation amont](https://github.com/dpusta/telstra-5g-modem-2/blob/03986f7b23443897ffd5282b7848933e825eb063/openwrt612/build-in-container.sh) vérifie l’absence de fichiers `fibo*`, dont `fibo_rndis.init`. Le système a démarré sur A. Il reste à tester la page **Système → Démarrage** de LuCI, où le blocage a été signalé. |
 | Liste des processus | Vérifier que **État → Processus** affiche et actualise la liste dans LuCI. |
 | Verrouillage de cellule (*Cell Lock*) | Sélecteurs LTE et NR et proposition de verrouillage par canal et PCI dans **Radio**. [Essais temporaires](docs/Mobile.md) avec accord local à usage unique. Les notes de la Bêta 2 annoncent une validation sur matériel réel. Le bilan des essais ne la détaille pas encore. À vérifier sur un autre appareil et dans la durée. |
 
@@ -141,16 +141,16 @@ Après une modification des modèles ou des fonctions partagées, exécuter `pyt
 
 Merci à [dpusta](https://github.com/dpusta/telstra-5g-modem-2) pour le portage sur MT6890 et aux communautés [OpenWrt](https://openwrt.org/) et [LuCI](https://github.com/openwrt/luci). Les [crédits et licences](NOTICE.md) précisent les sources et les modifications d’UltraWRT.
 
-Les fichiers LuCI adaptés s’appuient sur le [portage de dpusta à la révision étudiée](https://github.com/dpusta/telstra-5g-modem-2/tree/0138e998ad8baaece079ea65aef85bb8138628c6). Voir la [licence GPL-2.0 du projet amont](docs/LICENCE-AMONT.txt) et les [versions et empreintes retenues](integration/references.json).
+Les fichiers LuCI adaptés s’appuient sur le [portage de dpusta à la révision étudiée](https://github.com/dpusta/telstra-5g-modem-2/tree/03986f7b23443897ffd5282b7848933e825eb063). Voir la [licence GPL-2.0 du projet amont](docs/LICENCE-AMONT.txt) et les [versions et empreintes retenues](integration/references.json).
 
 Récupérer d’abord cette révision dans le dossier voisin `telstra-5g-modem-2` :
 
 ```sh
 git clone -c core.autocrlf=false https://github.com/dpusta/telstra-5g-modem-2 ../telstra-5g-modem-2
-git -C ../telstra-5g-modem-2 checkout 0138e998ad8baaece079ea65aef85bb8138628c6
+git -C ../telstra-5g-modem-2 checkout 03986f7b23443897ffd5282b7848933e825eb063
 ```
 
-Les commandes suivantes vérifient huit sources et préparent un correctif dans un répertoire temporaire. La dernière commande contrôle son application sans modifier la copie amont.
+Les commandes suivantes vérifient douze sources et préparent un correctif dans un répertoire temporaire. La dernière commande contrôle son application sans modifier la copie amont.
 
 ```sh
 projet="$PWD"

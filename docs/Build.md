@@ -8,7 +8,7 @@ Dans un clone propre d’UltraWRT sous Linux x86-64, prévoir Git, Python ≥ 3.
 
 ```sh
 git clone --no-checkout https://github.com/dpusta/telstra-5g-modem-2.git ../port
-git -C ../port checkout --detach 0138e998ad8baaece079ea65aef85bb8138628c6
+git -C ../port checkout --detach 03986f7b23443897ffd5282b7848933e825eb063
 node tests/publication.cjs
 python3 -IB tests/suite.py ../port
 python3 -IB tests/build/test_release.py

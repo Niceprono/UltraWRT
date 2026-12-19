@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 
-REVISION = '0138e998ad8baaece079ea65aef85bb8138628c6'
+REVISION = '03986f7b23443897ffd5282b7848933e825eb063'
 VERSION = '6.12.122'
 LINUX = f'linux-{VERSION}.tar.xz'
 PIN = '9996dbb27157f37ead16b49d64fef540a5a49e87165aeb129dd088d1dfc18f3a'

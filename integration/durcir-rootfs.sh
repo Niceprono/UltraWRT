@@ -143,7 +143,7 @@ check(all(len(u) == 7 and u[2].isdigit() for u in users)
 shadow = regular('etc/shadow').read_text().splitlines()
 check(sum(entry.startswith('root:') for entry in shadow) == 1, "Compte root ambigu")
 
-# Les deux sources proviennent de dpusta@0138e998, finalize.sh et
+# Les deux sources proviennent de dpusta@03986f7b, finalize.sh et
 # openwrt612/files/etc/uci-defaults/90-telstra-mobile. La zone WAN refuse
 # les entrées par défaut, y compris sur WAN mobile, WAN filaire et IPv6.
 for name, digest in {
@@ -158,8 +158,8 @@ for name in ('firewall', 'dropbear', 'uhttpd'):
     check(link.is_symlink() and link.resolve() == regular('etc/init.d/' + name),
           "Démarrage du service inattendu : " + name)
 for f in root.rglob('*'):
-    check(not f.name.lower().startswith(('telnetd','fibo','modem_webapi','wfa_dut','atcid','tailscaled','zerotier'))
-          and f.name not in ('authorized_keys', 'authorized_keys2'),
+    check(not f.name.lower().startswith(('telnetd','fibo','modem_webapi','wfa_dut','atcid','aqrd','telstra-phy','tailscaled','zerotier'))
+          and f.name not in ('authorized_keys', 'authorized_keys2', 'S19telstra-phy', 'wapp'),
           "Service ou clé non autorisé")
 
 def uci(path):

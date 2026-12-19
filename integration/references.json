@@ -1,22 +1,23 @@
 {
   "source": "https://github.com/dpusta/telstra-5g-modem-2",
-  "revision": "0138e998ad8baaece079ea65aef85bb8138628c6",
+  "revision": "03986f7b23443897ffd5282b7848933e825eb063",
   "openwrt": "25.12.6",
   "architecture": "aarch64_cortex-a53",
   "noyau": "6.12.122",
-  "systeme_candidat": "612-20",
-  "systeme_observe_par_auteur": "612-19",
+  "systeme_candidat": "612-22",
+  "systeme_observe_par_auteur": "612-21",
   "sha256": {
     "full/at/telstra-bands.c": "d8272135a7b81d680e348cac890fe37bff335d95c4bd322875b1fb4e8d04b607",
-    "sdk-build.sh": "b64c02c1b2ab8bc99f74d8f0f8fd204f7674adcb853c9d7b718195f9b661e1ad",
-    "openwrt612/build-in-container.sh": "87465c7915b2f23d3a10bfa90299084457b72d29855e36f5f05d1e85efa282b0",
-    "openwrt612/build-mac.sh": "702fdd309bca35fb46c1b8351b261dc787209c47701c5266dc8c07c0f2cb5bd4",
+    "sdk-build.sh": "dac63937621bf5596c46bcaa21d87f360d44bef69ace33bed24cbd6a0f226f52",
+    "openwrt612/build-in-container.sh": "3afdd9a2f43eb0f36edaa3054902ae2cf1cb552a5bb0ebc2b02b116308523e23",
+    "openwrt612/build-mac.sh": "55a8176664682d6b1253b2f3137c7ec2c6494493de53b061510888644e56ede2",
     "full/cell/www/luci-static/resources/view/telstra/cellular.js": "4a51bd1a3315cffde4ea2d984e82e0542e60e7bc88a2e8821618348ae467f62f",
     "full/cell/usr/share/rpcd/acl.d/luci-app-telstra-cell.json": "d5959e3d163eedc1bd7c030b4b78c24795a6798b5e8879887c59111e8e4f914f",
     "full/cell/usr/share/luci/menu.d/luci-app-telstra-cell.json": "5262f5f85310de85cd1d318d260b828fe997c2d8484fa2199d330787ebf51115",
     "full/cell/usr/libexec/rpcd/telstra-cell": "e9455b7b53a50964355690b2ff946592aec08416c722357b486783ece0f158c6",
     "openwrt612/files/usr/sbin/telstra-monitor": "4747f4eba49e8b4ddbe9ef02ce6b7cbd41069a7821ee59d90691af659ac0c3be",
     "openwrt612/files/lib/netifd/proto/telstra.sh": "35fe765a4d51b9c54d18e0ba40826dca4eadf11f15af1ea647240dc847fea995",
-    "openwrt612/make-stub-apk.sh": "8cd2c2b276edfbb5d922ffdcf70d004e1fbadd1685455182b28d0b276a542e95"
+    "openwrt612/make-stub-apk.sh": "8cd2c2b276edfbb5d922ffdcf70d004e1fbadd1685455182b28d0b276a542e95",
+    "ram/modem.list": "af79e095fc411240d128d135ef82d92bb48c8ac0f39b7c52b5d21aeb43d0492c"
   }
 }

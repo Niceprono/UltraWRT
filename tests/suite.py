@@ -40,6 +40,64 @@ def reject_unsafe_kernel(upstream):
     print('Old kernel and modified IPv6 source rejected')
 
 
+def check_port(tree, tmp, revision):
+    # Every platform and the signed kit verifier must agree on the port.
+    for relative in ('tools/release/build.sh', 'tools/release/bundle.py', '.github/workflows/build.yml',
+                     'windows/resources/build.sh','linux/src/resources/build.sh','macos/src/resources/build.sh'):
+        source = (ROOT/relative).read_text()
+        assert revision in source, relative
+        if 'resources/' in relative:
+            assert 'telstra-image8-PRIVATE.img 22' in source and 'owrt612-22-PRIVATE.img' in source
+    sdk = (tree/'sdk-build.sh').read_text()
+    assert sdk.count('-o /exp/out/telstra-bands ') == sdk.count('-o /exp/out/ultra-cell ') == 1
+    stage = (tree/'openwrt612/build-mac.sh').read_text()
+    assert 'install -m 755 out/telstra-bands' in stage
+    # Fail before Docker is invoked for a missing, empty or non-executable helper.
+    helper = tree/'out/telstra-bands'
+    helper.parent.mkdir()
+    for content in (None,b'',b'not executable'):
+        if content is not None:
+            helper.write_bytes(content)
+            helper.chmod(0o644 if content else 0o755)
+        result = subprocess.run(['bash',tree/'openwrt612/build-mac.sh','image8'],capture_output=True)
+        assert result.returncode and b'Missing or non-executable out/telstra-bands' in result.stderr
+    # Exercise the actual image 8 import on a tree containing the seventh 4.19 daemon.
+    src,dst = Path(tmp)/'image8', Path(tmp)/'staged'
+    loop = stage[stage.index('for p in opt/telstra/'):stage.index('# 2. the Cellular page')]
+    for name in loop.split('for p in ')[1].split('; do')[0].split():
+        if name == chr(92):
+            continue
+        target = src/name
+        target.parent.mkdir(parents=True,exist_ok=True)
+        target.touch()
+    (src/'opt/telstra/bin/aqrd').touch()
+    (src/'opt/telstra/lib').unlink()
+    (src/'opt/telstra/lib').mkdir()
+    run('bash','-ec','I8=$1; R=$2; '+loop,'stage',src,dst)
+    assert {f.name for f in (dst/'opt/telstra/bin').iterdir()} == {
+        'ccci_fsd','ccci_mdinit','mipc_wan_cli','mtk_netagent','nvram_daemon','thermal_core'}
+    config = (tree/'openwrt612/build-in-container.sh').read_text()
+    assert '98telstra-tune 99telstra-bandsteer' in config and 'S99telstra-bandsteer' in config
+    assert 'ck "band selection wrapper and helper"' in config
+    guard = config.split('# UltraWRT vendor check')[1].split('# End UltraWRT vendor check')[0]
+    # Use substitute digests only in the test process. Verify both allowed branches.
+    import hashlib
+    pins = next(line.split()[0] for line in (tree/'ram/modem.list').read_text().splitlines()
+                if line.endswith(' lib/libubus.so.20210603')).split(',')
+    assert len(pins)==2
+    for pin,blob in zip(pins,(b'first',b'second')):
+        assert pin in guard
+        guard = guard.replace(pin,hashlib.sha256(blob).hexdigest())
+    lib = dst/'opt/telstra/lib/libubus.so.20210603'
+    for blob in (None,b'first',b'second',b'untrusted'):
+        if blob is not None:
+            lib.write_bytes(blob)
+        r = subprocess.run(['bash','-ec','R=$1; '+guard,'vendor',dst],capture_output=True)
+        assert (r.returncode==0) == (blob in (b'first',b'second')), r.stderr
+    for name in ('sdk-build.sh','openwrt612/build-in-container.sh','openwrt612/build-mac.sh'):
+        run('bash','-n',tree/name)
+
+
 def integration(upstream):
     reference = json.loads((INT/'references.json').read_text())
     with tempfile.TemporaryDirectory() as tmp:
@@ -70,6 +128,7 @@ def integration(upstream):
             raise RuntimeError('Packaged resources produced a different patch')
         run('git','apply','--check',patch,cwd=tree)
         run('git','apply',patch,cwd=tree)
+        check_port(tree, tmp, reference['revision'])
         assert '6.12.118' not in (tree/'openwrt612/build-mac.sh').read_text()
         assert 'V=6.12.122' in (tree/'openwrt612/make-stub-apk.sh').read_text()
         config = (tree/'openwrt612/build-in-container.sh').read_text()

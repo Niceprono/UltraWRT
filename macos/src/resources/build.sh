@@ -29,8 +29,8 @@ test "$(docker run --rm --platform linux/arm64 debian:trixie-slim uname -m)" = a
 export DOCKER_DEFAULT_PLATFORM=linux/arm64
 echo UW:GitHub
 git clone --quiet --no-checkout -c core.autocrlf=false https://github.com/dpusta/telstra-5g-modem-2.git src
-git -C src checkout --detach 0138e998ad8baaece079ea65aef85bb8138628c6
-test "$(git -C src rev-parse HEAD)" = 0138e998ad8baaece079ea65aef85bb8138628c6
+git -C src checkout --detach 03986f7b23443897ffd5282b7848933e825eb063
+test "$(git -C src rev-parse HEAD)" = 03986f7b23443897ffd5282b7848933e825eb063
 test "$(git -C src rev-parse HEAD:kernel-port)" = 6ba8a958cb02fb6afec99873645d9764de439699
 cp -r "$res/integration" "$res/Profil-initial.json" .
 python3 -I integration/preparer.py "$tmp/src"
@@ -56,10 +56,11 @@ cp "$dest/p41.img" "$dest/p39.img" "$dest/admin_ed25519.pub" .
 cd src
 echo UW:OpenWrt
 bash build.sh setup "$tmp/p41.img"
+test -s out/telstra-bands && test -x out/telstra-bands || exit 1
 VERSION=8 bash build.sh image
-bash openwrt612/build-mac.sh out/telstra-image8-PRIVATE.img 20
+bash openwrt612/build-mac.sh out/telstra-image8-PRIVATE.img 22
 echo UW:Dropbear
-ADMIN_PUB="$tmp/admin_ed25519.pub" SLOTA_HOST_PUB="$tmp/hote-a.known_hosts" SLOTA_HOST_KEY="$tmp/dropbear_ed25519_host_key" bash "$tmp/integration/durcir-rootfs.sh" "$tmp/src/out/telstra-owrt612-20-PRIVATE.img" "$tmp/racine-A.img"
+ADMIN_PUB="$tmp/admin_ed25519.pub" SLOTA_HOST_PUB="$tmp/hote-a.known_hosts" SLOTA_HOST_KEY="$tmp/dropbear_ed25519_host_key" bash "$tmp/integration/durcir-rootfs.sh" "$tmp/src/out/telstra-owrt612-22-PRIVATE.img" "$tmp/racine-A.img"
 echo UW:boot-A
 STOCK_TEXT_OFFSET=1 python3 kernel/make-boot.py --raw "$tmp/p39.img" "$k/Image" "$k/mt6890-meteor2.dtb" "$sdk" "$tmp/boot-A.img"
 cd "$tmp"

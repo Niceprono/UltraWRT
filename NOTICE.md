@@ -4,7 +4,7 @@ UltraWRT est un projet indépendant. Les noms des projets et fabricants désigne
 
 | Source | Utilisation dans UltraWRT |
 | --- | --- |
-| [dpusta · telstra-5g-modem-2](https://github.com/dpusta/telstra-5g-modem-2/tree/0138e998ad8baaece079ea65aef85bb8138628c6) | Portage MT6890, base des adaptations LuCI, rpcd, netifd, surveillance du lien et noyau. Le drainage CCMNI est déjà intégré à cette révision. La révision et les empreintes utilisées pour l’intégration sont dans [references.json](integration/references.json). |
+| [dpusta · telstra-5g-modem-2](https://github.com/dpusta/telstra-5g-modem-2/tree/03986f7b23443897ffd5282b7848933e825eb063) | Portage MT6890, base des adaptations LuCI, rpcd, netifd, surveillance du lien et noyau. Le drainage CCMNI est déjà intégré à cette révision. La révision et les empreintes utilisées pour l’intégration sont dans [references.json](integration/references.json). |
 | [OpenWrt](https://openwrt.org/) et [LuCI](https://github.com/openwrt/luci) | Système embarqué et interface d’administration. Les paquets cités dans l’inventaire conservent leurs licences respectives. |
 | [Linux](https://www.kernel.org/) et MediaTek | Le [correctif 6.12.122](integration/UltraWRT-6.12.122.patch) inclut notamment du code CCCI portant la mention Copyright (C) 2015 MediaTek Inc. et l’identifiant GPL-2.0. |
 | [GNOME mobile-broadband-provider-info](https://gitlab.gnome.org/GNOME/mobile-broadband-provider-info) | Table mondiale hors ligne des codes opérateurs MCC-MNC ([plmn.tsv](integration/mobile/plmn.tsv)), dédiée au domaine public. |

@@ -99,13 +99,13 @@ These three checks were recorded during the initial Linux 6.12.118 installation.
 | --- | --- |
 | Modem API · TCP 10240 | The service was listening on the supplied firmware. A buyer reported that it required no authentication. This remains unconfirmed. Check whether the service is present on A and, if so, which access restrictions apply. |
 | Wi-Fi · CVE-2025-20654 | Signed `mt76` and `mt7915e` drivers loaded on 6.12.122. Check whether the affected components are present before drawing a conclusion about this CVE. |
-| Startup page freeze | The [upstream build script](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/openwrt612/build-in-container.sh) checks that files matching `fibo*`, including `fibo_rndis.init`, are absent. Slot A booted successfully. The reported freeze on LuCI’s **System → Startup** page still needs a separate test. |
+| Startup page freeze | The [upstream build script](https://github.com/dpusta/telstra-5g-modem-2/blob/03986f7b23443897ffd5282b7848933e825eb063/openwrt612/build-in-container.sh) checks that files matching `fibo*`, including `fibo_rndis.init`, are absent. Slot A booted successfully. The reported freeze on LuCI’s **System → Startup** page still needs a separate test. |
 | Process list | Verify that LuCI’s **Status → Processes** page displays and refreshes the list. |
 | Cell Lock | The **Radio** panel selects LTE and NR bands or a channel and PCI. A single-use console approval gates temporary trials. The Beta 2 notes report validation on real hardware. The test report does not describe it yet. Check it on other devices and over time. |
 
 ## Reproducing the build
 
-The [deployment guide (French)](docs/Deploiement-612.md) targets [this upstream revision](https://github.com/dpusta/telstra-5g-modem-2/tree/0138e998ad8baaece079ea65aef85bb8138628c6). The revised hardening script still needs testing with a real image. The complete procedure has yet to be verified on a second device. Keep backups, private keys and logs outside the repository. Stop if any backup check fails.
+The [deployment guide (French)](docs/Deploiement-612.md) targets [this upstream revision](https://github.com/dpusta/telstra-5g-modem-2/tree/03986f7b23443897ffd5282b7848933e825eb063). The revised hardening script still needs testing with a real image. The complete procedure has yet to be verified on a second device. Keep backups, private keys and logs outside the repository. Stop if any backup check fails.
 
 ## License and acknowledgements
 

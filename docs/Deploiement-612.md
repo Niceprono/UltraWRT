@@ -4,7 +4,7 @@ Lire d’abord [Installation](Installation.md), [Sécurité](Security.md) et [R�
 
 Ce guide décrit les étapes prévues sur **Arcadyan AW1000 Ultra (MediaTek MT6890 / `telstra,meteor2`)** pour démarrer **OpenWrt 25.12.6** sur **Linux 6.12.122** (compilé avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch)) sur l’emplacement **A** (`boot_a` / `p26` + `rootfs_a` / `p28`), tout en conservant l’emplacement **B** (`boot_b`, `rootfs_sig_b`, `rootfs_b`) intact comme secours automatique.
 
-> **Sécurité matérielle.** Aucune méthode de récupération USB/BROM en écriture n’est démontrée sur ce modèle. Ne jamais modifier `proinfo`, `nvdata`, `nvram`, `para`, `fibo_para`, `board_data`, `rootfs_sig_*`, le preloader, LK, ATF ou les images modem. Ne jamais utiliser la mise à jour LuCI ou `sysupgrade` du micrologiciel vendeur 19.07.7.
+> **Sécurité matérielle.** UltraWRT n’a validé aucune récupération USB/BROM en écriture. Voir [Secours](Recovery.md). Ne jamais modifier `proinfo`, `nvdata`, `nvram`, `para`, `fibo_para`, `board_data`, `rootfs_sig_*`, le preloader, LK, ATF ou les images modem. Ne jamais utiliser la mise à jour LuCI ou `sysupgrade` du micrologiciel vendeur 19.07.7.
 
 ---
 
@@ -108,10 +108,10 @@ mkdir -p "$PRIV" && chmod 700 "$PRIV"
    Sur l’exemplaire testé, son empreinte est `9217b24db94b9404496f3ec4a2a18ee7263082835932e54a35d64860e0a41d28` ([comparaison A/B](UltraWRT-comparaison-AB.md)). Une autre valeur signale un système livré différent, que ce guide ne couvre pas.
 
    Exporter enfin l’archive de configuration depuis LuCI. La conserver dans le dossier privé et vérifier que son contenu est lisible.
-4. **Dépôt amont `dpusta/telstra-5g-modem-2` à la révision [`0138e998`](https://github.com/dpusta/telstra-5g-modem-2/tree/0138e998ad8baaece079ea65aef85bb8138628c6)** (avec Docker / Lima `linux/arm64` recommandé), plus au choix :
+4. **Dépôt amont `dpusta/telstra-5g-modem-2` à la révision [`03986f7b`](https://github.com/dpusta/telstra-5g-modem-2/tree/03986f7b23443897ffd5282b7848933e825eb063)** (avec Docker / Lima `linux/arm64` recommandé), plus au choix :
    - une compilation locale **Linux 6.12.122** avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch) (§5, étape 1) par défaut,
    - ou un [kit 6.12.122 signé et vérifié](Build.md).
-5. **Clés de test du SDK MediaTek (`hsm_test_keys`)** : fichiers `root_pubk.pem`, `img_pubk.pem`, `img_prvk.pem` correspondant aux modules publics vérifiés dans `p26`/`p39` (jamais publiés dans ce dépôt). Les [notes amont](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/docs/FINDINGS.md) expliquent leur rôle (§3) et citent un projet public qui contient les outils et clés de test du SDK (§13). Dans le SDK, le dossier s’appelle `mtk/tools/common/security/tool/hsm_test_keys`. Le copier dans `$PRIV/hsm_test_keys`. Au §2.2, `make-boot.py` s’arrête si les clés publiques ne vérifient pas votre propre `boot_b`, ou si la clé privée ne leur correspond pas.
+5. **Clés de test du SDK MediaTek (`hsm_test_keys`)** : fichiers `root_pubk.pem`, `img_pubk.pem`, `img_prvk.pem` correspondant aux modules publics vérifiés dans `p26`/`p39` (jamais publiés dans ce dépôt). Les [notes amont](https://github.com/dpusta/telstra-5g-modem-2/blob/03986f7b23443897ffd5282b7848933e825eb063/docs/FINDINGS.md) expliquent leur rôle (§3) et citent un projet public qui contient les outils et clés de test du SDK (§13). Dans le SDK, le dossier s’appelle `mtk/tools/common/security/tool/hsm_test_keys`. Le copier dans `$PRIV/hsm_test_keys`. Au §2.2, `make-boot.py` s’arrête si les clés publiques ne vérifient pas votre propre `boot_b`, ou si la clé privée ne leur correspond pas.
 
 ---
 
@@ -119,11 +119,11 @@ mkdir -p "$PRIV" && chmod 700 "$PRIV"
 
 ### 2.1 Racine OpenWrt 25.12.6 française et durcie (`rootfs_a`, 256 Mio)
 
-Récupérer une copie propre de `dpusta/telstra-5g-modem-2` à la révision `0138e998`, en fins de ligne LF :
+Récupérer une copie propre de `dpusta/telstra-5g-modem-2` à la révision `03986f7b`, en fins de ligne LF :
 
 ```sh
 git clone -c core.autocrlf=false https://github.com/dpusta/telstra-5g-modem-2 "$DPUSTA_DIR"
-git -C "$DPUSTA_DIR" checkout 0138e998ad8baaece079ea65aef85bb8138628c6
+git -C "$DPUSTA_DIR" checkout 03986f7b23443897ffd5282b7848933e825eb063
 ```
 
 Puis, dans cette copie :
@@ -137,10 +137,13 @@ Puis, dans cette copie :
 2. **Extraire la base matériel depuis votre `rootfs_b.img` et assembler l’image OpenWrt 6.12** (selon la procédure amont `dpusta`, qui passe par `image 8` puis `openwrt612/build-mac.sh`) :
    ```sh
    cd "$DPUSTA_DIR"
-   # Préparation initiale (une seule fois) : construit le conteneur Docker telstra-build et image 8
+   # Préparation initiale (une seule fois) : construit le conteneur et les outils du SDK
    ./build.sh setup "$PRIV/p41_rootfs_b.img"
+   test -s out/telstra-bands && test -x out/telstra-bands || exit 1
    VERSION=8 ./build.sh image
    ```
+   Depuis la révision `03986f7b`, `./build.sh setup` produit le binaire obligatoire `out/telstra-bands`. Le correctif UltraWRT ajoute `ultra-cell` sans recompiler deux fois `telstra-bands`. L’image 8 sert uniquement d’intermédiaire local. L’étape 6.12 sélectionne les six programmes modem attendus, exclut `aqrd` et vérifie l’empreinte de la bibliothèque `libubus.so.20210603` à son emplacement précis. Les deux empreintes admises proviennent de `ram/modem.list`, dont le contenu est également épinglé.
+
    Compiler **Linux 6.12.122** (§5, étape 1 uniquement) ou [vérifier et préparer un kit signé](Build.md) avec `--stage "$DPUSTA_DIR/kernel-port/out/openwrt"` et `--revision`. Contrôler la version de l’image ARM64, de la configuration et des trois modules avant assemblage. Ce dernier contrôle ne remplace pas la vérification de la signature d’un kit.
    ```sh
    python3 -IB "$ULTRAWRT_DIR/tools/release/bundle.py" check-output "$DPUSTA_DIR/kernel-port/out/openwrt"
@@ -148,7 +151,7 @@ Puis, dans cette copie :
    Construire enfin la racine 6.12 :
    ```sh
    cd "$DPUSTA_DIR"
-   bash openwrt612/build-mac.sh out/telstra-image8-PRIVATE.img 20
+   bash openwrt612/build-mac.sh out/telstra-image8-PRIVATE.img 22
    ```
 3. **Durcir l’image produite avec [integration/durcir-rootfs.sh](../integration/durcir-rootfs.sh)** :
    L’image générée par `dpusta` laisse par défaut `root` sans mot de passe, SSH par mot de passe activé et `uhttpd` sur toutes les interfaces. Le script `durcir-rootfs.sh` applique le durcissement UltraWRT et produit l’image finale de `268 435 456` octets, son `.sha256` et le fichier `SLOTA_HOST_PUB` :
@@ -157,7 +160,7 @@ Puis, dans cette copie :
    SLOTA_HOST_PUB="$PRIV/hote-a.known_hosts" \
    SLOTA_HOST_KEY="$PRIV/dropbear_ed25519_host_key" \
    "$ULTRAWRT_DIR/integration/durcir-rootfs.sh" \
-     "$DPUSTA_DIR/out/telstra-owrt612-20-PRIVATE.img" \
+     "$DPUSTA_DIR/out/telstra-owrt612-22-PRIVATE.img" \
      "$PRIV/racine-A.img"
    ```
    Ce script vérifie et applique avant empaquetage :
@@ -296,7 +299,7 @@ Pour demander le retour sur B depuis A joignable et vérifié :
 
 Lorsque la version du noyau change (`CONFIG_MODULE_SIG_FORCE=y`), les trois modules Wi-Fi (`/lib/modules/<version>/*.ko`) de `rootfs_a` doivent provenir de la même compilation que `boot_a`.
 
-1. **Compilation locale.** Utiliser la copie de `dpusta@0138e998` préparée au §2.1. Appliquer le correctif noyau une seule fois dans cette copie et compiler dans un espace neuf. Ne jamais réutiliser un volume contenant un ancien noyau.
+1. **Compilation locale.** Utiliser la copie de `dpusta@03986f7b` préparée au §2.1. Appliquer le correctif noyau une seule fois dans cette copie et compiler dans un espace neuf. Ne jamais réutiliser un volume contenant un ancien noyau.
    ```sh
    cd "$DPUSTA_DIR"
    git apply "$ULTRAWRT_DIR/integration/UltraWRT-6.12.122.patch"

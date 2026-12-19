@@ -11,7 +11,7 @@ case "$#:${1:-}" in
     *) echo "Usage: bash tools/release/build.sh check UPSTREAM | probe UPSTREAM | kernel UPSTREAM NEW_OUTPUT" >&2; exit 2 ;;
 esac
 upstream=$(realpath "$2")
-revision=0138e998ad8baaece079ea65aef85bb8138628c6
+revision=03986f7b23443897ffd5282b7848933e825eb063
 linux="linux-6.12.122.tar.xz"
 pin=9996dbb27157f37ead16b49d64fef540a5a49e87165aeb129dd088d1dfc18f3a
 export GIT_NO_REPLACE_OBJECTS=1

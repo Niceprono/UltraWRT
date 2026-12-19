@@ -4,9 +4,9 @@
 
 La pile Linux permet bien qu'un paquet TCP reçu reste en attente après `napi_gro_flush()`. Le scénario suppose un pilote qui injecte des paquets hors d'un cycle de poll NAPI et omet de livrer la liste des paquets terminés. **Le portage utilisé par UltraWRT traite déjà ce cas.** La durée de plusieurs secondes évoquée par BYTE reste à mesurer sur notre matériel. Une première connexion lente ne suffit pas à en déterminer la cause.
 
-Le [commit amont f37fdd7](https://github.com/dpusta/telstra-5g-modem-2/commit/f37fdd7ded48a3ce4028f1203c90f74f6c124cc2) précède notre [révision épinglée](../integration/references.json). Il ajoute deux drainages dans [apply.py, section 31](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/kernel-port/scripts/apply.py#L1312) et un filet de sécurité global dans [98-ccmni-gro.conf](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/openwrt612/files/etc/sysctl.d/98-ccmni-gro.conf). Le fichier C brut du portage ne suffit donc pas pour faire le diagnostic. Le [patch UltraWRT](../integration/UltraWRT-6.12.122.patch) conserve ces ajouts. La révision amont suivante examinée, `8aea8f6`, change la validation des fichiers modem, sans modification du chemin RX.
+Le [commit amont f37fdd7](https://github.com/dpusta/telstra-5g-modem-2/commit/f37fdd7ded48a3ce4028f1203c90f74f6c124cc2) précède notre [révision épinglée](../integration/references.json). Il ajoute deux drainages dans [apply.py, section 31](https://github.com/dpusta/telstra-5g-modem-2/blob/03986f7b23443897ffd5282b7848933e825eb063/kernel-port/scripts/apply.py#L1312) et un filet de sécurité global dans [98-ccmni-gro.conf](https://github.com/dpusta/telstra-5g-modem-2/blob/03986f7b23443897ffd5282b7848933e825eb063/openwrt612/files/etc/sysctl.d/98-ccmni-gro.conf). Le fichier C brut du portage ne suffit donc pas pour faire le diagnostic. Le [patch UltraWRT](../integration/UltraWRT-6.12.122.patch) conserve ces ajouts. La révision amont suivante examinée, `8aea8f6`, change la validation des fichiers modem, sans modification du chemin RX.
 
-L'auteur amont rapporte dans [STATUS.md](https://github.com/dpusta/telstra-5g-modem-2/blob/0138e998ad8baaece079ea65aef85bb8138628c6/kernel-port/STATUS.md) 15 connexions de 20 à 40 ms sur son owrt15 avec seuil 8. Ses conditions, le témoignage commercial et notre compilation ne remplacent pas un essai sur l'Ultra de l'utilisateur.
+L'auteur amont rapporte dans [STATUS.md](https://github.com/dpusta/telstra-5g-modem-2/blob/03986f7b23443897ffd5282b7848933e825eb063/kernel-port/STATUS.md) 15 connexions de 20 à 40 ms sur son owrt15 avec seuil 8. Ses conditions, le témoignage commercial et notre compilation ne remplacent pas un essai sur l'Ultra de l'utilisateur.
 
 ## Du modem à la pile IP
 
@@ -47,7 +47,7 @@ python3 -IB "$ULTRAWRT_DIR/tests/test_kernel_gro.py" /k/linux
 (
   set -eu
   cd "$DPUSTA_DIR"
-  test "$(git rev-parse HEAD)" = 0138e998ad8baaece079ea65aef85bb8138628c6
+  test "$(git rev-parse HEAD)" = 03986f7b23443897ffd5282b7848933e825eb063
   patch="$ULTRAWRT_DIR/integration/kernel/ccmni-local-only.patch"
   git apply --check "$patch"
   git apply "$patch"

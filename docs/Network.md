@@ -35,7 +35,7 @@ L’essai exige un arbre de périphériques et une ligne de démarrage concordan
 
 ## Interpréter les mesures CPU et réseau
 
-Analyse de [dpusta à la révision 0138e99](https://github.com/dpusta/telstra-5g-modem-2/tree/0138e998ad8baaece079ea65aef85bb8138628c6) et de Linux 6.12.122. Le changement suivant en amont (`8aea8f6`) concerne la validation des fichiers du modem. Les observations du développeur amont concernent son exemplaire.
+Analyse de [dpusta à la révision 03986f7](https://github.com/dpusta/telstra-5g-modem-2/tree/03986f7b23443897ffd5282b7848933e825eb063) et de Linux 6.12.122. Le changement suivant en amont (`8aea8f6`) concerne la validation des fichiers du modem. Les observations du développeur amont concernent son exemplaire.
 
 - **IRQ.** `openwrt612/files/usr/sbin/telstra-tune` place déjà `DPMAIF_AP` et `CCIF_AP_DATA` sur CPU1. Les libellés viennent de `request_irq` dans `eccci/hif/ccci_hif_dpmaif.c` et `ccci_hif_ccif.c`. Les numéros sont lus dans `/proc/interrupts` à chaque exécution. Vérifier les variations des compteurs et l’affinité effective. Le traitement différé peut changer de cœur.
 - **RPS.** L’amont fixe tous les `ccmni*` à 4, `phy0-ap0` à 4 et `phy1-ap0` à 8. Le masque 6 annoncé par BYTE recouvre alors CPU2 du Wi-Fi et CPU1 des IRQ. Il ne démontre pas une séparation complète. Le hachage RPS répartit des flux, un flux unique peut rester sur un cœur. Mesurer le débit multi-flux, le réordonnancement UDP, les pertes et la latence sous charge. `99-telstra-tune` réapplique la politique lors de certains événements réseau. Rejeter les mesures si les masques changent en cours d’essai.
@@ -55,6 +55,8 @@ La configuration de départ proposée pour un appareil **situé en Suisse** dans
 5. Le portage demande `wpad-basic-mbedtls`. Vérifier WPA3-SAE avec protection des trames de gestion obligatoire, puis WPA2-PSK/CCMP ou transition SAE/PSK pour les clients anciens selon le besoin. Confirmer les associations et le refus des clés erronées sur chaque bande. Pour un réseau invité, prévoir un réseau IP distinct, une zone pare-feu dédiée avec transfert seulement vers WAN, DHCP/DNS et ICMPv6 indispensables, aucun accès LAN ou administration, isolation des stations et séparation entre points d’accès. Tester IPv4 et IPv6 entre invités, entre bandes et vers le LAN. L’isolation d’un seul BSS ne couvre pas ces cas. Aucun réseau invité préactivé.
 
 ## Ethernet, VLAN et pont
+
+La préparation intermédiaire 4.19 de dpusta peut inclure `telstra-phy`, `aqrd` et deux fichiers de micrologiciel PHY. Sous Linux 6.12, le pilote natif `realtek` gère le RTL8221B. UltraWRT importe uniquement les six exécutables modem prévus depuis cette étape intermédiaire. Un transfert intégral de `opt/telstra` pourrait importer un septième exécutable et faire échouer le contrôle amont. Voir le [DTS de la carte](https://github.com/dpusta/telstra-5g-modem-2/blob/03986f7b23443897ffd5282b7848933e825eb063/kernel-port/backport/arch/arm64/boot/dts/mediatek/mt6890-meteor2.dts#L641).
 
 Le DTS `mt6890-meteor2.dts` distingue le PHY externe RTL8221B du port `eth0` et le lien CPU interne fixe à 2,5 Gbit/s du MT7531 sur `eth1`. Les prises LAN Gigabit utilisent DSA. Le débit du lien CPU ne prouve aucune négociation externe. Conserver `eth0` dans `wanb` et l’administration sur `br-lan`. En labo isolé, utiliser un pair 2,5 Gbit/s sur `eth0`, vérifier les deux extrémités, le duplex et les compteurs d’erreurs avant essais bidirectionnels. Un seul client LAN Gigabit limite le débit de bout en bout.
 

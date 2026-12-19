@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  PORT_REVISION: 0138e998ad8baaece079ea65aef85bb8138628c6
+  PORT_REVISION: 03986f7b23443897ffd5282b7848933e825eb063
 
 jobs:
   check:

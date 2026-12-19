@@ -8,7 +8,7 @@ alsa-lib	1.1.8-1	Dépendance du périmètre conservé	Oui		kmod-sound-core, libc
 alsa-utils	1.1.7-1	Non classé · conserver en attente	Non		alsa-lib, libc, libncurses6, libpthread	
 alsa-utils-seq	1.1.7-1	Non classé · conserver en attente	Non		alsa-lib, libc, libpthread	
 alsa-utils-tests	1.1.7-1	Non classé · conserver en attente	Non		alsa-lib, libc, libpthread	
-aqrd	1	Non classé · conserver en attente	Non	S00aqrd	libc, libubox20191228, libubus20210603	
+aqrd	1	PHY vendeur 4.19 uniquement · exclu de A 6.12 (RTL8221B natif)	Non	S00aqrd	libc, libubox20191228, libubus20210603	
 atci_service	1.0-1	Rôle à confirmer avant tout retrait	Non	S96atci_service	libc, libstdcpp6, mipc	
 atcid	1.0-1	Rôle à confirmer avant tout retrait	Non	S96atcid	libc, libjson-c2, librawflash, libstdcpp6, libuci20130104, mipc	
 ated_ext	2	Non classé · conserver en attente	Non		libc	

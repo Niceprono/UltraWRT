@@ -100,7 +100,7 @@ class Policy(unittest.TestCase):
                 path.write_text(initial + content)
                 self.validate(False)
                 path.write_text(initial)
-        for name in ('telnetd', 'modem_webapi', 'wfa_dut', 'atcid', 'tailscaled', 'authorized_keys'):
+        for name in ('telnetd', 'modem_webapi', 'wfa_dut', 'atcid', 'aqrd', 'telstra-phy', 'S19telstra-phy', 'wapp', 'tailscaled', 'authorized_keys'):
             with self.subTest(name=name):
                 path = self.root / name
                 path.touch()

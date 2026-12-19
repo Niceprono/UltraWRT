@@ -1,6 +1,6 @@
 """Génère uniquement un diff dans le dossier courant. Aucun programme du portage n'est lancé."""
 from pathlib import Path
-import difflib,hashlib,json,sys
+import difflib,hashlib,json,re,sys
 base=Path(__file__).resolve().parent
 ref=json.loads((base/'references.json').read_text(encoding='utf-8'))
 src=Path(sys.argv[1]).resolve(strict=True)
@@ -33,7 +33,22 @@ startup='for s in 05telstra-data'
 check(new.count(startup)==1, 'Séquence de démarrage inattendue')
 new=new.replace(startup, 'ln -s ../init.d/ultra-shield "$R/etc/rc.d/S99ultra-shield"\n'
                 'ln -s ../init.d/ultra-shield "$R/etc/rc.d/K10ultra-shield"\n'+startup)
-updates={builder:new}
+# Vendor files are matched to their exact path, never a hash anywhere in a list.
+vendor=(src/'ram/modem.list').read_text(encoding='ascii').splitlines()
+ubus=[line.split()[0] for line in vendor if line.split()[1:]==['lib/libubus.so.20210603']]
+check(len(ubus)==1 and re.fullmatch('[0-9a-f]{64}(,[0-9a-f]{64})*',ubus[0]),'Référence libubus invalide')
+guard="""# UltraWRT vendor check
+lib="$R/opt/telstra/lib/libubus.so.20210603"
+[ -f "$lib" ] && [ ! -L "$lib" ] || { echo "Missing vendor libubus" >&2; exit 1; }
+case "$(sha256sum < "$lib" | cut -d' ' -f1)" in
+    @HASHES@) ;;
+    *) echo "Unknown vendor libubus" >&2; exit 1 ;;
+esac
+# End UltraWRT vendor check
+""".replace('@HASHES@',ubus[0].replace(',','|'))
+anchor='ck "modem programs present'
+check(new.count(anchor)==1 and '99telstra-bandsteer' in new, 'Contrôles amont modifiés')
+updates={builder:new.replace(anchor,guard+anchor)}
 for f in (acl,menu,js,'usr/libexec/rpcd/telstra-cell'): updates['full/cell/'+f]=(root/f).read_text(encoding='utf-8')
 def diff(k,v):
     return ''.join(difflib.unified_diff((src/k).read_text(encoding='utf-8').splitlines(True),v.splitlines(True),'a/'+k,'b/'+k))
@@ -55,11 +70,11 @@ patch+=add_file('mobile/ultra-radio.json', prefix+'share/rpcd/acl.d/ultra-radio.
 patch+=add_file('mobile/plmn.tsv', prefix+'share/telstra/plmn.tsv','100644')
 patch+=add_file('mobile/ultra-cell.c', 'full/at/ultra-cell.c','100644')
 sdk='sdk-build.sh'
-patch+=diff(sdk,(src/sdk).read_text(encoding='utf-8')+'''# Build the two fixed-grammar helpers with the same OpenWrt toolchain.
-for helper in telstra-bands ultra-cell; do
-    "$CC" -Os -Wall -Wextra -Werror -o "/exp/out/$helper" "/exp/full/at/$helper.c" -ldl
-    "${CC%gcc}strip" "/exp/out/$helper"
-done
+sdk_source=(src/sdk).read_text(encoding='utf-8')
+check(sdk_source.count('-o /exp/out/telstra-bands ')==1,'Compilation amont des bandes absente')
+patch+=diff(sdk,sdk_source+'''# The port already builds telstra-bands. Only add the UltraWRT helper.
+"$CC" -Os -Wall -Wextra -Werror -o /exp/out/ultra-cell /exp/full/at/ultra-cell.c -ldl
+"${CC%gcc}strip" /exp/out/ultra-cell
 ''')
 mac='openwrt612/build-mac.sh'
 stage=(src/mac).read_text(encoding='utf-8')
@@ -74,6 +89,13 @@ check(stage.count(fallback)==stage.count(cached)==apk.count('V=6.12.118')==1,'R�
 stage=stage.replace(fallback, f'[ "$KV" = "{version}" ] || {{ echo "Kernel version rejected" >&2; exit 1; }}')
 stage=stage.replace(cached,'bash '+stub)
 patch+=diff(stub,apk.replace('V=6.12.118','V='+version))
+# Image 8 may contain aqrd. The 6.12 target uses the kernel Realtek PHY
+# driver and the port explicitly requires exactly six modem executables.
+programs=('ccci_fsd','ccci_mdinit','mipc_wan_cli','mtk_netagent','nvram_daemon','thermal_core')
+anchor='for p in opt/telstra etc/thermal/thermal.conf'
+check(stage.count(anchor)==1,'Import des programmes vendeur modifié')
+stage=stage.replace(anchor, 'for p in opt/telstra/lib ' +
+                    ' '.join('opt/telstra/bin/'+p for p in programs)+' etc/thermal/thermal.conf')
 marker='# 3. MT7915 firmware'
 check(stage.count(marker)==1,'Étape de préparation introuvable')
 patch+=diff(mac,stage.replace(marker,'[ ! -x out/ultra-cell ] || cp -a out/ultra-cell "$R/usr/libexec/telstra/ultra-cell"\n'+marker))
