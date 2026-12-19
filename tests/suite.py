@@ -142,7 +142,10 @@ def integration(upstream):
             if not name.endswith('.json'):
                 assert installed.stat().st_mode & 0o111
                 run('sh','-n',installed)
-        packaged_tools = [
+        assert 'ultra-usage' not in config  # opt-in, no rc.d links\n        packaged_tools = [
+            ('usage/ultra-usage','usr/sbin/ultra-usage'),
+            ('usage/usage.init','etc/init.d/ultra-usage'),
+            ('usage/usage.config','etc/config/ultra_usage'),
             ('slots/ultra-slots','usr/libexec/rpcd/ultra-slots'),
             ('slots/ultra-slots.json','usr/share/rpcd/acl.d/ultra-slots.json'),
         ]
@@ -195,6 +198,7 @@ def main():
     for test in ('test_shield.py','test_shield_stats.py','test_shield_lists.py','test_adguard.py'):
         run(*py, 'tests/'+test)
     run(*py, 'tests/test_slots.py')
+    run(*py, 'tests/test_usage.py')
     run('node','integration/test-luci.cjs')
     for file in sorted([ROOT/"tests/qemu-user.sh",*INT.rglob('*.sh'),INT/'racine/usr/libexec/rpcd/telstra-cell',
                         INT/'mobile/ultra-radio',INT/'mobile/ultra-mobile',INT/'mobile/ultra-tune',INT/'extensions/ultra-extensions',

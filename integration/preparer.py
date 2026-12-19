@@ -58,7 +58,7 @@ def add_file(source, target, mode='100755'):
     check(not (src/target).exists(), 'Outil déjà présent en amont')
     content=(base/source).read_text(encoding='utf-8')
     check((mode=='100644' or content.startswith('#!/bin/sh\n') or
-           (source=='shield/shield.init' and content.startswith('#!/bin/sh /etc/rc.common\n'))) and content.endswith('\n'), 'Script incomplet')
+           (source in ('shield/shield.init','usage/usage.init') and content.startswith('#!/bin/sh /etc/rc.common\n'))) and content.endswith('\n'), 'Script incomplet')
     return (f'diff --git a/{target} b/{target}\nnew file mode {mode}\n' +
             ''.join(difflib.unified_diff([],content.splitlines(True),'/dev/null','b/'+target)))
 prefix='openwrt612/files/usr/'
@@ -107,6 +107,9 @@ patch+=add_file('shield/shield.rpc',prefix+'libexec/rpcd/ultra-shield')
 patch+=add_file('shield/ultra-shield.json',prefix+'share/rpcd/acl.d/ultra-shield.json','100644')
 patch+=add_file('slots/ultra-slots','openwrt612/files/usr/libexec/rpcd/ultra-slots')
 patch+=add_file('slots/ultra-slots.json','openwrt612/files/usr/share/rpcd/acl.d/ultra-slots.json','100644')
+patch+=add_file('usage/ultra-usage','openwrt612/files/usr/sbin/ultra-usage')
+patch+=add_file('usage/usage.init','openwrt612/files/etc/init.d/ultra-usage')
+patch+=add_file('usage/usage.config','openwrt612/files/etc/config/ultra_usage','100644')
 selection=[{'fonction':options[i][1],'etat':options[i][3],'paquets_a_evaluer':options[i][5]} for i in ids]
 check(all(p in index for f in selection for p in f['paquets_a_evaluer'] if p.startswith(('luci-app-','luci-i18n-'))),'Paquet absent du relevé')
 for name in ['interface-fr.patch','selection.json']: check(not Path(name).exists(),name+' existe déjà')

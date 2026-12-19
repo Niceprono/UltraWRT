@@ -1,0 +1,173 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SSH + opt-in procd worker. No packet generation or WAN control.
+# OpenWrt ash provides local variables.
+# shellcheck disable=SC3043
+set -efu
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+dir=/tmp/ultra-usage
+disk=/etc/ultra-usage.saved
+
+target() {
+	[ "$(id -u)" = 0 ] && [ "$(uname -m)" = aarch64 ] &&
+	[ "$(tr '\000' ' ' </proc/device-tree/compatible)" = 'telstra,meteor2 mediatek,mt6890 ' ] &&
+	[ "$(tr ' ' '\n' </proc/cmdline | grep '^bootslot=')" = bootslot=a ] &&
+	[ "$(tr ' ' '\n' </proc/cmdline | grep '^root=')" = root=/dev/mmcblk0p28 ]
+}
+uint() {
+	case "$1" in ''|*[!0-9]*|0?*) return 1;; esac
+	[ "${#1}" -le "$2" ]
+}
+month_ok() {
+	case "$1" in 20[2-9][0-9]0[1-9]|20[2-9][0-9]1[012]) [ "$1" -ge 202601 ];; *) return 1;; esac
+}
+private() {
+	# Fixed path. BusyBox stat is optional and find lacks an ownership check.
+	# shellcheck disable=SC2012
+	[ ! -L "$dir" ] &&
+	ls -nd "$dir" | awk '$1=="drwx------" && $3==0 {ok=1} END {exit !ok}'
+}
+alive() {
+	[ -f "$dir/pid" ] && read -r pid <"$dir/pid" && uint "$pid" 8 &&
+	[ "$pid" -gt 1 ] && kill -0 "$pid" 2>/dev/null
+}
+events() {
+	[ ! -f "$dir/events" ] || cat "$dir/events"
+}
+event() {
+	# Keep the last 32 changes locally, even when remote syslog is enabled.
+	events | tail -n 31 >"$dir/next"
+	printf '%s %s\n' "$stamp" "$1" >>"$dir/next"
+	mv -f "$dir/next" "$dir/events"
+}
+restore() {
+	local file="$dir/totals"
+	if [ ! -e "$file" ] && [ "$persist" = 1 ]; then file=$disk; fi
+	[ ! -L "$file" ] || return 1
+	[ -e "$file" ] || return 0
+	[ -f "$file" ] && read -r month rx tx samples gaps <"$file" &&
+	month_ok "$month" && uint "$rx" 16 && uint "$tx" 16 &&
+	uint "$samples" 9 && uint "$gaps" 9 || return 1
+	# No interval between process runs is attributable to one interface.
+	gaps=$((gaps + 1))
+}
+checkpoint() {
+	local tmp
+	[ ! -L "$disk" ] && { [ ! -e "$disk" ] || [ -f "$disk" ]; } || return 1
+	tmp=$(mktemp "$disk.XXXXXX") || return 1
+	if cp "$dir/totals" "$tmp" && mv -f "$tmp" "$disk"; then return 0; fi
+	rm -f "$tmp"
+	return 1
+}
+counters() {
+	local path="/sys/class/net/$1" idx after
+	read -r idx <"$path/ifindex" && uint "$idx" 10 && [ "$idx" -gt 0 ] &&
+	[ "$(cat "$path/type")" = 519 ] &&
+	read -r r <"$path/statistics/rx_bytes" && uint "$r" 16 &&
+	read -r t <"$path/statistics/tx_bytes" && uint "$t" 16 &&
+	read -r after <"$path/ifindex" && [ "$idx" = "$after" ] || return 1
+	key=$1.$idx
+}
+observe() {
+	local json dev
+	link=unknown key=''
+	json=$(uw_read) && [ "$(uw_field "$json" '@.proto')" = telstra ] &&
+	[ "$(uw_field "$json" '@.pending')" = false ] || return 0
+	if [ "$(uw_field "$json" '@.up')" = false ]; then
+		link=down
+	elif dev=$(uw_snapshot "$json"); then
+		link=up
+		counters "$dev" || key=''
+	elif [ "$?" = 1 ]; then
+		link=down
+	fi
+}
+sample() {
+	local period total limit old_level
+	stamp=$(date -u +%s)
+	period=$(date -u +%Y%m)
+	now=$(cut -d. -f1 /proc/uptime)
+	uint "$now" 10 && uint "$stamp" 10 || exit 1
+	if ! month_ok "$period" || [ "$period" -lt "$month" ]; then
+		# Never overwrite a saved month with a stale clock during boot.
+		prev=''
+		echo '{"monitor":"check_clock"}' >"$dir/new"
+		mv -f "$dir/new" "$dir/status"
+		return
+	fi
+	if [ "$period" != "$month" ]; then
+		month=$period rx=0 tx=0 samples=0 gaps=0 prev='' level=none
+	fi
+	observe 2>/dev/null
+	if [ "$link" != unknown ]; then
+		if [ -n "$known" ] && [ "$known" != "$link" ]; then event "wan_$link"; fi
+		known=$link
+	fi
+	# Baseline on first observation, reconnect, counter reset or long stall.
+	if [ -n "$key" ] && [ "$key" = "$prev" ] && [ "$now" -gt "$last" ] &&
+	   [ $((now-last)) -le 90 ] && [ "$r" -ge "$last_r" ] && [ "$t" -ge "$last_t" ]; then
+		rx=$((rx + r - last_r))
+		tx=$((tx + t - last_t))
+		samples=$((samples+1))
+	else
+		gaps=$((gaps+1))
+	fi
+	prev=$key last=$now
+	if [ -n "$key" ]; then last_r=$r last_t=$t; fi
+	total=$((rx + tx))
+	limit=$((warn * 1000000))
+	old_level=$level
+	if [ "$limit" -gt 0 ]; then
+		if [ "$total" -ge "$limit" ]; then level=reached
+		elif [ "$total" -ge $((limit * 4 / 5)) ]; then level=near
+		else level=below
+		fi
+		if [ "$old_level" != "$level" ] && [ "$level" != below ]; then event "budget_$level"; fi
+	fi
+	echo "$month $rx $tx $samples $gaps" >"$dir/new"
+	mv -f "$dir/new" "$dir/totals"
+	if [ "$persist" = 1 ] && [ "$now" -ge "$next_save" ]; then
+		next_save=$((now+86400))
+		if checkpoint; then saved=ok; else saved=failed; event checkpoint_failed; fi
+	fi
+	printf '{"monitor":"running","month_utc":"%s","sample_epoch":%s,"wan":"%s","rx_bytes":%s,"tx_bytes":%s,"samples":%s,"skipped":%s,"warn_mb":%s,"level":"%s","checkpoint":"%s"}\n' \
+		"$month" "$stamp" "$link" "$rx" "$tx" "$samples" "$gaps" "$warn" "$level" "$saved" >"$dir/new"
+	mv -f "$dir/new" "$dir/status"
+}
+target || exit 1
+[ "$#" = 1 ] || exit 2
+case "$1" in
+	status)
+		if private && alive && [ -f "$dir/status" ]; then cat "$dir/status"
+		else echo '{"monitor":"inactive"}'; fi
+		exit 0;;
+	events) if private; then events; fi; exit 0;;
+	watch) ;;
+	*) exit 2;;
+esac
+# shellcheck source=integration/mobile/wan.sh
+. /usr/libexec/telstra/wan.sh
+warn=$(uci -q get ultra_usage.main.warn_mb)
+persist=$(uci -q get ultra_usage.main.checkpoint)
+uint "$warn" 8 || exit 1
+case "$persist" in 0|1) ;; *) exit 1;; esac
+mkdir -m 700 "$dir" 2>/dev/null || private || exit 1
+if [ -e "$dir/pid" ]; then
+	if alive; then exit 1; fi
+	rm -f "$dir/pid"
+fi
+echo "$$" >"$dir/owner.$$"
+ln "$dir/owner.$$" "$dir/pid"
+rm -f "$dir/owner.$$" "$dir/status"
+trap 'rm -f "$dir/pid"' EXIT
+trap 'exit 0' TERM INT HUP
+month=0 rx=0 tx=0 samples=0 gaps=0 prev='' known='' level=none
+restore
+next_save=$(( $(cut -d. -f1 /proc/uptime) + 86400 ))
+saved=off
+if [ "$persist" = 1 ]; then saved=pending; fi
+while :; do
+	sample
+	sleep 30
+done

@@ -38,3 +38,6 @@ src/resources/integration/shield/ultra-shield-stats integration/shield/ultra-shi
 src/resources/integration/shield/ultra-shield.json integration/shield/ultra-shield.json
 src/resources/integration/slots/ultra-slots integration/slots/ultra-slots
 src/resources/integration/slots/ultra-slots.json integration/slots/ultra-slots.json
+src/resources/integration/usage/ultra-usage integration/usage/ultra-usage
+src/resources/integration/usage/usage.init integration/usage/usage.init
+src/resources/integration/usage/usage.config integration/usage/usage.config
