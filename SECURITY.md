@@ -11,6 +11,19 @@ Lors du réassemblage de fragments IPv6, le suivi de connexion du noyau peut int
 
 **English.** Linux 6.12.119 fixes this IPv6 connection tracking issue in the 6.12 series. Check `uname -r` on slot A over authenticated local SSH. For 6.12.118, isolate the WAN and prepare a verified upgrade to 6.12.122. Keep link-local IPv6 for administration and preserve recovery slot B. Rebuild Desktop from this branch before using the default build path.
 
+## Retour sur B · Wi-Fi du vendeur
+
+**Réserver B au secours.** Un retour sur B rétablit les services et réglages du vendeur, y compris sa pile Wi-Fi si les radios sont activées. Préparer une liaison Ethernet directe et isolée, débrancher le WAN et retirer la SIM appareil éteint avant une intervention planifiée. Sur B, désactiver les deux radios par l’interface locale et vérifier qu’elles restent éteintes après redémarrage. Une coupure du WAN ne protège pas des échanges radio de proximité.
+
+L’[inventaire d’un exemplaire](docs/UltraWRT-composants.tsv) mentionne `kmod-mt_wifi` et `wapp`. Deux avis MediaTek justifient la prudence.
+
+- [CVE-2024-20017 · mars 2024](https://www.mediatek.com/product-security-bulletin/March-2024) concerne une écriture hors limites dans le service WLAN pouvant permettre une exécution de code à distance sans interaction. Le bulletin vise notamment le MT6890 sous OpenWrt 19.07 et 21.02.
+- [CVE-2024-20137 · décembre 2024](https://www.mediatek.com/product-security-bulletin/December-2024) concerne une déconnexion de clients pouvant entraîner un déni de service à distance dans le pilote WLAN. MediaTek cite le MT6890 et le MT7915. La borne de version SDK 7.4.0.1 indiquée pour le MT7915 ne suffit pas à identifier le pilote installé sur B.
+
+La présence de ces composants ou le numéro de version OpenWrt ne prouvent pas que B est vulnérable. Les éventuels correctifs de Telstra ou du fournisseur restent à vérifier pour chaque image. Sur A, la construction 6.12 utilise `mt76` et `mt7915e` avec `wpad`, sans installer `wapp`. Les [essais de chargement des modules](docs/Essais.md) ne constituent pas un audit de la sécurité du Wi-Fi. Voir les [limites du secours](docs/Recovery.md).
+
+**English.** Keep vendor slot B for recovery only. Use isolated Ethernet, disconnect the WAN, remove the SIM with the device powered off and keep Wi-Fi disabled on B. MediaTek’s advisories do not establish whether your specific vendor build received fixes. Slot A uses a different Wi-Fi stack.
+
 ## Signaler un problème
 
 Pour une anomalie ordinaire, préciser le modèle, les versions du noyau et d’OpenWrt, le résultat attendu et le résultat observé. Reproduire si possible le problème hors ligne avec des valeurs fictives.
@@ -24,6 +37,8 @@ Conserver en dehors du dossier de travail les images eMMC, exports LuCI, clés d
 Avant de partager un diagnostic, remplacer les valeurs par des exemples fictifs. Vérifier le nom du compte dans l’invite de commande, les chemins locaux, les adresses réseau, les SSID et les métadonnées des photos. Préférer un court extrait de texte.
 
 ## Vérifier une publication
+
+Avant d’utiliser une signature, identifier sa fonction et l’origine de la clé. La [procédure de rotation et de révocation](docs/Update-trust.md) distingue les kits noyau publiables des images privées et précise les limites du contrôle des mises à jour.
 
 1. Examiner les sources et l’historique de toutes les références, notamment les noms et courriels des auteurs et des validateurs, les messages et les fichiers supprimés. Un ajout à `.gitignore` laisse les anciennes versions accessibles.
 2. Contrôler séparément le profil public, les branches et tags, les pièces jointes, les versions publiées, les discussions et les journaux des automatisations.
