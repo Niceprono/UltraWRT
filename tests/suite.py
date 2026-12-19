@@ -143,6 +143,7 @@ def integration(upstream):
                 assert installed.stat().st_mode & 0o111
                 run('sh','-n',installed)
         assert 'ultra-usage' not in config  # opt-in, no rc.d links\n        packaged_tools = [
+            ('selftest/ultra-selftest','usr/sbin/ultra-selftest'),
             ('usage/ultra-usage','usr/sbin/ultra-usage'),
             ('usage/usage.init','etc/init.d/ultra-usage'),
             ('usage/usage.config','etc/config/ultra_usage'),
@@ -200,6 +201,7 @@ def main():
     run(*py, 'tests/test_slots.py')
     run(*py, 'tests/test_usage.py')
     run(*py, 'tests/test_guest.py')
+    run(*py, 'tests/test_selftest.py')
     run('node','integration/test-luci.cjs')
     for file in sorted([ROOT/"tests/qemu-user.sh",*INT.rglob('*.sh'),INT/'racine/usr/libexec/rpcd/telstra-cell',
                         INT/'mobile/ultra-radio',INT/'mobile/ultra-mobile',INT/'mobile/ultra-tune',INT/'extensions/ultra-extensions',

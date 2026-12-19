@@ -39,3 +39,4 @@ integration/slots/ultra-slots.json
 integration/usage/ultra-usage
 integration/usage/usage.init
 integration/usage/usage.config
+integration/selftest/ultra-selftest

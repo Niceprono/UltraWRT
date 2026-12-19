@@ -1,0 +1,263 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Local console only. Never print device output, identifiers or raw errors.
+# BusyBox ash and dash both provide local and -ef.
+# shellcheck disable=SC3043,SC3013
+set -u
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+exec 2>/dev/null
+json=0 dns=0 rc=0 sep=
+for arg do
+	case "$arg" in
+		--json) json=1;;
+		--dns) dns=1;;
+		*) echo 'Usage: ultra-selftest [--json] [--dns]'; exit 64;;
+	esac
+done
+
+# Names and statuses are literals. Details are literals or constrained measurements.
+report() {
+	case "$2" in
+		fail) rc=2;;
+		unknown|warn) [ "$rc" -gt 0 ] || rc=1;;
+	esac
+	if [ "$json" = 1 ]; then
+		printf '%s"%s":{"status":"%s"' "$sep" "$1" "$2"
+		[ -z "${3:-}" ] || printf ',"detail":"%s"' "$3"
+		printf '}'
+		sep=,
+	else
+		printf '%-18s %-8s %s\n' "$1" "$2" "${3:-}"
+	fi
+}
+finish() {
+	if [ "$json" = 1 ]; then printf '},"exit":%s}\n' "$rc"
+	else printf 'exit %s\n' "$rc"; fi
+	exit "$rc"
+}
+field() { printf '%s\n' "$1" | jsonfilter -q -e "@.$2"; }
+target() {
+	[ "$(id -u)" = 0 ] && [ "$(uname -m)" = aarch64 ] &&
+	[ "$(tr '\000' ' ' </proc/device-tree/compatible)" = 'telstra,meteor2 mediatek,mt6890 ' ] &&
+	[ "$(tr ' ' '\n' </proc/cmdline | grep '^bootslot=')" = bootslot=a ] &&
+	[ "$(tr ' ' '\n' </proc/cmdline | grep '^root=')" = root=/dev/mmcblk0p28 ]
+}
+system_checks() {
+	# Share the read-only slot probe (sysfs, /dev, /rom, known and stable misc).
+	local slots
+	slots=$(/usr/libexec/rpcd/ultra-slots call status) || slots=
+	if [ "$(field "$slots" active)" != A ]; then
+		case "$(field "$slots" error)" in
+			layout|target) report storage fail layout;;
+			record|changed) report storage fail misc;;
+			*) report storage unknown;;
+		esac
+		report slot_b_ro unknown
+	else
+		report storage ok
+		case "$(field "$slots" readonly_b)" in
+			true) report slot_b_ro ok;; false) report slot_b_ro fail;; *) report slot_b_ro unknown;;
+		esac
+	fi
+	if [ "$(uname -r)" = 6.12.122 ]; then report kernel ok 6.12.122; else report kernel fail mismatch; fi
+	case "$(cat /proc/sys/kernel/tainted)" in
+		0) report taint ok;; ''|*[!0-9]*) report taint unknown;; *) report taint fail;;
+	esac
+	# Only scan the current ring buffer. Do not clear it.
+	case "$({ dmesg && echo SELFTEST_READ_OK; } | awk '
+		/WARNING:|FORTIFY:|BUG:|Oops:|Kernel panic|KASAN:/ {bad=1}
+		END {if (bad) print "warn"; else if (NR>1 && $0=="SELFTEST_READ_OK") print "ok"}')" in
+		warn) report kernel_log warn;; ok) report kernel_log ok;; *) report kernel_log unknown;;
+	esac
+	if [ -f /tmp/bootguard.ok ]; then report bootguard ok; else report bootguard warn unconfirmed; fi
+}
+# Same MIPC lock as telstra-at, opened read-only. A missing or busy lock
+# leaves SIM and registration unknown. No CMGL, PIN submission or new lock.
+query_modem() (
+	[ -f /tmp/telstra/cli.lock ] && [ ! -L /tmp/telstra/cli.lock ] || exit 1
+	exec 9</tmp/telstra/cli.lock
+	flock -n 9 || exit 1
+	export LD_LIBRARY_PATH=/opt/telstra/lib TELSTRA_AT_TIMEOUT=3000
+	timeout -s KILL 12 /usr/libexec/telstra/telstra-at 'AT+CPIN?' 'AT+CEREG?' 'AT+C5GREG?' 9>&-
+)
+mobile_checks() {
+	local reply='' wan='' dev state
+	if [ -f /tmp/telstra/OK ] && [ "$(telstra-state)" = 4 ]; then
+		report modem ok
+		if [ "$rc" != 2 ] && [ ! -d /tmp/ultrawrt-radio ]; then
+			reply=$(query_modem) || reply=
+		fi
+	else
+		report modem warn not_ready
+	fi
+	case "$(printf '%s\n' "$reply" | tr -d '\r' | sed -n 's/^+CPIN: *//p')" in
+		READY) report sim ok;;
+		'SIM PIN'|'SIM PUK') report sim warn locked;;
+		'NOT INSERTED') report sim warn absent;;
+		'NOT READY') report sim warn pending;;
+		*) report sim unknown;;
+	esac
+	case "$(printf '%s\n' "$reply" | tr -d '\r' | awk -F, '
+		/^\+(CE|C5G)REG: *[0-9]+,/ && $2~/^[0-9]+$/ {
+			if ($2==1 || $2==5) ok=1; seen=1
+		}
+		END { if (seen) print ok+0 }')" in
+		1) report registered ok;; 0) report registered warn;; *) report registered unknown;;
+	esac
+	wan=$(uw_read) || wan=
+	dev=$(uw_snapshot "$wan"); state=$?
+	case "$dev" in
+		ccmni[0-9]*) if [ -d "/sys/class/net/$dev" ]; then report ccmni ok; else report ccmni warn; fi;;
+		*) report ccmni unknown;;
+	esac
+	case "$state" in
+		0) report mobile_path ok;; 1) report mobile_path warn;; *) report mobile_path unknown;;
+	esac
+}
+radio_checks() {
+	local reg country c0 c1 peak
+	set -- /sys/class/ieee80211/phy[0-9]*
+	if [ "$#" = 2 ] && [ -d "$1" ] && [ -d "$2" ]; then report wifi_phys ok; else report wifi_phys warn; fi
+	reg=$(timeout 4 iw reg get) || reg=
+	country=$(printf '%s\n' "$reg" | awk '
+		$1=="country" {
+			if ($2!~/^([A-Z][A-Z]|00):$/) bad=1
+			if (cc && cc!=$2) bad=1
+			cc=$2
+		}
+		END { if (bad) print "mixed"; else if (cc) print substr(cc,1,2) }')
+	case "$country" in
+		mixed) report regulatory warn mixed;;
+		00) report regulatory warn world;;
+		[A-Z][A-Z])
+			c0=$(uci -q get wireless.radio0.country)
+			c1=$(uci -q get wireless.radio1.country)
+			if [ "$country" = "$c0" ] && [ "$country" = "$c1" ]; then report regulatory ok "$country"
+			else report regulatory warn "$country"; fi;;
+		*) report regulatory unknown;;
+	esac
+	peak=$(awk 'length($0)<=7 && /^-?[0-9]+$/ && $0>=-50000 && $0<=180000 {
+		if (!seen++ || $0>max) max=$0+0
+	} END { if (seen) printf "%.0f",max/1000 }' /sys/class/thermal/thermal_zone*/temp) || peak=''
+	if [ -n "$peak" ]; then report peak_c ok "$peak"; else report peak_c unknown; fi
+}
+link() {
+	case "$(cat "/sys/class/net/$1/carrier")" in
+		1) report "$2" ok;;
+		0) report "$2" "$3" down;;
+		*) report "$2" unknown;;
+	esac
+}
+# Check the real daemon arguments, including bind-to-device. A wildcard
+# address in netstat alone does not tell us whether -l br-lan was used.
+ssh_policy() {
+	[ "$(uci -q get dropbear.main.DirectInterface)" = lan ] &&
+	[ "$(uci -q get dropbear.main.PasswordAuth)" = off ] &&
+	[ "$(uci -q get dropbear.main.RootPasswordAuth)" = off ] &&
+	tr '\000' '\n' <"/proc/$1/cmdline" | awk '
+		NR==1 { if ($0!="/usr/sbin/dropbear") bad=1; next }
+		need { if (need=="-l" && $0!="br-lan" || need=="-p" && $0!="22") bad=1; need=""; next }
+		/^-([lprPIKWTbc])$/ { need=$0; seen[$0]++; next }
+		/^-[Fsgkjw]$/ { seen[$0]++; next }
+		{bad=1}
+		END { exit !(!bad && !need && seen["-l"]==1 && seen["-p"]==1 && seen["-s"] && seen["-g"]) }'
+}
+listeners() {
+	local sockets summary pid
+	sockets=$(netstat -lntupW) || sockets=
+	summary=$(printf '%s\n' "$sockets" | awk '
+		$1~/^tcp/ && $6=="LISTEN" {
+			rows++
+			if ($4~/:23$/ || $7~/\/telnetd$/) telnet=1
+			if ($7~/\/uhttpd$/ || $4~/:(80|443)$/) {
+				if ($4=="127.0.0.1:80" && $7~/^[0-9]+\/uhttpd$/) web++
+				else badweb=1
+			}
+			if ($7~/\/dropbear$/ || $4~/:22$/) {
+				split($7,a,"/")
+				if ($4!~/:22$/ || $7!~/^[0-9]+\/dropbear$/ || (pid && pid!=a[1])) badssh=1
+				pid=a[1]
+			}
+			if ($4~/:53$/ && $7~/\/dnsmasq$/) tcp=1
+		}
+		$1~/^udp/ && $4~/:53$/ && $NF~/\/dnsmasq$/ {udp=1}
+		END {if(rows) print telnet+0,(web==1 && !badweb),(pid && !badssh ? pid : 0),(tcp && udp)}')
+	# The awk result contains only numbers, including at most one listener PID.
+	# shellcheck disable=SC2086
+	set -- $summary
+	if [ "$#" != 4 ]; then
+		for item in telnet_absent web_local ssh_lan_keys dns_service; do report "$item" unknown; done
+		return
+	fi
+	if [ "$1" = 0 ]; then report telnet_absent ok; else report telnet_absent fail; fi
+	if [ "$2" = 1 ]; then report web_local ok; else report web_local fail; fi
+	pid=$3
+	if [ "$pid" != 0 ] && ssh_policy "$pid"; then report ssh_lan_keys ok; else report ssh_lan_keys fail; fi
+	if [ "$4" = 1 ]; then report dns_service ok; else report dns_service warn; fi
+}
+# This deliberately reads markers instead of calling Shield status, which
+# can initialize a state directory. Do not print private preferences or logs.
+shield_check() {
+	local dir=/tmp/ultrawrt-shield on=0 pid
+	pid=$(cat "$dir/worker")
+	case "$pid" in ''|*[!0-9]*) report shield unknown; return;; esac
+	if ! tr '\000' '\n' <"/proc/$pid/cmdline" | grep -Fxq /usr/sbin/ultra-shield; then
+		report shield unknown
+		return
+	fi
+	if [ -e /etc/ultrawrt-shield ]; then on=$(head -c 2 /etc/ultrawrt-shield); fi
+	if [ -e "$dir/busy" ] || [ -e "$dir/request" ]; then report shield warn busy
+	elif [ -s "$dir/error" ]; then report shield warn error
+	elif [ -f "$dir/active" ]; then
+		set -- /tmp/dnsmasq.*.d/90-ultrawrt-shield.conf
+		if [ "$on" = '1|' ] && [ "$#" = 1 ] && [ "$1" -ef "$dir/rules.conf" ]; then report shield ok active
+		else report shield warn inconsistent; fi
+	elif [ "$on" = '1|' ] && [ -f "$dir/pause" ]; then report shield off paused
+	elif [ "$on" = 0 ] || [ "$on" = '0|' ]; then report shield off
+	else report shield warn inactive; fi
+}
+acl_check() {
+	local objects name hash
+	objects=$(timeout 4 ubus list) || return 1
+	for name in luci-app-telstra-cell ultra-radio ultra-shield ultra-slots; do
+		case "$name" in
+			luci-app-telstra-cell) hash=35294efe41572f18db6b3d95765958c7d7db27d2d0c2bb120b058aee19aff164;;
+			ultra-radio) hash=b3c5914566d9af8bcb6c68369c1fa7804fcda69d92c56c17bfbe4fbe457fdf3d;;
+			ultra-shield) hash=ad3cf6b5cc7540960eb6644bab756e6d1c860746c6b8833044398f57fa3babbb;;
+			ultra-slots) hash=d61007f2c7cfb642d97f72328891e0840fbf5cc11e83ca1a8b8089fcede35900;;
+		esac
+		printf '%s\n' "$objects" | grep -Fxq "${name#luci-app-}" || return 1
+		[ "$(sha256sum "/usr/share/rpcd/acl.d/$name.json" | cut -d' ' -f1)" = "$hash" ] || return 1
+	done
+}
+
+[ "$json" = 0 ] || printf '{"schema":"ultrawrt-selftest-v1","checks":{'
+target || { report target fail; finish; }
+report target ok
+system_checks
+if [ -r /usr/libexec/telstra/wan.sh ]; then
+	# shellcheck disable=SC1091
+	. /usr/libexec/telstra/wan.sh
+	mobile_checks
+else report mobile_helper fail; fi
+radio_checks
+link br-lan lan warn
+link eth0 eth0 off
+if [ "$(cat /sys/class/net/eth0/carrier)" = 0 ]; then
+	report eth0_mbps off
+else
+	speed=$(cat /sys/class/net/eth0/speed)
+	case "$speed" in
+		10|100|1000|2500) report eth0_mbps ok "$speed";;
+		*) report eth0_mbps unknown;;
+	esac
+fi
+listeners
+if [ "$dns" = 1 ]; then
+	if timeout 3 nslookup -type=A -timeout=1 -retry=1 localhost 127.0.0.1 |
+		awk '/^Name:/ {answer=1} answer && /^Address( [0-9]+)?:[[:space:]]+127[.]0[.]0[.]1$/ {ok=1} END{exit !ok}'; then report dns_local ok
+	else report dns_local warn; fi
+fi
+shield_check
+if acl_check; then report acl_rpcd ok; else report acl_rpcd fail; fi
+finish
