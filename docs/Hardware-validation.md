@@ -44,6 +44,8 @@ Consigner la révision de la carte, les versions radio, Linux et OpenWrt, le com
 
 ## 3. Après stabilisation du démarrage
 
+Sur une image de développement qui inclut ces outils, lancer [ultra-selftest](Selftest.md) sur A après deux minutes. Contrôler les [emplacements](Slots.md) par rapport à la sauvegarde du même boîtier. Interrompre les essais si la protection de B est inconnue. Relire uniquement le JSON avant un éventuel partage. Garder les journaux bruts et empreintes privés.
+
 1. **Réseau mobile** — hors tension, insérer une SIM de test dont le forfait et l’itinérance sont maîtrisés. Comparer les états absent, verrouillé et prêt sans essai de code. Vérifier APN, routes et résolutions IPv4 puis IPv6, accès LAN, changement de réseau et reprise après une déconnexion contrôlée. Ne jamais déduire le transit IPv6 de la seule présence d’une adresse. Confirmer les unités de signal, LTE, NSA, SA et agrégations avec des observations indépendantes. Si une technologie n’est pas disponible, le noter.
 2. **Retour des réglages** — conserver le LAN et une deuxième session. Sur le firmware exact admissible, suivre [Mobile](Mobile.md) pour un seul essai temporaire. Vérifier l’état antérieur et le transit avant, pendant puis après expiration. Ne pas cumuler avec un essai [RPS](Network.md). Suspendre les essais au premier retour non confirmé.
 3. **Mesures** — utiliser [Performance](Performance.md). Conserver le profil standard et désactiver les actualisations automatiques. Commencer par les pauses 0, 5, 30 et 120 s. Mesurer séparément connexion froide et réutilisation. Avant les charges, accepter le volume de données. Conserver les erreurs et relever CPU, température et débits. Un p99 sur moins de 100 succès n’est pas publié.

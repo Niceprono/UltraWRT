@@ -8,6 +8,8 @@ UltraWRT is an independent project for the **Arcadyan AW1000 Ultra** (MediaTek M
 
 **[Desktop 0.1.0 Beta 4](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.4)** · [A/B assistant](docs/Alpha-3.md). Install a prepared private build or retrieve a signed, encrypted update from a private GitHub repository. Downloading leaves installation disarmed. The desktop installer remains experimental.
 
+[Post-Beta 5 validation](docs/Release-readiness.md#english) · [Local device report](docs/Selftest.md) · [A/B slots](docs/Slots.md)
+
 ## Beta 5 in development · UltraWRT Shield
 
 [Shield](docs/Shield.md) adds local DNS filtering to Easy and Pro modes. Choose Standard, Strict or Family, set domain exceptions and pause for 15 minutes. Filtering, daily updates and in-memory history are off by default. [AdGuard Home](docs/AdGuard.md) remains an advanced option with separate SSH setup.
