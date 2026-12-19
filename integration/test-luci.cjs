@@ -161,7 +161,7 @@ const fixture={
 const richFixture={
   ...fixture,
   network:{operator:'<b>Test</b>',act:13,mode:21,mccmnc:'22802',registration:'home network',registration5g:'refused'},
-  carrierCheck:{state:'attached',lock:'not_requested',epsReject:null},
+  carrierCheck:{state:'attached',lock:'not_requested',epsReject:null,mipc:'HOME'},
   ca:{lte_active:true,ca_switch:true,e5g_opt:5,endc:true,nr_available:2,dcnr_restricted:false,vops:true},
   watchdog:{state:'ok',recoveries:1,last_reason:'tx_stall',probe_configured:false},
   cellLock:{active:true,rat:'4G',arfcn:1850,pci:235,persistent:true},
@@ -256,7 +256,7 @@ assert.deepEqual(api.readPlaces(),[]);
   assert(text().includes('Wi-Fi 6 Facile'));assert(text().includes('Activer / Enregistrer le Wi-Fi'));
   find('button','Mobile').click();
   assert(text().includes('Diagnostic opérateur'));assert(text().includes('Aucun code demandé avec cette SIM'));
-  assert(text().includes('22802'));assert(text().includes('Aucun test Internet effectué'));
+  assert(text().includes('Service MIPC'));assert(text().includes('22802'));assert(text().includes('Aucun test Internet effectué'));
   selector.value='en';selector.change();
   assert(text().includes('Carrier diagnostics'));assert(text().includes('No code requested with this SIM'));
   selector.value='fr';selector.change();

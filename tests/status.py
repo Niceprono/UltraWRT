@@ -58,7 +58,7 @@ class Backend(unittest.TestCase):
                                    ('PH-NET PIN','network','personalization'), ('PH-NETSUB PUK','subset','personalization'),
                                    ('PH-CORP PIN','corporate','personalization'), ('PH-SP PUK','provider','personalization')]:
             self.assertEqual(self.call('+CPIN: '+value)['carrierCheck'],
-                             {'state':state,'lock':lock,'epsReject':None})
+                             {'state':state,'lock':lock,'epsReject':None,'mipc':None})
         for x in ['+CPIN: READY\n+CPIN: PH-NET PIN','+CPIN: PH-NET PIN 123456','### AT+COPS?\n+CPIN: READY']:
             result=self.call(x)
             self.assertIsNone(result['modem']['sim'])
@@ -68,17 +68,40 @@ class Backend(unittest.TestCase):
     def test_carrier_registration_and_policy(self):
         base='### AT+CPIN?\n+CPIN: READY\n### AT+CEREG?\n+CEREG: '
         denied='3,3,"ABCD","DEADBEF",7,0,11'
+        (self.base/'jsonfilter').write_text('#!/bin/sh\necho false\n')
         doc=self.call(base+denied)
         self.assertNotIn('DEADBEF',json.dumps(doc))
-        self.assertEqual(doc['carrierCheck'],{'state':'denied','lock':'not_requested','epsReject':11})
+        self.assertEqual(doc['carrierCheck'],{'state':'denied','lock':'not_requested','epsReject':11,'mipc':None})
         for x in ['2,3,,,7,0,11','5,3,,,7,1,11','5,3,,,7,0,500',denied+'\n+CEREG: 3,3']:
             self.assertIsNone(self.call(base+x)['carrierCheck']['epsReject'])
-        for x, state in [('0,2','searching'), ('2,0','unregistered'), ('0,1','attached'),
-                         (denied+'\n### AT+C5GREG?\n+C5GREG: 2,1','attached')]:
+        for x, state in [('0,2','searching'), ('2,0','unregistered'), ('0,1','data_down'),
+                         (denied+'\n### AT+C5GREG?\n+C5GREG: 2,1','data_down')]:
             self.assertEqual(self.call(base+x)['carrierCheck']['state'],state)
-        (self.base/'jsonfilter').write_text('#!/bin/sh\necho false\n')
         self.assertEqual(self.call(base+'0,5')['carrierCheck']['state'],'roaming_policy')
         self.assertEqual(self.call(base+'0,1')['carrierCheck']['state'],'data_down')
+
+    def test_mipc_service(self):
+        helper = self.base/'telstra-cli'
+        def service(detail, rc=0, at=''):
+            helper.write_text('#!/bin/sh\ntest "$*" = --show_register_detail || exit 2\n'
+                              'echo "status:MIPC_NW_REGISTER_STATE_'+detail+' cell_id:CANARY"\nexit '+str(rc)+'\n')
+            helper.chmod(0o700)
+            doc=self.call('+CPIN: READY\n'+at)
+            self.assertNotIn('CANARY',json.dumps(doc))
+            return doc
+        self.assertEqual(service('HOME')['carrierCheck']['state'],'attached')
+        self.assertEqual(service('DENIED')['carrierCheck']['state'],'inconsistent')
+        for bad, rc in [('HOME status:MIPC_NW_REGISTER_STATE_ROAMING',0),('DENIED',1),('CANARY',0)]:
+            self.assertIsNone(service(bad,rc)['carrierCheck']['mipc'])
+        (self.base/'jsonfilter').write_text('#!/bin/sh\necho false\n')
+        for detail, expected in [('HOME_SMS_ONLY','sms_only'),('ROAMING_SMS_ONLY','sms_only'),
+                                 ('ATTACHED_ECC_ONLY','emergency'),('DENIED','denied'),('ROAMING','roaming_policy')]:
+            doc=service(detail)
+            self.assertEqual(doc['carrierCheck']['state'],expected)
+            self.assertEqual(doc['carrierCheck']['lock'],'not_requested')
+            self.assertIsNone(doc['network']['registration'])
+        self.assertEqual(service('DENIED',at='+CEREG: 0,1')['carrierCheck']['state'],'inconsistent')
+        self.assertIsNone(service('HOME endc:0 endc:1')['ca']['endc'])
 
     def test_boot_evidence(self):
         data = self.call()['system']

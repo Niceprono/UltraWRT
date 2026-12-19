@@ -905,6 +905,9 @@ return view.extend({
       const c=s.carrierCheck || {}, network=s.network || {};
       const from=(table, key, fallback=missing) => Object.prototype.hasOwnProperty.call(table,key) ? table[key] : fallback;
       const guidance=from({
+        inconsistent:t('Relevés contradictoires pendant la transition réseau. Attendez la prochaine lecture.', 'Network readings disagree. Wait for the next update.'),
+        emergency:t('Seul un service d’urgence est signalé. Vérifiez la SIM et la couverture.','Only emergency service is reported. Check SIM and coverage.'),
+        sms_only:t('Le modem signale un service SMS seul. Vérifiez l’accès aux données avec votre opérateur.','The modem reports SMS-only service. Check data access with your carrier.'),
         absent:t('Éteignez le modem avant de vérifier la SIM.','Power down before checking the SIM.'),
         pending:t('SIM en cours de préparation. Attendez la prochaine lecture.','SIM initializing. Wait for the next reading.'),
         pin:t('La SIM demande son PIN. Vérifiez-le sur votre support SIM avant tout essai.','The SIM requests its PIN. Check your SIM documents before trying.'),
@@ -931,9 +934,18 @@ return view.extend({
         [t('Verrouillage opérateur','Carrier lock'),challenge],
         ['LTE / EPS',reg(network.registration)],['5G / 5GS',reg(network.registration5g)]
       ];
+      if (c.mipc) {
+        const state=from({HOME:'home network',ROAMING:'roaming',NOT_REGISTERED:'not registered',
+          SEARCHING:'searching',DENIED:'refused',HOME_CSFB_NOT_PREF:'home network',ROAMING_CSFB_NOT_PREF:'roaming'},c.mipc);
+        items.push([t('Service MIPC','MIPC service'),from({
+          HOME_SMS_ONLY:t('SMS seuls','SMS only'),ROAMING_SMS_ONLY:t('SMS seuls en itinérance','Roaming, SMS only'),
+          ATTACHED_ECC_ONLY:t('Urgences seules','Emergency only')},c.mipc,reg(state))]);
+      }
       if (network.registration==='refused' && Number.isInteger(c.epsReject) && c.epsReject>0 && c.epsReject<=255)
         items.push([t('Cause de refus LTE','LTE reject cause'),String(c.epsReject)]);
       return block(t('Diagnostic opérateur','Carrier diagnostics'),note(guidance),rows(items),
+        s.ca?.dcnr_restricted===true ? note(t('Le modem signale une restriction de la double connectivité 4G et 5G. Cela ne prouve pas un verrouillage SIM.',
+          'The modem reports restricted 4G and 5G dual connectivity. This does not prove a SIM lock.')) : null,
         note(t('Le réseau affiché peut héberger votre opérateur. Une SIM acceptée ne garantit pas la compatibilité avec toutes les SIM.',
           'The displayed network may host your carrier. One accepted SIM does not prove compatibility with every SIM.')));
     }

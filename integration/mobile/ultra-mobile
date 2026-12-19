@@ -16,6 +16,10 @@ sim() {
 	value=$(printf '%s\n' "$reply" | tr -d '\r' | sed -n 's/^+CPIN: *//p')
 	case "$value" in
 		READY) echo ready;; 'SIM PIN') echo pin;; 'SIM PUK') echo puk;;
+		'PH-NET PIN'|'PH-NET PUK') echo network_code;;
+		'PH-NETSUB PIN'|'PH-NETSUB PUK') echo subset_code;;
+		'PH-SP PIN'|'PH-SP PUK') echo provider_code;;
+		'PH-CORP PIN'|'PH-CORP PUK') echo corporate_code;;
 		'NOT INSERTED') echo absent;; 'NOT READY') echo pending;; *) echo unknown;;
 	esac
 }

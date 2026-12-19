@@ -119,15 +119,21 @@ esac
     fi
     # Read-only MIPC EN-DC / NR availability flags (never expose cell_id).
     if command -v telstra-cli >/dev/null 2>&1; then
-        reg_det=$(TELSTRA_WAIT=5 telstra-cli --show_register_detail 2>/dev/null | tr -d '\r')
-        if [ -n "$reg_det" ]; then
-            printf '%s\n' "$reg_det" | awk '{
+        # Keep only known values from one successful response. Never pass
+        # the full register detail (which can include identifiers) to rpcd.
+        if reg_det=$(TELSTRA_WAIT=5 telstra-cli --show_register_detail 2>/dev/null); then
+            printf '%s\n' "$reg_det" | tr -d '\r' | awk '
+            {
                 for(i=1;i<=NF;i++) {
-                    if ($i ~ /^(endc|dcnr_restricted|nr_available|vops):[0-9-]+$/) {
-                        split($i, kv, ":"); print "regdet_" kv[1], kv[2]
-                    }
+                    if ($i !~ /^(status|endc|dcnr_restricted|nr_available|vops):/) continue
+                    split($i, kv, ":"); k=kv[1]; seen[k]++
+                    if ($i ~ /^status:MIPC_NW_REGISTER_STATE_(NOT_REGISTERED|HOME|SEARCHING|DENIED|ROAMING|HOME_SMS_ONLY|ROAMING_SMS_ONLY|ATTACHED_ECC_ONLY|HOME_CSFB_NOT_PREF|ROAMING_CSFB_NOT_PREF)$/) {
+                        sub(/^MIPC_NW_REGISTER_STATE_/,"",kv[2]); value[k]=kv[2]
+                    } else if ($i ~ /^(endc|dcnr_restricted|vops):[01]$/ || $i ~ /^nr_available:[0-9]$/)
+                        value[k]=kv[2]
                 }
-            }'
+            }
+            END { for(k in value) if(seen[k]==1) print "regdet_" k, value[k] }'
         fi
     fi
     # Read-only cell lock, 5G SA/NSA option (E5GOPT), CA switch (ECASW) and SIM counters via ultra-cell.
@@ -384,7 +390,15 @@ END {
  else if(sim~/^PH-SP /) lock="provider"
  else if(sim~/^PH-CORP /) lock="corporate"
  else if(sim=="READY") lock="not_requested"
+ # MIPC reports overall service, not a per-RAT registration or a SIM lock.
+ ms=v["regdet_status"]
+ if(ms!~/^(NOT_REGISTERED|HOME|SEARCHING|DENIED|ROAMING|HOME_SMS_ONLY|ROAMING_SMS_ONLY|ATTACHED_ECC_ONLY|HOME_CSFB_NOT_PREF|ROAMING_CSFB_NOT_PREF)$/) ms=""
+ mReg=(ms=="HOME" || ms=="ROAMING" || ms~/^.+_CSFB_NOT_PREF$/)
  registered=(st==1 || st==5 || st5==1 || st5==5)
+ limited=(ms=="ATTACHED_ECC_ONLY" || ms~/^.+_SMS_ONLY$/)
+ disagree=(registered && (limited || ms=="DENIED" || ms=="NOT_REGISTERED" || ms=="SEARCHING")) ||
+          (mReg && !registered && (st==3 || st5==3)) ||
+          (v["up"]=="true" && (limited || (!registered && (ms=="DENIED" || st==3 || st5==3))))
  reason="unknown"
  if(sim~/^PH-/) reason="personalization"
  else if(sim=="SIM PIN") reason="pin"
@@ -392,17 +406,19 @@ END {
  else if(sim=="NOT INSERTED") reason="absent"
  else if(sim=="NOT READY") reason="pending"
  else if(sim=="READY") {
-   if(registered) {
+   if(disagree) reason="inconsistent"
+   else if(limited) reason=(ms=="ATTACHED_ECC_ONLY"?"emergency":"sms_only")
+   else if(registered || mReg) {
      if(v["up"]=="true") reason="attached"
      else if(v["up"]=="false") {
-       if((st==5 || st5==5) && v["uci_roaming"]=="0") reason="roaming_policy"
+       if((st==5 || st5==5 || ms~/^ROAMING/) && v["uci_roaming"]=="0") reason="roaming_policy"
        else reason="data_down"
      } else reason="registered"
-   } else if(st==3 || st5==3) reason="denied"
-   else if(st==2 || st5==2) reason="searching"
-   else if(st=="0" || st5=="0") reason="unregistered"
+   } else if(st==3 || st5==3 || ms=="DENIED") reason="denied"
+   else if(st==2 || st5==2 || ms=="SEARCHING") reason="searching"
+   else if(st=="0" || st5=="0" || ms=="NOT_REGISTERED") reason="unregistered"
  }
- printf "{\"carrierCheck\":{\"lock\":%s,\"state\":%s,\"epsReject\":%s},",q(lock),q(reason),uint(reject)
+ printf "{\"carrierCheck\":{\"lock\":%s,\"state\":%s,\"epsReject\":%s,\"mipc\":%s},",q(lock),q(reason),uint(reject),q(ms)
  regs[0]="not registered"; regs[1]="home network"; regs[2]="searching"; regs[3]="refused"; regs[5]="roaming"
  op["20801"]="Orange"; op["20810"]="SFR"; op["20815"]="Free"; op["20820"]="Bouygues Telecom"
  op["22801"]="Swisscom"; op["22802"]="Sunrise"; op["22803"]="Salt"

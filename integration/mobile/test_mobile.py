@@ -417,6 +417,8 @@ esac
 
     def test_diagnosis(self):
         for state, expected in [('SIM PIN', 'pin'), ('SIM PUK', 'puk'), ('NOT INSERTED', 'absent'),
+                                ('PH-NET PIN', 'network_code'), ('PH-NETSUB PUK', 'subset_code'),
+                                ('PH-SP PIN', 'provider_code'), ('PH-CORP PUK', 'corporate_code'),
                                 ('READY', 'ready'), ('private', 'unknown')]:
             out = self.run_sh('ultra-mobile', 'status', SIM=state, ERROR='untrusted')
             self.assertIn("sim=" + expected, out)
