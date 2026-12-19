@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -fu
+umask 077
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+case "$1:${2:-}" in
+list:) echo '{"status":{},"submit":{"action":"","profile":"","allow":"","deny":"","auto":"","history":""}}'; exit 0;;
+call:status) exec ultra-shield status;;
+call:submit) ;;
+*) exit 1;;
+esac
+deny() { echo '{"queued":false}'; exit 0; }
+IFS= read -r payload || [ -n "$payload" ] || deny
+[ "${#payload}" -le 4096 ] || deny
+# Keep even empty strings distinct from missing keys. Reject multiline input
+# before command substitution can strip a trailing newline.
+field() {
+	v=$(printf '%s\n' "$payload" | jsonfilter -q -e "@.$1" && printf ':') || return 1
+	case "$v" in *'
+:') v=${v%??};; *) return 1;; esac
+	case "$v" in *[!a-z0-9.,-]*) return 1;; esac
+	printf '%s' "$v"
+}
+op=$(field action) || deny
+profile=$(field profile) || deny
+allow=$(field allow) || deny
+block=$(field deny) || deny
+auto=$(field auto) || deny
+history=$(field history) || deny
+ultra-shield submit "$op" "$profile" "$allow" "$block" "$auto" "$history" >/dev/null 2>&1 || deny
+echo '{"queued":true}'

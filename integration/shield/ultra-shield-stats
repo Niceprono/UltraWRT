@@ -1,0 +1,143 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Only the Shield worker controls logging. Never expose the raw dnsmasq log.
+set -efu
+umask 077
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+base=/tmp/ultrawrt-shield
+stats=$base/stats
+logdir=/var/run/dnsmasq/ultra-shield
+owner=0
+
+# Use the directory we inspected, even if a service renames it afterwards.
+# BusyBox stat is optional on OpenWrt. ls -nd prints numeric ownership.
+private_dir() {
+    # ash and dash support the inode check.
+    # shellcheck disable=SC3013
+    [ ! -L "$1" ] && cd -P "$1" && [ ! -L "$1" ] && [ . -ef "$1" ] || return 1
+    info=$(ls -nd .) || return 1
+    # shellcheck disable=SC2086
+    set -- $info
+    [ "$1" = drwx------ ] && [ "$3" = "$owner" ]
+}
+logfile() {
+    private_dir "$logdir" && [ -f queries.log ] && [ ! -L queries.log ] || return 1
+    info=$(ls -nd queries.log) || return 1
+    # shellcheck disable=SC2086
+    set -- $info
+    [ "$2" = 1 ]
+}
+[ "$#" -eq 1 ] || exit 2
+case "$1" in collect|reset|json) ;; *) exit 2;; esac
+if ! private_dir "$base"; then
+    case "$1" in json) echo null; exit 0;; reset) [ ! -e "$base" ]; exit;; esac
+    exit 1
+fi
+if [ "$1" = json ]; then
+    if ! private_dir "$stats" || [ ! -f current ] || [ -L current ]; then
+        echo null
+        exit 0
+    fi
+    # Report oldest bucket first, including the current UTC hour / day.
+    awk -v now="$(date +%s)" '
+    $1 == "T" { total=$2 }
+    $1 == "H" { hours[$2]=$3 }
+    $1 == "D" { days[$2]=$3 }
+    $1 == "X" { overflow=1 }
+    $1 == "R" && $2 ~ /^[a-z0-9.-]+$/ {
+        for (i=1; i<=10; i++)
+            if ($3+0 > count[i]+0 || ($3+0 == count[i]+0 && $2 < name[i])) {
+                for (k=10; k>i; k--) { count[k]=count[k-1]; name[k]=name[k-1] }
+                count[i]=$3; name[i]=$2
+                break
+            }
+    }
+    END {
+        if (total !~ /^[0-9]+$/) { print "null"; exit }
+        h=int(now/3600); d=int(h/24)
+        printf "{\"total\":%.0f,\"hourly\":[", total
+        for (i=h-23;i<=h;i++) printf "%.0f%s", hours[i], (i==h ? "" : ",")
+        printf "],\"daily\":["
+        for (i=d-29;i<=d;i++) printf "%.0f%s", days[i], (i==d ? "" : ",")
+        printf "],\"top\":["
+        if (!overflow) for (i=1; i<=10 && count[i]; i++)
+            printf "%s[\"%s\",%.0f]", (i==1 ? "" : ","), name[i], count[i]
+        print "]}"
+    }' current
+    exit
+fi
+
+[ -d "$stats" ] || mkdir "$stats"
+private_dir "$stats" || exit 1
+mkdir .busy || exit 1
+trap 'rm -f "$stats/.busy/new"; rmdir "$stats/.busy"' EXIT
+trap 'exit 1' INT TERM HUP
+if [ "$1" = reset ]; then
+    rm -f current
+    if [ -e "$logdir/queries.log" ]; then
+        logfile || exit 1
+        : > queries.log
+    fi
+    exit 0
+fi
+logfile || exit 1
+# dnsmasq uses O_APPEND. Keep a bounded RAM snapshot, then immediately drop the
+# original, including unrelated requests. Never write the snapshot to disk.
+batch=$(tail -c 524288 queries.log) || exit 1
+: > queries.log
+rules=$base/rules.conf
+[ -f "$rules" ] && [ ! -L "$rules" ] || exit 1
+previous=$stats/current
+[ ! -L "$previous" ] || exit 1
+[ -f "$previous" ] || previous=/dev/null
+printf '%s\n' "$batch" | awk -v rules="$rules" -v now="$(date +%s)" '
+# Read the policy last, using a slash separator. The Shield renderer emits
+# one rule per line. Skip scanning a large list on idle intervals.
+FILENAME == rules {
+    if (!pending) exit
+    if ($2 in wanted && NF==3) {
+        if ($1=="local=" && $3=="") policy[$2]=1
+        if ($1=="server=" && $3=="#") policy[$2]=0
+    }
+    next
+}
+FILENAME != "-" {
+    if ($1=="T") total=$2
+    if ($1=="H") hours[$2]=$3
+    if ($1=="D") days[$2]=$3
+    if ($1=="X") overflow=1
+    if ($1=="R") { rank[$2]=$3; size++ }
+    next
+}
+# log-queries=extra. A resolver reply, a cache hit or a bare request cannot
+# increment the counter. Deduplicate by dnsmasq PID and per-request serial.
+NF==10 && $4 ~ /^dnsmasq\[[0-9]+\]:$/ && $5 ~ /^[0-9]+$/ &&
+$6 ~ /^[0-9a-fA-F:.]+\/[0-9]+$/ && $7=="config" && $9=="is" && $10=="NXDOMAIN" {
+    key=$4 SUBSEP $5
+    domain=tolower($8)
+    if (seen[key]++ || length(domain)>253 || domain !~ /^[a-z0-9.-]+$/ ||
+        domain ~ /(^[.-]|[.-]$|[.][.-]|-[.]|^[.0-9]+$)/) next
+    hits[domain]++; pending=1
+    do { wanted[domain]=1 } while (sub(/^[^.]+[.]/,"",domain))
+}
+END {
+    # Intersect with the actual policy. Match the longest suffix (including
+    # allow exceptions), then retain only the rule name, never the full query.
+    h=int(now/3600); d=int(h/24)
+    for (q in hits) {
+        suffix=q
+        while (!(suffix in policy) && sub(/^[^.]+[.]/,"",suffix)) {}
+        if (!policy[suffix]) continue
+        total+=hits[q]; hours[h]+=hits[q]; days[d]+=hits[q]
+        if (!overflow) {
+            if (!(suffix in rank) && ++size>2048) overflow=1
+            else rank[suffix]+=hits[q]
+        }
+    }
+    printf "T %.0f\n", total
+    for (i in hours) if (i<=h && i>h-24) printf "H %d %.0f\n", i, hours[i]
+    for (i in days) if (i<=d && i>d-30) printf "D %d %.0f\n", i, days[i]
+    if (overflow) print "X"
+    else for (domain in rank) printf "R %s %.0f\n", domain, rank[domain]
+}' "$previous" - FS=/ "$rules" > "$stats/.busy/new"
+mv "$stats/.busy/new" "$stats/current"

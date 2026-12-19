@@ -1,0 +1,10 @@
+{
+  "ultrawrt-shield-status": {
+    "description": "Read DNS protection settings and optional local counters",
+    "read": {"ubus": {"ultra-shield": ["status"]}}
+  },
+  "ultrawrt-shield-control": {
+    "description": "Manage DNS protection on Meteor2 slot A",
+    "write": {"ubus": {"ultra-shield": ["submit"]}}
+  }
+}

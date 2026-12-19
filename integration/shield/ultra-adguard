@@ -1,0 +1,170 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Advanced option for OpenWrt 25.12.6 / adguardhome 1.0.1-r2.
+# Keep package installation and writable commands outside rpcd.
+set -efu
+umask 077
+export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+service=/etc/init.d/adguardhome
+base=/etc/adguardhome
+config=$base/adguardhome.yaml
+marker=/etc/ultra-adguard-managed
+
+fail() { echo "$1" >&2; exit 1; }
+board() {
+	[ "$(tr ' ' '\n' </proc/cmdline | grep '^bootslot=')" = bootslot=a ] &&
+	[ "$(tr ' ' '\n' </proc/cmdline | grep '^root=')" = root=/dev/mmcblk0p28 ] &&
+	tr '\000' '\n' </proc/device-tree/compatible | grep -Fxq telstra,meteor2
+}
+
+# The native init script also supports legacy UCI paths. Reject redirection.
+managed() {
+	[ -f "$marker" ] && [ ! -L "$base" ] && [ ! -L "$config" ] && [ -s "$config" ] &&
+	[ "$(uci -q get adguardhome.config.config_file)" = "$config" ] &&
+	[ -z "$(uci -q get adguardhome.config.config || :)" ] &&
+	[ "$(uci -q get adguardhome.config.user)" = adguardhome ] &&
+	[ "$(uci -q get adguardhome.config.group)" = adguardhome ] &&
+	# Check the narrow formats written here and by AGH 1.0.1, not arbitrary YAML.
+	awk '
+	/^[^ ]/ { section=$1 }
+	section=="http:" && /^  address: 127[.]0[.]0[.]1:3000$/ { web++ }
+	section=="users:" && /^  - name: admin$/ { admin++ }
+	section=="users:" && /^    password: / && index($2,"$2") && length($2)>=60 { password++ }
+	section=="dns:" && /^  port: 5354$/ { dns++ }
+	section=="dns:" && /^  bind_hosts:$/ { bind=1; next }
+	bind && /^    / { if ($0=="    - 127.0.0.1") loopback++; else bad++; next }
+	{ bind=0 }
+	section=="tls:" && /^  enabled: false$/ { tls++ }
+	section=="dhcp:" && /^  enabled: false$/ { dhcp++ }
+	END { exit !(web==1 && admin==1 && password==1 && dns==1 && loopback==1 && !bad && tls==1 && dhcp==1) }
+	' "$config"
+}
+
+# Verify actual sockets owned by the dedicated service UID, including IPv6.
+listeners() {
+	uid=$(awk -F: '$1=="adguardhome"{print $3}' /etc/passwd)
+	case "$uid" in ''|0|*[!0-9]*) return 1;; esac
+	awk -v uid="$uid" '
+	$8==uid && ($4=="0A" || $4=="07") {
+		if ($4=="0A" && $2=="0100007F:0BB8") web++
+		else if ($4=="0A" && $2=="0100007F:14EA") tcp++
+		else if ($4=="07" && $2=="0100007F:14EA") udp++
+		else bad++
+	}
+	END {exit !(web==1 && tcp==1 && udp==1 && !bad)}
+	' /proc/net/tcp /proc/net/tcp6 /proc/net/udp /proc/net/udp6
+}
+
+# A local custom rule exercises actual filtering, even without WAN.
+probe() {
+	nslookup -type=A -timeout=1 -retry=1 health.ultrawrt.test 127.0.0.1:5354 2>/dev/null |
+		grep -Eq '^Address:[[:space:]]+192[.]0[.]2[.]5$'
+}
+
+status() {
+	if ! board; then echo unsafe
+	elif [ ! -x /usr/bin/AdGuardHome ]; then echo absent
+	elif [ ! -x "$service" ]; then echo unsafe
+	elif ! managed; then
+		if "$service" running >/dev/null 2>&1; then echo unsafe; else echo unconfigured; fi
+	elif ! "$service" running >/dev/null 2>&1; then echo stopped
+	elif ! listeners; then echo unsafe
+	elif probe; then echo ready
+	else echo stopped
+	fi
+}
+
+case "${1:-}" in
+	status) [ "$#" = 1 ] || exit 2; status 2>/dev/null; exit 0;;
+	ready) [ "$#" = 1 ] && [ "$(status 2>/dev/null)" = ready ]; exit;;
+	setup) [ "$#" = 3 ] && [ "$3" = --confirm ] || exit 2;;
+	start|stop) [ "$#" = 2 ] && [ "$2" = --confirm ] || exit 2;;
+	*) echo 'ultra-adguard status | ready | setup quad9|cloudflare --confirm | start|stop --confirm' >&2; exit 2;;
+esac
+board || fail 'Meteor2 slot A required'
+case "$1" in
+setup)
+	case "$2" in
+		quad9) upstream=https://dns.quad9.net/dns-query; bootstrap=9.9.9.9;;
+		cloudflare) upstream=https://cloudflare-dns.com/dns-query; bootstrap=1.1.1.1;;
+		*) exit 2;;
+	esac
+	# Read the bcrypt hash on stdin, never through arguments or a visible TTY.
+	[ ! -t 0 ] || fail 'Pipe a bcrypt hash via SSH without a terminal'
+	IFS= read -r hash || fail 'Missing bcrypt hash'
+	# shellcheck disable=SC2016
+	if [ "${#hash}" != 60 ] || ! printf '%s\n' "$hash" | grep -Eq '^\$2[aby]\$1[2-4]\$[./0-9a-zA-Z]{53}$'; then
+		fail 'Expected bcrypt cost 12 to 14'
+	fi
+	for path in "$base" "$marker" /etc/adguardhome.yaml /etc/config/adguardhome "$service" /usr/bin/AdGuardHome; do
+		if [ -e "$path" ] || [ -L "$path" ]; then fail 'Existing installation or settings. No changes.'; fi
+	done
+	mkdir -m 700 "$base"
+	trap 'rm -f "$base/.initial"; rmdir "$base" 2>/dev/null || :' EXIT
+	cat >"$base/.initial" <<EOF
+schema_version: 35
+http:
+  address: 127.0.0.1:3000
+users:
+  - name: admin
+    password: '$hash'
+dns:
+  bind_hosts:
+    - 127.0.0.1
+  port: 5354
+  allowed_clients:
+    - 127.0.0.1
+  upstream_dns:
+    - $upstream
+  bootstrap_dns:
+    - $bootstrap
+  ratelimit: 0
+  use_private_ptr_resolvers: false
+  handle_ddr: false
+tls:
+  enabled: false
+dhcp:
+  enabled: false
+querylog:
+  enabled: false
+  file_enabled: false
+statistics:
+  enabled: false
+log:
+  enabled: false
+filtering:
+  filtering_enabled: true
+  protection_enabled: true
+filters:
+  - id: 1
+    enabled: true
+    name: AdGuard DNS filter
+    url: https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt
+user_rules:
+  - '||health.ultrawrt.test^\$dnsrewrite=NOERROR;A;192.0.2.5'
+EOF
+	mv "$base/.initial" "$config"
+	printf '%s\n' '1.0.1-r2' >"$marker"
+	echo 'Loopback configuration prepared. Review the signed APK plan before installing.'
+	;;
+stop)
+	[ -f "$marker" ] || fail 'Unmanaged configuration'
+	"$service" disable
+	"$service" stop
+	;;
+start)
+	managed || fail 'Missing or unexpected configuration'
+	if ! "$service" running >/dev/null 2>&1; then "$service" start; fi
+	for _ in 1 2 3 4 5; do
+		if [ "$(status 2>/dev/null)" = ready ]; then
+			"$service" enable
+			echo ready
+			exit 0
+		fi
+		sleep 1
+	done
+	"$service" disable || :
+	"$service" stop || :
+	fail 'Listener or DNS check failed. Verify service state before continuing.'
+	;;
+esac

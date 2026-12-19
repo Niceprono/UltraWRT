@@ -1,0 +1,72 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Produce a new, validated list in a private RAM directory. The caller alone
+# decides when a candidate can replace the live dnsmasq rules.
+set -eu
+umask 077
+export LC_ALL=C
+fail() { echo "Shield lists: $1" >&2; exit 1; }
+[ "$#" = 2 ] || fail usage
+case "$1" in standard|strict|family) ;; *) fail profile ;; esac
+output=$2
+case "$output" in /tmp/*/../*|/tmp/../*|*/.|*/..|*/) fail path ;; /tmp/*) ;; *) fail path ;; esac
+if [ -e "$output" ] || [ -L "$output" ]; then fail exists; fi
+work=$(mktemp -d /tmp/shield-lists.XXXXXXXX)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+total=0
+
+fetch() {
+	name=$1
+	title=$2
+	min=$3
+	# curl -q ignores user config. No redirect, cookies or custom URL.
+	url="https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/$name-onlydomains.txt"
+	code=$(curl -q -fs --proto '=https' --connect-timeout 7 --max-time 20 \
+		--max-filesize 6291456 -o "$work/raw" -w '%{http_code}' "$url") || fail download
+	[ "$code" = 200 ] || fail status
+	[ "$(wc -c <"$work/raw")" -le 6291456 ] || fail size
+	# Reject control bytes (including NUL) before BusyBox awk parses lines.
+	tr -d '\n\040-\176' <"$work/raw" >"$work/invalid"
+	[ ! -s "$work/invalid" ] || fail encoding
+	lines=$(wc -l <"$work/raw")
+	awk -v title="$title" -v min="$min" -v max="$((250000 - total))" -v lines="$lines" '
+		NR == 1 && index($0, "# Title: HaGeZi\047s " title " - ") != 1 { exit 1 }
+		/^#/ {
+			if (NR > 32 || n || length > 1024) exit 1
+			if (/^# Number of entries: /) {
+				if (expected || NF != 5 || $5 !~ /^[1-9][0-9]*$/ || $5 < min || $5 > max) exit 1
+				expected = $5
+			}
+			next
+		}
+		{
+			d = tolower($0)
+			if (++n > expected || length(d) > 253 || d !~ /^[a-z0-9.-]+$/ ||
+			    d !~ /[.][a-z][a-z-]*[a-z]$/ && d !~ /[.]xn--[a-z0-9-]+$/ ||
+			    d ~ /(^|[.])-|-([.]|$)|[.][.]|^[.]/) exit 1
+			if (d ~ /[.](lan|local|localhost|internal|home|arpa|test|invalid|example)$/ ||
+			    d ~ /^(githubusercontent[.]com|raw[.]githubusercontent[.]com|github[.]com|openwrt[.]org|downloads[.]openwrt[.]org)$/) exit 1
+			k = split(d, labels, "[.]")
+			for (i = 1; i <= k; i++) if (length(labels[i]) > 63) exit 1
+			print d
+		}
+		END { if (!expected || n != expected || NR != lines) exit 1 }
+	' "$work/raw" >"$work/domains" || fail format
+	sort -u "$work/domains" >"$work/$name"
+	count=$(wc -l <"$work/domains")
+	[ "$count" -eq "$(wc -l <"$work/$name")" ] || fail duplicate
+	total=$((total + count))
+}
+
+case "$1" in
+	standard) fetch light 'Multi LIGHT' 30000; result=light ;;
+	strict) fetch multi 'Multi NORMAL' 60000; result=multi ;;
+	family)
+		fetch light 'Multi LIGHT' 30000
+		fetch nsfw NSFW 30000
+		sort -u "$work/light" "$work/nsfw" >"$work/family"
+		result=family ;;
+esac
+# Hard-link on tmpfs so even a concurrent publisher cannot be overwritten.
+ln -T "$work/$result" "$output"

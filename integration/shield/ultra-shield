@@ -1,0 +1,347 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# The procd worker is the only writer. Never source configuration or emit raw DNS logs.
+set -u
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+dir=/tmp/ultrawrt-shield
+settings=/etc/ultrawrt-shield
+logs=/var/run/dnsmasq/ultra-shield
+init=/etc/init.d/dnsmasq
+probe=ultrawrt-shield-probe.test
+
+target() {
+	[ "$(tr ' ' '\n' </proc/cmdline | grep '^bootslot=')" = bootslot=a ] &&
+	[ "$(tr ' ' '\n' </proc/cmdline | grep '^root=')" = root=/dev/mmcblk0p28 ] &&
+	tr '\000' '\n' </proc/device-tree/compatible | grep -Fxq telstra,meteor2
+}
+private() {
+	[ ! -L "$1" ] && { mkdir -m 700 "$1" 2>/dev/null ||
+		ls -nd "$1" | awk '$1=="drwx------" && $3==0 { ok=1 } END{exit !ok}'; }
+}
+number() {
+	local n
+	n=$(cat "$1" 2>/dev/null)
+	case "$n" in ''|*[!0-9]*) echo 0;; *) echo "$n";; esac
+}
+now() { date +%s; }
+uptime_s() { cut -d. -f1 </proc/uptime; }
+valid() {
+	[ "$#" = 5 ] || return 1
+	case "$1" in standard|strict|family) ;; adguard) [ "$2$3$4$5" = '00' ] && [ -z "$2$3" ] || return 1;; *) return 1;; esac
+	case "$4:$5" in 0:0|0:1|1:0|1:1) ;; *) return 1;; esac
+	[ "$((${#2}+${#3}))" -le 3000 ] || return 1
+	case "$2$3" in *[!a-z0-9.,-]*) return 1;; '') return 0;; esac
+	printf '%s\n%s\n' "$2" "$3" | awk -F, '
+		length($0)==0 {next}
+		NF>64 {exit 1}
+		{for (i=1;i<=NF;i++){
+			d=$i
+			if (length(d)>127 || d !~ /[.][a-z][a-z]+$/ || d ~ /[.](lan|local|localhost|invalid|test)$/ ||
+			    d ~ /(^|[.])arpa$/ || seen[d]++) exit 1
+			n=split(d,a,"[.]")
+			for(j=1;j<=n;j++) if (!length(a[j]) || length(a[j])>63 || a[j] ~ /^-|-$/) exit 1
+		}}'
+}
+load() {
+	on=0 profile=standard allow='' deny='' auto=0 history=0
+	[ -e "$settings" ] || return 0
+	[ ! -L "$settings" ] && [ -f "$settings" ] || return 1
+	IFS='|' read -r on profile allow deny auto history <"$settings" || return 1
+	case "$on" in 0|1) ;; *) return 1;; esac
+	valid "$profile" "$allow" "$deny" "$auto" "$history"
+}
+save() {
+	local tmp
+	tmp=$(mktemp "$settings.XXXXXX") || return 1
+	printf '%s|%s|%s|%s|%s|%s\n' "$on" "$profile" "$allow" "$deny" "$auto" "$history" >"$tmp" &&
+		mv -f "$tmp" "$settings" && return 0
+	rm -f "$tmp"; return 1
+}
+worker_alive() {
+	local pid
+	pid=$(number "$dir/worker")
+	[ "$pid" -gt 1 ] && kill -0 "$pid" 2>/dev/null
+}
+submit() {
+	[ "$#" = 6 ] || return 1
+	case "$1" in enable|pause|resume|disable|refresh|clear) ;; *) return 1;; esac
+	valid "$2" "$3" "$4" "$5" "$6" || return 1
+	# One complete record, made visible atomically. No overwriting another request.
+	worker_alive || return 1
+	local tmp
+	tmp=$(mktemp "$dir/job.XXXXXX") || return 1
+	printf '%s|%s|%s|%s|%s|%s\n' "$@" >"$tmp" &&
+		ln "$tmp" "$dir/request" 2>/dev/null || { rm -f "$tmp"; return 1; }
+	rm -f "$tmp"
+}
+# Read OpenWrt's generated configuration. Refuse ambiguous/multi-instance
+# deployments. Only our marked file in the standard per-instance dir is owned.
+locate() {
+	set -- /var/etc/dnsmasq.conf.*
+	[ "$#" = 1 ] && [ -f "$1" ] || return 1
+	base=$1
+	instance=${base##*.}
+	case "$instance" in ''|*[!A-Za-z0-9_]*) return 1;; esac
+	conf=/tmp/dnsmasq.$instance.d
+	[ -d "$conf" ] && [ ! -L "$conf" ] &&
+		ls -nd "$conf" | awk '$3==0 && $1 !~ /^.....w|^........w/ {ok=1} END{exit !ok}' &&
+		[ "$(grep '^conf-dir=' "$base")" = "conf-dir=$conf" ] || return 1
+	live=$conf/90-ultrawrt-shield.conf
+	[ ! -L "$live" ] && { [ ! -e "$live" ] || [ "$(head -n 1 "$live")" = '# UltraWRT Shield v1' ]; }
+}
+active() {
+	[ -f "$dir/active" ] && [ -f "$dir/rules.conf" ] && locate &&
+		[ "$live" -ef "$dir/rules.conf" ]
+}
+status() {
+	load || { echo '{"error":"invalid"}'; return; }
+	local error ag remaining enabled running pending count stats updated
+	error=$(cat "$dir/error" 2>/dev/null)
+	case "$error" in download|conflict|invalid|dns|adguard|system|recovered) ;; *) error='';; esac
+	ag=$(ultra-adguard status 2>/dev/null)
+	case "$ag" in absent|unconfigured|ready|stopped|unsafe) ;; *) ag=unsafe;; esac
+	remaining=$(( $(number "$dir/pause") - $(uptime_s) ))
+	[ "$remaining" -gt 0 ] || remaining=0
+	enabled=false running=false pending=false stats=null count=0 updated=0
+	[ "$on" = 0 ] || enabled=true
+	if worker_alive && active; then
+		running=true
+		count=$(number "$dir/count")
+		updated=$(number "$dir/updated")
+		if [ "$history" = 1 ]; then stats=$(ultra-shield-stats json 2>/dev/null) || stats=null; fi
+	fi
+	[ ! -e "$dir/request" ] && [ ! -e "$dir/busy" ] || pending=true
+	printf '{"enabled":%s,"active":%s,"profile":"%s","rules":%s,"updated":%s,"paused":%s,"auto":%s,"history":%s,"allow":"%s","deny":"%s","adguard":"%s","error":"%s","busy":%s,"stats":%s}\n' \
+		"$enabled" "$running" "$profile" "$count" "$updated" "$remaining" \
+		"$([ "$auto" = 1 ] && echo true || echo false)" "$([ "$history" = 1 ] && echo true || echo false)" \
+		"$allow" "$deny" "$ag" "$error" "$pending" "${stats:-null}"
+}
+# Exceptions take precedence over every rule for the domain and its children.
+# An exception under a blocked parent also needs an explicit forward rule.
+render() {
+	printf '# UltraWRT Shield v1\naddress=/%s/192.0.2.45\n' "$probe" || return 1
+	if [ "$profile" = adguard ]; then
+		printf 'no-resolv\nserver=127.0.0.1#5354\n'
+		return
+	fi
+	if [ "$history" = 1 ]; then
+		printf 'log-queries=extra\nlog-facility=%s/queries.log\n' "$logs" || return 1
+	fi
+	awk -v exceptions="$allow" -v blocks="$deny" -v count="$dir/new.count" '
+	function emit(d,  p) {
+		if (d=="" || d in localblock || d ~ /(^|[.])(lan|local|localhost|invalid|test|arpa)$/) return
+		if (d !~ /^[a-z0-9.-]+$/ || length(d)>253) {bad=1; exit 1}
+		p=d
+		do {if (p in ok) return} while (sub(/^[^.]*[.]/,"",p))
+		print "local=/" d "/"
+		total++
+	}
+	BEGIN {
+		n=split(exceptions,a,",")
+		for(i=1;i<=n;i++) if(length(a[i])) {ok[a[i]]=1; print "server=/" a[i] "/#"}
+		n=split(blocks,a,",")
+		for(i=1;i<=n;i++) {emit(a[i]);localblock[a[i]]=1}
+	}
+	{emit($0)}
+	END {if(!total || bad) exit 1; print total > count}' "$1"
+}
+probe_dns() {
+	timeout 3 nslookup -type=A -timeout=1 -retry=1 "$probe" 127.0.0.1 2>/dev/null | grep -Eq '^Address( [0-9]+)?:[[:space:]]+192[.]0[.]2[.]45([[:space:]]|$)'
+}
+healthy() {
+	local i=0
+	while [ "$i" -lt 8 ]; do
+		probe_dns && return 0
+		sleep 1; i=$((i+1))
+	done
+	return 1
+}
+restart() { timeout 25 "$init" restart >/dev/null 2>&1; }
+restore() {
+	rm -f "$dir/active"
+	if [ -s "$dir/rules.conf" ]; then
+		ln -f "$dir/rules.conf" "$live" && restart && healthy &&
+			: >"$dir/active" && return 0
+	fi
+	rm -f "$live"
+	restart || return 1
+}
+remove_rules() {
+	if [ -f "$dir/rules.conf" ] || [ -f "$dir/new" ]; then
+		locate || { error=conflict; return 1; }
+		if [ -e "$live" ]; then
+			[ "$live" -ef "$dir/rules.conf" ] || [ "$live" -ef "$dir/new" ] ||
+				{ error=conflict; return 1; }
+			rm -f "$live" || return 1
+			if ! restart; then error=dns; restore; return 1; fi
+		fi
+	fi
+	rm -f "$dir/rules.conf" "$dir/active"
+	ultra-shield-stats reset >/dev/null 2>&1 || :
+}
+apply_rules() {
+	local source
+	error=conflict
+	locate || return 1
+	if [ "$profile" = adguard ]; then
+		grep -Eq '^(no-resolv$|servers-file=|server=[^/])' "$base" && return 1
+		error=adguard
+		ultra-adguard ready >/dev/null 2>&1 || return 1
+		source=/dev/null
+		echo 0 > "$dir/new.count"
+	else
+		if [ "$history" = 1 ]; then
+			grep -Eq '^log-(facility|queries)' "$base" && return 1
+			private "$logs" && [ ! -L "$logs/queries.log" ] || return 1
+		fi
+		source="$dir/$profile.list"
+		if [ "$1" = refresh ] || [ ! -s "$source" ] ||
+			{ [ "$auto" = 1 ] && [ "$(( $(now) - $(number "$source.time") ))" -ge 86400 ]; }; then
+			error=download
+			rm -f "$dir/download"
+			timeout 100 ultra-shield-lists "$profile" "$dir/download" >/dev/null 2>&1 && [ -s "$dir/download" ] || return 1
+			source="$dir/download"
+		fi
+	fi
+	error=invalid
+	render "$source" >"$dir/new" && dnsmasq --test -C "$dir/new" >/dev/null 2>&1 || return 1
+	error=conflict
+	locate || return 1
+	# /tmp is tmpfs. A hard link keeps a private copy of the exact active file.
+	ln -f "$dir/new" "$conf/.ultrawrt-next" && mv -f "$conf/.ultrawrt-next" "$live" || return 1
+	error=dns
+	if ! dnsmasq --test -C "$base" >/dev/null 2>&1 || ! restart || ! healthy; then
+		restore; return 1
+	fi
+	error=system
+	if [ "$1" = enable ] && ! save; then restore; return 1; fi
+	if [ "$source" = "$dir/download" ]; then
+		mv -f "$source" "$dir/$profile.list" || return 1
+		now >"$dir/$profile.list.time"
+	fi
+	if [ "$profile" = adguard ]; then now >"$dir/updated"
+	else cp "$dir/$profile.list.time" "$dir/updated"; fi
+	mv -f "$dir/new" "$dir/rules.conf" && mv -f "$dir/new.count" "$dir/count" || return 1
+	: >"$dir/active"
+	rm -f "$dir/pause" "$dir/retry"
+	if [ "$history" != 1 ]; then ultra-shield-stats reset >/dev/null 2>&1 || :; fi
+	return 0
+}
+
+action() {
+	local task="$1"
+	error=invalid
+	load || return 1
+	case "$task" in
+	enable)
+		[ "$#" = 6 ] && valid "$2" "$3" "$4" "$5" "$6" || return 1
+		on=1 profile=$2 allow=$3 deny=$4 auto=$5 history=$6
+		apply_rules enable ;;
+	disable)
+		remove_rules || return 1
+		on=0
+		rm -f "$dir/pause" "$dir/retry" "$dir/"*.list "$dir/"*.list.time
+		error=system
+		save ;;
+	pause)
+		[ "$on" = 1 ] || return 1
+		remove_rules || return 1
+		echo "$(( $(uptime_s) + 900 ))" >"$dir/pause" ;;
+	resume|refresh)
+		[ "$on" = 1 ] || return 1
+		if [ "$task" = refresh ]; then
+			[ ! -e "$dir/pause" ] && [ "$profile" != adguard ] || return 1
+		fi
+		apply_rules "$task" ;;
+	clear)
+		error=system
+		ultra-shield-stats reset ;;
+	*) return 1;;
+	esac
+}
+# A failed cellular transfer must not retry at full cadence indefinitely.
+retry_later() {
+	local delay
+	delay=$(( $(number "$dir/backoff") * 2 ))
+	[ "$delay" -ge 300 ] || delay=300
+	[ "$delay" -le 21600 ] || delay=21600
+	echo "$delay" >"$dir/backoff"
+	echo "$(( $(uptime_s) + delay ))" >"$dir/retry"
+}
+run_action() {
+	local error=system
+	: >"$dir/busy"
+	if action "$@"; then
+		[ "$1" = clear ] || rm -f "$dir/error" "$dir/retry" "$dir/backoff"
+	else
+		echo "$error" >"$dir/error"
+		retry_later
+	fi
+	rm -f "$dir/new" "$dir/new.count" "$dir/download" "$dir/busy"
+}
+maintain() {
+	local error=system
+	load && [ "$on" = 1 ] || return 0
+	if [ -e "$dir/pause" ]; then
+		[ "$(uptime_s)" -ge "$(number "$dir/pause")" ] || return 0
+		rm -f "$dir/pause"
+	fi
+	if active; then
+		if [ "$profile" = adguard ] && ! ultra-adguard ready >/dev/null 2>&1; then
+			error=adguard
+		elif ! probe_dns && ! probe_dns; then
+			error=dns
+		elif [ "$history" = 1 ] && ! ultra-shield-stats collect; then
+			error=system
+		else
+			if [ "$auto" = 1 ] && [ "$profile" != adguard ] &&
+				[ "$(uptime_s)" -ge "$(number "$dir/retry")" ] &&
+				[ "$(( $(now) - $(number "$dir/updated") ))" -ge 86400 ]; then
+				run_action refresh
+			fi
+			return 0
+		fi
+		if remove_rules; then error=recovered; fi
+		echo "$error" >"$dir/error"
+		retry_later
+	elif [ "$(uptime_s)" -ge "$(number "$dir/retry")" ]; then
+		run_action resume
+	fi
+}
+process() {
+	local op p a d u h
+	if [ -f "$dir/request" ]; then
+		if IFS='|' read -r op p a d u h <"$dir/request"; then
+			run_action "$op" "$p" "$a" "$d" "$u" "$h"
+		fi
+		rm -f "$dir/request"
+	else
+		maintain
+	fi
+}
+target && private "$dir" || exit 1
+case "${1:-}" in
+	status) status ;;
+	submit) shift; submit "$@" ;;
+	watch)
+		# procd supervises a single worker. A stopped worker must not leave
+		# query logging or forwarding to an unmonitored resolver active.
+		trap 'rm -f "$dir/worker"; remove_rules; exit 0' INT TERM
+		# If interrupted between publishing and committing a configuration,
+		# discard only the hard link belonging to this unfinished job.
+		if [ -f "$dir/new" ] && locate && [ "$live" -ef "$dir/new" ]; then
+			remove_rules || { echo conflict >"$dir/error"; exit 1; }
+		fi
+		rm -f "$dir/busy" "$dir/new" "$dir/new.count" "$dir/download"
+		echo "$$" >"$dir/worker"
+		while :; do
+			process
+			# No background traffic or DNS restarts when disabled.
+			for i in 1 2 3 4 5; do
+				sleep 2
+				[ ! -e "$dir/request" ] || break
+			done
+		done ;;
+	*) exit 2 ;;
+esac
