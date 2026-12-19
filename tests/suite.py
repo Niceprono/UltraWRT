@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -142,7 +143,8 @@ def integration(upstream):
             if not name.endswith('.json'):
                 assert installed.stat().st_mode & 0o111
                 run('sh','-n',installed)
-        assert 'ultra-usage' not in config  # opt-in, no rc.d links\n        packaged_tools = [
+        assert 'ultra-usage' not in config  # opt-in, no rc.d links
+        packaged_tools = [
             ('inbox/ultra-inbox.json','usr/share/rpcd/acl.d/ultra-inbox.json'),
             ('selftest/ultra-selftest','usr/sbin/ultra-selftest'),
             ('usage/ultra-usage','usr/sbin/ultra-usage'),
@@ -196,6 +198,16 @@ def main():
                    'integration/network/test_profile.py','benchmarks/test_measure.py'):
         run(*py,script)
     run(*py,'integration/mobile/test_mobile.py',upstream)
+    # Minimal BusyBox awk can lack exponentiation, unlike the host's awk.
+    busybox = os.environ.get('BUSYBOX') or shutil.which('busybox')
+    if busybox:
+        with tempfile.TemporaryDirectory() as d:
+            ash = Path(d) / 'ash'
+            ash.symlink_to(Path(busybox).resolve(strict=True))
+            run('env', 'BUSYBOX=' + str(ash.resolve()), *py, 'tests/status.py')
+            run('env', 'ULTRA_TEST_SH=' + str(ash), *py, 'integration/mobile/test_mobile.py', upstream, 'Radio')
+    else:
+        print('BusyBox unavailable. Extra ash and awk coverage skipped.')
     run(*py,'-m','unittest','discover','-s','tests/security')
     for test in ('test_shield.py','test_shield_stats.py','test_shield_lists.py','test_adguard.py'):
         run(*py, 'tests/'+test)
