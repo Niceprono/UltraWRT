@@ -17,6 +17,7 @@
 # - verrouille le compte root (root:*: dans /etc/shadow) ;
 # - limite Dropbear à DirectInterface 'lan', clé Ed25519 uniquement (PasswordAuth/RootPasswordAuth 'off') ;
 # - injecte ADMIN_PUB dans /etc/dropbear/authorized_keys (0600) et une clé hôte Ed25519 fixe ;
+# - refuse une image qui n'est pas OpenWrt 25.12.7 ou dont un paquet sensible est antérieur à sa version corrigée ;
 # - limite uhttpd à 127.0.0.1:80 (accès LuCI par tunnel SSH local uniquement) ;
 # - règle la langue LuCI par défaut sur 'fr' ;
 # - vérifie l'absence de telnetd/fibo*, les droits lecture seule de telstra-cell et les 3 modules Wi-Fi signés ;
@@ -113,7 +114,7 @@ ssh-keygen -lf "$WORK/in/authorized_keys" | grep -q '(ED25519)$' || { echo "Clé
 # image construite localement depuis les sources vérifiées, jamais un dump B.
 python3 -I - "$R" <<'POLICY'
 from pathlib import Path
-import hashlib, json, shlex, sys
+import hashlib, json, re, shlex, sys
 
 root = Path(sys.argv[1])
 
@@ -142,6 +143,40 @@ check(all(len(u) == 7 and u[2].isdigit() for u in users)
       "Compte privilégié inattendu")
 shadow = regular('etc/shadow').read_text().splitlines()
 check(sum(entry.startswith('root:') for entry in shadow) == 1, "Compte root ambigu")
+
+# Versions minimales corrigées, dont GHSA-788h-w5m4-j5xv pour uhttpd.
+release = regular('etc/openwrt_release').read_text().splitlines()
+check([l for l in release if l.startswith('DISTRIB_RELEASE')] == ["DISTRIB_RELEASE='25.12.7'"],
+      "OpenWrt 25.12.7 attendu")
+
+def version(text):
+    # Dates, versions numériques et révision du paquet. Toute autre forme est refusée.
+    m = re.fullmatch(r'([0-9]+(?:[.][0-9]+)*)(?:~([0-9a-f]+))?-r([0-9]+)', text)
+    check(m, "Version de paquet illisible")
+    return tuple(map(int, m[1].split('.'))), int(m[3]), m[2]
+
+installed = {}
+for entry in regular('lib/apk/db/installed').read_text(encoding='utf-8', errors='replace').split('\n\n'):
+    fields = [line[2:] for key in ('P:', 'V:') for line in entry.splitlines() if line.startswith(key)]
+    if not entry.strip():
+        continue
+    check(len(fields) == 2 and fields[0] not in installed, "Base des paquets incohérente")
+    installed[fields[0]] = fields[1]
+for name, minimum in {
+    'uhttpd': '2026.11.05~93b05e0b-r1',
+    'uhttpd-mod-ubus': '2026.11.05~93b05e0b-r1',
+    'dropbear': '2026.95-r2',
+    'hostapd-common': '2025.08.26-r11',
+    'wpad-basic-mbedtls': '2025.08.26-r11',
+    'dnsmasq': '2.93-r6',
+    'procd': '2026.03.13-r2',
+    'odhcpd-ipv6only': '2026.12.14-r1',
+}.items():
+    check(name in installed, "Paquet absent : " + name)
+    found, wanted = version(installed[name]), version(minimum)
+    check(found[:2] >= wanted[:2] and (found[0] > wanted[0] or wanted[2] in (None, found[2])),
+          f"Paquet trop ancien : {name} {installed[name]}, minimum {minimum}")
+    print("OK paquet", name, installed[name])
 
 # Les deux sources proviennent de dpusta@03986f7b, finalize.sh et
 # openwrt612/files/etc/uci-defaults/90-telstra-mobile. La zone WAN refuse
@@ -234,10 +269,13 @@ for row, raw in uci(web):
             servers += 1
             lines.extend(["config uhttpd main", "    list listen_http '127.0.0.1:80'",
                           "    option rfc1918_filter '1'", "    option no_dirlists '1'",
-                          "    option no_ubusauth '0'", "    option ubus_cors '0'"])
+                          "    option no_ubusauth '0'", "    option ubus_cors '0'",
+                          # Le tunnel présente toutes les pages depuis 127.0.0.1. La
+                          # limite globale max_requests (3) reste active.
+                          "    option max_requests_per_source '0'"])
             continue
     elif row[1] in ('listen_http','listen_https','redirect_https','rfc1918_filter',
-                    'no_dirlists','no_ubusauth','ubus_cors'):
+                    'no_dirlists','no_ubusauth','ubus_cors','max_requests_per_source'):
         continue
     lines.append(raw)
 check(servers == 1, "Une seule instance uhttpd attendue")
@@ -324,6 +362,7 @@ grep -q "option RootPasswordAuth 'off'" "$R/etc/config/dropbear" || { echo "Éch
 grep -q "option DirectInterface 'lan'" "$R/etc/config/dropbear" || { echo "Échec contrôle Dropbear DirectInterface" >&2; exit 1; }
 grep -q "list listen_http '127.0.0.1:80'" "$R/etc/config/uhttpd" || { echo "Échec contrôle uhttpd 127.0.0.1:80" >&2; exit 1; }
 ! grep -Eq "listen_http.*(0\.0\.0\.0|\[::\])|listen_https" "$R/etc/config/uhttpd" || { echo "Échec contrôle uhttpd écoute externe" >&2; exit 1; }
+grep -q "option max_requests_per_source '0'" "$R/etc/config/uhttpd" || { echo "Échec contrôle uhttpd par adresse" >&2; exit 1; }
 grep -q "option lang 'fr'" "$R/etc/config/luci" || { echo "Échec contrôle langue LuCI" >&2; exit 1; }
 [ ! -e "$R/etc/config/wireless" ] || { echo "Échec contrôle : /etc/config/wireless présent" >&2; exit 1; }
 [ "$(find "$R/lib/modules" -name '*.ko' | wc -l)" = "3" ] || { echo "Échec contrôle : 3 modules Wi-Fi attendus" >&2; exit 1; }

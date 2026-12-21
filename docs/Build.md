@@ -1,6 +1,6 @@
 # Produire et vérifier le kit noyau UltraWRT
 
-**Portée** — Le kit cible exclusivement l’Arcadyan AW1000 Ultra, `telstra,meteor2` sur MT6890. Il réunit Linux 6.12.122, le DTB de la carte, la configuration et trois modules Wi-Fi signés par la clé éphémère de cette compilation. Il ne se flashe pas. L’assemblage du système OpenWrt 25.12.6 et du démarrage sur A reste local. Aucun routeur, compte cloud, identifiant matériel ou fichier privé n’est requis pour compiler ce kit.
+**Portée** — Le kit cible exclusivement l’Arcadyan AW1000 Ultra, `telstra,meteor2` sur MT6890. Il réunit Linux 6.12.122, le DTB de la carte, la configuration et trois modules Wi-Fi signés par la clé éphémère de cette compilation. Il ne se flashe pas. L’assemblage du système OpenWrt 25.12.7 et du démarrage sur A reste local. Aucun routeur, compte cloud, identifiant matériel ou fichier privé n’est requis pour compiler ce kit.
 
 ## Contrôles et compilation
 

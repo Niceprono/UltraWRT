@@ -24,8 +24,27 @@ translation=(base/'traductions.txt').read_text(encoding='utf-8').splitlines()
 check(translation==['luci-i18n-base-fr','luci-i18n-firewall-fr','luci-i18n-upnp-fr'],'Traductions inattendues')
 index=json.loads((base/'index-fr.json').read_text(encoding='utf-8'))
 check(all(p in index for p in translation),'Traduction non référencée')
+# dropbear, base-files, fstools and mtd are frozen per point release: move the
+# tools archive, the SDK and the package indexes together.
+openwrt=ref['openwrt']
+check(openwrt=='25.12.7','Version OpenWrt non approuvée (GHSA-788h-w5m4-j5xv)')
+archives={'setup/fetch-tools.sh':f'openwrt-{openwrt}-armsr-armv8-generic-targz-rootfs.tar.gz',
+          'sdk-build.sh':f'openwrt-sdk-{openwrt}-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst'}
+check(set(ref['archives'])==set(archives.values()) and
+      all(re.fullmatch('[0-9a-f]{64}',h) for h in ref['archives'].values()),'Archives OpenWrt non épinglées')
+def release(name):
+    text=(src/name).read_text(encoding='utf-8')
+    check(text.count('25.12.6')==3,'Version OpenWrt amont modifiée dans '+name)
+    return text.replace('25.12.6',openwrt)
+def pinned(name,file,anchor):
+    # Upstream compares with a list from the same server. Also require our own pin.
+    text=release(name)
+    check(text.count(anchor)==1,'Contrôle amont modifié dans '+name)
+    digest=ref['archives'][archives[name]]
+    return text.replace(anchor,f'[ "$(sha256sum {file} | cut -d" " -f1)" = {digest} ] || '
+                        '{ echo "UltraWRT: archive differs from the pinned SHA-256" >&2; exit 1; }\n'+anchor)
 builder='openwrt612/build-in-container.sh'
-before=(src/builder).read_text(encoding='utf-8')
+before=release(builder)
 anchor='P="$P fping"'
 check(before.count(anchor)==1,'Dépendances modifiées')
 new=before.replace(anchor,'P="$P curl '+' '.join(translation)+'"\n'+anchor)
@@ -52,6 +71,8 @@ updates={builder:new.replace(anchor,guard+anchor)}
 for f in (acl,menu,js,'usr/libexec/rpcd/telstra-cell'): updates['full/cell/'+f]=(root/f).read_text(encoding='utf-8')
 def diff(k,v):
     return ''.join(difflib.unified_diff((src/k).read_text(encoding='utf-8').splitlines(True),v.splitlines(True),'a/'+k,'b/'+k))
+tools='setup/fetch-tools.sh'
+updates[tools]=pinned(tools,'$F','rm -rf /b/tools && ')
 patch=''.join(diff(k,v) for k,v in updates.items())
 patch+=(base/'mobile/passive-monitor.patch').read_text(encoding='utf-8')
 def add_file(source, target, mode='100755'):
@@ -70,7 +91,7 @@ patch+=add_file('mobile/ultra-radio.json', prefix+'share/rpcd/acl.d/ultra-radio.
 patch+=add_file('mobile/plmn.tsv', prefix+'share/telstra/plmn.tsv','100644')
 patch+=add_file('mobile/ultra-cell.c', 'full/at/ultra-cell.c','100644')
 sdk='sdk-build.sh'
-sdk_source=(src/sdk).read_text(encoding='utf-8')
+sdk_source=pinned(sdk,'sdk.tar.zst','[ -d $N ] || tar --zstd')
 check(sdk_source.count('-o /exp/out/telstra-bands ')==1,'Compilation amont des bandes absente')
 patch+=diff(sdk,sdk_source+'''# The port already builds telstra-bands. Only add the UltraWRT helper.
 "$CC" -Os -Wall -Wextra -Werror -o /exp/out/ultra-cell /exp/full/at/ultra-cell.c -ldl

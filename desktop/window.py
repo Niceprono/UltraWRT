@@ -293,7 +293,7 @@ class BaseWindow(QMainWindow):
             self.pages[2],
             self.label('Construction depuis votre sauvegarde. La première compilation peut prendre plusieurs heures.|Build from your backup. The first build may take several hours.'),
             self.card(
-                self.label('OpenWrt 25.12.6', 'lead'),
+                self.label('OpenWrt 25.12.7', 'lead'),
                 self.kernel,
                 self.label(self.PLATFORM['build_hint']),
                 self.row(self.btn(self.PLATFORM['build_check'], lambda: self.act('pre')), self.build_extra_action()),

@@ -95,7 +95,7 @@ def check_port(tree, tmp, revision):
             lib.write_bytes(blob)
         r = subprocess.run(['bash','-ec','R=$1; '+guard,'vendor',dst],capture_output=True)
         assert (r.returncode==0) == (blob in (b'first',b'second')), r.stderr
-    for name in ('sdk-build.sh','openwrt612/build-in-container.sh','openwrt612/build-mac.sh'):
+    for name in ('setup/fetch-tools.sh','sdk-build.sh','openwrt612/build-in-container.sh','openwrt612/build-mac.sh'):
         run('bash','-n',tree/name)
 
 
@@ -132,6 +132,19 @@ def integration(upstream):
         check_port(tree, tmp, reference['revision'])
         assert '6.12.118' not in (tree/'openwrt612/build-mac.sh').read_text()
         assert 'V=6.12.122' in (tree/'openwrt612/make-stub-apk.sh').read_text()
+        # One release for the tools archive, SDK, package indexes and label.
+        version = reference['openwrt']
+        assert f"DISTRIB_RELEASE='{version}'" in (INT/'durcir-rootfs.sh').read_text()
+        for name in ('setup/fetch-tools.sh','sdk-build.sh','openwrt612/build-in-container.sh'):
+            text = (tree/name).read_text()
+            assert text.count(version) == 3 and '25.12.6' not in text, name
+            assert patch.read_text().count('--- a/'+name+'\n') == 1, name
+        for archive, digest in reference['archives'].items():
+            name = 'sdk-build.sh' if '-sdk-' in archive else 'setup/fetch-tools.sh'
+            lines = (tree/name).read_text().splitlines()
+            pin = [i for i,line in enumerate(lines) if digest in line]
+            extract = [i for i,line in enumerate(lines) if 'tar -xzf' in line or 'tar --zstd' in line]
+            assert len(pin) == len(extract) == 1 and pin < extract, name
         config = (tree/'openwrt612/build-in-container.sh').read_text()
         assert 'S99ultra-shield' in config and 'K10ultra-shield' in config and 'P="$P curl ' in config
         targets = {'shield.init':'etc/init.d/ultra-shield', 'shield.rpc':'usr/libexec/rpcd/ultra-shield',

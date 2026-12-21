@@ -1,8 +1,8 @@
-# UltraWRT · Guide de déploiement Linux 6.12 + OpenWrt 25.12.6 (emplacement A)
+# UltraWRT · Guide de déploiement Linux 6.12 + OpenWrt 25.12.7 (emplacement A)
 
 Lire d’abord [Installation](Installation.md), [Sécurité](Security.md) et [Récupération](Recovery.md). La simulation transfère la racine privée au système B en RAM. Les essais sur un appareil sont décrits dans le [bilan](Essais.md). Le script de durcissement corrigé reste à vérifier sur une image réelle et la procédure complète sur un second appareil.
 
-Ce guide décrit les étapes prévues sur **Arcadyan AW1000 Ultra (MediaTek MT6890 / `telstra,meteor2`)** pour démarrer **OpenWrt 25.12.6** sur **Linux 6.12.122** (compilé avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch)) sur l’emplacement **A** (`boot_a` / `p26` + `rootfs_a` / `p28`), tout en conservant l’emplacement **B** (`boot_b`, `rootfs_sig_b`, `rootfs_b`) intact comme secours automatique.
+Ce guide décrit les étapes prévues sur **Arcadyan AW1000 Ultra (MediaTek MT6890 / `telstra,meteor2`)** pour démarrer **OpenWrt 25.12.7** sur **Linux 6.12.122** (compilé avec [UltraWRT-6.12.122.patch](../integration/UltraWRT-6.12.122.patch)) sur l’emplacement **A** (`boot_a` / `p26` + `rootfs_a` / `p28`), tout en conservant l’emplacement **B** (`boot_b`, `rootfs_sig_b`, `rootfs_b`) intact comme secours automatique.
 
 > **Sécurité matérielle.** UltraWRT n’a validé aucune récupération USB/BROM en écriture. Voir [Secours](Recovery.md). Ne jamais modifier `proinfo`, `nvdata`, `nvram`, `para`, `fibo_para`, `board_data`, `rootfs_sig_*`, le preloader, LK, ATF ou les images modem. Ne jamais utiliser la mise à jour LuCI ou `sysupgrade` du micrologiciel vendeur 19.07.7.
 
@@ -117,7 +117,7 @@ mkdir -p "$PRIV" && chmod 700 "$PRIV"
 
 ## 2. Préparation hors ligne des deux images de l’emplacement A
 
-### 2.1 Racine OpenWrt 25.12.6 française et durcie (`rootfs_a`, 256 Mio)
+### 2.1 Racine OpenWrt 25.12.7 française et durcie (`rootfs_a`, 256 Mio)
 
 Récupérer une copie propre de `dpusta/telstra-5g-modem-2` à la révision `03986f7b`, en fins de ligne LF :
 
@@ -142,6 +142,8 @@ Puis, dans cette copie :
    test -s out/telstra-bands && test -x out/telstra-bands || exit 1
    VERSION=8 ./build.sh image
    ```
+   Après un changement de version d’OpenWrt, relancer `./build.sh setup` avec de nouveaux noms pour `BUILD_CONTAINER`, `WORK_VOLUME` et `SDK_VOLUME`. Un volume SDK de la version précédente fait échouer le contrôle d’empreinte.
+
    Depuis la révision `03986f7b`, `./build.sh setup` produit le binaire obligatoire `out/telstra-bands`. Le correctif UltraWRT ajoute `ultra-cell` sans recompiler deux fois `telstra-bands`. L’image 8 sert uniquement d’intermédiaire local. L’étape 6.12 sélectionne les six programmes modem attendus, exclut `aqrd` et vérifie l’empreinte de la bibliothèque `libubus.so.20210603` à son emplacement précis. Les deux empreintes admises proviennent de `ram/modem.list`, dont le contenu est également épinglé.
 
    Compiler **Linux 6.12.122** (§5, étape 1 uniquement) ou [vérifier et préparer un kit signé](Build.md) avec `--stage "$DPUSTA_DIR/kernel-port/out/openwrt"` et `--revision`. Contrôler la version de l’image ARM64, de la configuration et des trois modules avant assemblage. Ce dernier contrôle ne remplace pas la vérification de la signature d’un kit.
@@ -164,9 +166,10 @@ Puis, dans cette copie :
      "$PRIV/racine-A.img"
    ```
    Ce script vérifie et applique avant empaquetage :
+   - OpenWrt 25.12.7 et versions minimales d’uhttpd, dropbear, hostapd, wpad, dnsmasq, procd et odhcpd, avec arrêt sans image en sortie si l’une est plus ancienne ([avis uhttpd](../SECURITY.md)) ;
    - compte `root` sans mot de passe initial (`root:*:` dans `/etc/shadow`) ;
    - Dropbear limité à `DirectInterface 'lan'` (`br-lan`), `PasswordAuth 'off'`, `RootPasswordAuth 'off'`, unique clé publique Ed25519 autorisée et clé hôte Ed25519 épinglée ;
-   - `uhttpd` limité à `127.0.0.1:80` (accès LuCI uniquement par tunnel SSH local) ;
+   - `uhttpd` limité à `127.0.0.1:80` (accès LuCI uniquement par tunnel SSH local), sans limite de scripts par adresse et avec la limite globale de 3 ;
    - langue LuCI `'fr'` et vue cellulaire en lecture seule (`ubus` `telstra-cell:status`) ;
    - absence de `/etc/config/wireless` (radios Wi-Fi créées désactivées au premier démarrage, `disabled='1'`), absence de `telnetd`/`fibo*` et présence des 3 modules Wi-Fi signés.
 
