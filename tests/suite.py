@@ -228,6 +228,8 @@ def main():
     run(*py, 'tests/test_usage.py')
     run(*py, 'tests/test_guest.py')
     run(*py, 'tests/test_selftest.py')
+    if busybox:
+        run('env', 'UW_BUSYBOX=' + str(Path(busybox).resolve()), *py, 'tests/test_selftest.py')
     run('node','integration/test-luci.cjs')
     for file in sorted([ROOT/"tests/qemu-user.sh",*INT.rglob('*.sh'),INT/'racine/usr/libexec/rpcd/telstra-cell',
                         INT/'mobile/ultra-radio',INT/'mobile/ultra-mobile',INT/'mobile/ultra-tune',INT/'extensions/ultra-extensions',

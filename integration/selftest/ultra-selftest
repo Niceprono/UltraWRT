@@ -71,30 +71,71 @@ system_checks() {
 	esac
 	if [ -f /tmp/bootguard.ok ]; then report bootguard ok; else report bootguard warn unconfirmed; fi
 }
-# Installed versions only. The release and package names are literals, versions
-# must match a strict pattern before they are printed.
+# Keep the minimum versions in sync with durcir-rootfs.sh (tested offline).
+# Only literal check names and validated versions may reach the report.
 package_checks() {
-	local release packages key name version
-	release=$(sed -n "s/^DISTRIB_RELEASE='\([0-9][0-9.]*\)'$/\1/p" /etc/openwrt_release)
-	if [ -n "$release" ] && [ "${#release}" -le 12 ]; then report openwrt ok "$release"; else report openwrt unknown; fi
+	local release packages key status version
+	release=$(grep '^DISTRIB_RELEASE' /etc/openwrt_release) || release=
+	case "$release" in
+		"DISTRIB_RELEASE='25.12.7'") report openwrt ok 25.12.7;;
+		*)
+			version=$(printf '%s\n' "$release" | sed -n "s/^DISTRIB_RELEASE='\([0-9][0-9.]*\)'$/\1/p")
+			if [ -n "$version" ] && [ "$release" = "DISTRIB_RELEASE='$version'" ] &&
+				[ "${#version}" -le 12 ]; then report openwrt fail "$version"
+			else report openwrt unknown; fi;;
+	esac
+
+	# Numeric tuples first, APK revision second. On an equal upstream
+	# version, a pinned source hash must match even at a higher revision.
 	packages=$(awk '
-		/^P:/ { name=substr($0,3) }
-		/^V:/ && length($0)<=42 && /^V:[0-9]+([.][0-9]+)*(~[0-9a-f]+)?-r[0-9]+$/ { print name, substr($0,3) }
-		!NF { name="" }' /lib/apk/db/installed) || packages=
-	for key in uhttpd uhttpd_ubus dropbear hostapd wpad dnsmasq procd odhcpd; do
-		case "$key" in
-			uhttpd_ubus) name=uhttpd-mod-ubus;; hostapd) name=hostapd-common;;
-			wpad) name=wpad-basic-mbedtls;; odhcpd) name=odhcpd-ipv6only;; *) name=$key;;
-		esac
-		version=$(printf '%s\n' "$packages" | awk -v name="$name" '$1==name { print $2; exit }')
-		if [ -z "$version" ]; then report "$key" unknown; continue; fi
-		case "$key" in
-			# GHSA-788h-w5m4-j5xv is fixed in 2026.11.05~93b05e0b.
-			uhttpd*) if printf '%s\n' "$version" | awk -F'[.~-]' '{ exit !($1*10000+$2*100+$3>=20261105) }'
-				then report "$key" ok "$version"; else report "$key" fail "$version"; fi;;
-			*) report "$key" ok "$version";;
-		esac
-	done
+		function meets(v, minimum,    a,b,x,y,n,m,i,av,bv) {
+			split(v,a,/-r/); split(minimum,b,/-r/)
+			split(a[1],x,/~/); split(b[1],y,/~/)
+			n=split(x[1],av,/[.]/); m=split(y[1],bv,/[.]/)
+			for (i=1;i<=n && i<=m;i++)
+				if (av[i]+0 != bv[i]+0) return av[i]+0 > bv[i]+0
+			if (n!=m) return n>m
+			return a[2]+0 >= b[2]+0 && (y[2]=="" || "x" x[2]=="x" y[2])
+		}
+		function record() {
+			if (fields) {
+				if (np!=1 || nv!=1 || name=="" || name in db) bad=1
+				db[name]=v
+			}
+			fields=np=nv=0; name=v=""
+		}
+		function check(key,name,minimum,    value) {
+			value=db[name]
+			if (bad || length(value)>40 || value !~ /^[0-9]+([.][0-9]+)*(~[0-9a-f]+)?-r[0-9]+$/)
+				print key,"unknown"
+			else print key,(meets(value,minimum) ? "ok" : "fail"),value
+		}
+		!NF { record(); next }
+		{ fields=1 }
+		/^P:/ { np++; name=substr($0,3) }
+		/^V:/ { nv++; v=substr($0,3) }
+		END {
+			record()
+			check("uhttpd","uhttpd","2026.11.05~93b05e0b-r1")
+			check("uhttpd_ubus","uhttpd-mod-ubus","2026.11.05~93b05e0b-r1")
+			check("dropbear","dropbear","2026.95-r2")
+			check("hostapd","hostapd-common","2025.08.26-r11")
+			check("wpad","wpad-basic-mbedtls","2025.08.26-r11")
+			check("dnsmasq","dnsmasq","2.93-r6")
+			check("procd","procd","2026.03.13-r2")
+			check("odhcpd","odhcpd-ipv6only","2026.12.14-r1")
+		}' /lib/apk/db/installed) || packages=
+	if [ -z "$packages" ]; then
+		for key in uhttpd uhttpd_ubus dropbear hostapd wpad dnsmasq procd odhcpd; do
+			report "$key" unknown
+		done
+		return
+	fi
+	while read -r key status version; do
+		report "$key" "$status" "$version"
+	done <<EOF
+$packages
+EOF
 }
 # Same MIPC lock as telstra-at, opened read-only. A missing or busy lock
 # leaves SIM and registration unknown. No CMGL, PIN submission or new lock.

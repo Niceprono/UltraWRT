@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Exercise the report against a synthetic A. Never query the host network or modem."""
+import ast
 import json
 import os
 from pathlib import Path
@@ -168,6 +169,53 @@ udp 0 0 127.0.0.1:53 0.0.0.0:* 411/dnsmasq
         self.assertEqual(self.check(1,'--json')['uhttpd'],{'status':'unknown'})
         (self.tree/'lib/apk/db/installed').unlink()
         self.assertEqual(self.check(1,'--json')['dropbear'],{'status':'unknown'})
+
+    def test_policy_parity(self):
+        # Keep all package names and thresholds synchronized with the image builder.
+        policy = (ROOT/'durcir-rootfs.sh').read_text()
+        table = policy.split('for name, minimum in ', 1)[1].split('.items():', 1)[0]
+        minimums = ast.literal_eval(table)
+        script = SCRIPT.read_text()
+        checks = re.findall(r'check\("[a-z_]+","([^"]+)","([^"]+)"\)', script)
+        self.assertEqual(len(checks), 8)
+        self.assertEqual(dict(checks), minimums)
+        desktop = (ROOT.parent/'desktop/alpha3.py').read_text()
+        release = re.search(r"^OPENWRT = '([0-9.]+)'$", desktop, re.M)[1]
+        for source in (policy, script):
+            self.assertIn(f"DISTRIB_RELEASE='{release}'", source)
+
+    def test_all_package_floors(self):
+        path = self.tree/'lib/apk/db/installed'
+        original = path.read_text()
+        old = {
+            'uhttpd': '2026.11.05~00000000-r3', 'uhttpd-mod-ubus': '2026.11.05-r9',
+            'dropbear': '2026.95-r1', 'hostapd-common': '2025.08.26~ca266cc2-r10',
+            'wpad-basic-mbedtls': '2025.08.26-r10', 'dnsmasq': '2.9-r99',
+            'procd': '2026.03.13~58eb263d-r1', 'odhcpd-ipv6only': '2026.12.13-r9'}
+        path.write_text(''.join(f'P:{name}\nV:{v}\n\n' for name,v in old.items()))
+        checks = self.check(2,'--json')
+        for key in ('uhttpd','uhttpd_ubus','dropbear','hostapd','wpad','dnsmasq','procd','odhcpd'):
+            self.assertEqual(checks[key]['status'], 'fail', key)
+        self.packages(uhttpd='2026.11.05~93b05e0b-r0')
+        self.assertEqual(self.check(2,'--json')['uhttpd']['status'],'fail')
+        path.write_text(original.replace('2.93-r6','2.100-r1').replace('93b05e0b-r3','93b05e0b-r1'))
+        self.assertEqual(self.check(0,'--json')['dnsmasq']['status'],'ok')
+
+    def test_ambiguous_or_missing_packages(self):
+        path = self.tree/'lib/apk/db/installed'
+        original = path.read_text()
+        for data in (original+original, original.replace('P:dropbear\n','P:dropbear\nV:2026.95-r2\n'),
+                     original.replace('P:dropbear\n','P:other\n')):
+            path.write_text(data)
+            self.assertEqual(self.check(1,'--json')['dropbear'], {'status':'unknown'})
+
+    def test_release(self):
+        good = "DISTRIB_RELEASE='25.12.7'\n"
+        self.write('etc/openwrt_release', "DISTRIB_RELEASE='25.12.6'\n")
+        self.assertEqual(self.check(2,'--json')['openwrt'], {'status':'fail','detail':'25.12.6'})
+        for text in ('', good+good, good+'DISTRIB_RELEASE=CANARY\n', "DISTRIB_RELEASE='CANARY'\n"):
+            self.write('etc/openwrt_release', text)
+            self.assertEqual(self.check(1,'--json')['openwrt'], {'status':'unknown'})
 
     def test_sim_challenges(self):
         for reply, detail in [('PH-NET PIN','personalization_required'),('PH-SP PUK','personalization_required'),
