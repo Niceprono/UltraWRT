@@ -37,7 +37,7 @@ class SelfTest(unittest.TestCase):
 
         # No test-mode override or caller-controlled input paths in the product.
         def mount(src):
-            text = re.sub(r'(?<![a-z])/(tmp|proc|sys|etc|usr/share|usr/libexec)(?=/)',
+            text = re.sub(r'(?<![a-z])/(tmp|proc|sys|etc|lib/apk|usr/share|usr/libexec)(?=/)',
                           lambda m: str(self.tree)+m[0], src.read_text())
             text = text.replace('PATH=/usr', f'PATH={self.tree}/bin:/usr')
             for cmd in ('netstat','dmesg','uname','id','nslookup','ip','flock'):
@@ -51,6 +51,8 @@ class SelfTest(unittest.TestCase):
         for name in ['inbox/ultra-inbox.json', 'mobile/ultra-radio.json', 'shield/ultra-shield.json', 'slots/ultra-slots.json',
                      'racine/usr/share/rpcd/acl.d/luci-app-telstra-cell.json']:
             self.write('usr/share/rpcd/acl.d/' + Path(name).name, (ROOT/name).read_text())
+        self.write('etc/openwrt_release',"DISTRIB_ID='CANARY'\nDISTRIB_RELEASE='25.12.7'\n")
+        self.packages()
         self.write('proc/cmdline','bootslot=a root=/dev/mmcblk0p28\n')
         self.write('proc/device-tree/compatible','telstra,meteor2\0mediatek,mt6890\0')
         self.write('proc/sys/kernel/tainted','0\n')
@@ -114,6 +116,14 @@ udp 0 0 127.0.0.1:53 0.0.0.0:* 411/dnsmasq
 """
         self.write('listeners', self.rows)
 
+    def packages(self, uhttpd='2026.11.05~93b05e0b-r3', ubus='2026.11.05~93b05e0b-r3'):
+        self.write('lib/apk/db/installed', ''.join(
+            f'C:Q1CANARY=\nP:{name}\nV:{version}\nm:CANARY\n\n' for name, version in {
+                'uhttpd-CANARY':'1-r1', 'uhttpd':uhttpd, 'uhttpd-mod-ubus':ubus, 'dropbear':'2026.95-r2',
+                'hostapd-common':'2025.08.26~ca266cc2-r11', 'wpad-basic-mbedtls':'2025.08.26~ca266cc2-r11',
+                'dnsmasq':'2.93-r6', 'procd':'2026.03.13~58eb263d-r2',
+                'odhcpd-ipv6only':'2026.12.14~f2d9ebda-r1'}.items()))
+
     def check(self, rc, *args):
         before = {p:p.read_bytes() for p in self.tree.rglob('*') if p.is_file() and not p.is_symlink()}
         r = subprocess.run([*self.shell, self.script, *args], cwd=self.tree, text=True, capture_output=True, timeout=8)
@@ -137,6 +147,27 @@ udp 0 0 127.0.0.1:53 0.0.0.0:* 411/dnsmasq
         self.assertEqual(checks['shield']['status'],'off')
         self.assertEqual(checks['eth0_mbps']['detail'],'2500')
         self.assertEqual(self.check(0, '--json', '--dns')['dns_local']['status'],'ok')
+
+    def test_versions(self):
+        checks = self.check(0,'--json')
+        for name, version in [('openwrt','25.12.7'),('uhttpd','2026.11.05~93b05e0b-r3'),
+                              ('uhttpd_ubus','2026.11.05~93b05e0b-r3'),('dropbear','2026.95-r2'),
+                              ('hostapd','2025.08.26~ca266cc2-r11'),('wpad','2025.08.26~ca266cc2-r11'),
+                              ('dnsmasq','2.93-r6'),('procd','2026.03.13~58eb263d-r2'),
+                              ('odhcpd','2026.12.14~f2d9ebda-r1')]:
+            self.assertEqual(checks[name],{'status':'ok','detail':version})
+        for old in ('2026.08.24~373145f7-r1','2026.11.04~ffffffff-r9','2025.12.31~ffffffff-r1'):
+            self.packages(uhttpd=old)
+            self.assertEqual(self.check(2,'--json')['uhttpd'],{'status':'fail','detail':old})
+        self.packages(ubus='2026.08.24~373145f7-r1')
+        self.assertEqual(self.check(2,'--json')['uhttpd_ubus']['status'],'fail')
+        self.packages(uhttpd='2027.01.02~0a1b2c3d-r1')
+        self.assertEqual(self.check(0,'--json')['uhttpd']['status'],'ok')
+        # An unreadable or unexpected value is never printed nor accepted.
+        self.packages(uhttpd='2026.11.05"CANARY')
+        self.assertEqual(self.check(1,'--json')['uhttpd'],{'status':'unknown'})
+        (self.tree/'lib/apk/db/installed').unlink()
+        self.assertEqual(self.check(1,'--json')['dropbear'],{'status':'unknown'})
 
     def test_sim_challenges(self):
         for reply, detail in [('PH-NET PIN','personalization_required'),('PH-SP PUK','personalization_required'),

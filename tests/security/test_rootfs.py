@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Synthetic policy tests, plus optional Docker round trip on a dummy SquashFS."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -17,6 +18,21 @@ zones = 'etc/uci-defaults/90-telstra-mobile'
 acl = 'usr/share/rpcd/acl.d/luci-app-telstra-cell.json'
 rpc = 'usr/libexec/rpcd/telstra-cell'
 web = 'etc/config/uhttpd'
+release = 'etc/openwrt_release'
+packages = 'lib/apk/db/installed'
+# Versions of the 25.12.7 feeds. Fields and separators follow the APK database.
+installed = {
+    'uhttpd': '2026.11.05~93b05e0b-r3', 'uhttpd-mod-ubus': '2026.11.05~93b05e0b-r3',
+    'dropbear': '2026.95-r2', 'hostapd-common': '2025.08.26~ca266cc2-r11',
+    'wpad-basic-mbedtls': '2025.08.26~ca266cc2-r11', 'dnsmasq': '2.93-r6',
+    'procd': '2026.03.13~58eb263d-r2', 'odhcpd-ipv6only': '2026.12.14~f2d9ebda-r1',
+}
+
+
+def database(**changes):
+    values = {**installed, **{k.replace('_', '-'): v for k, v in changes.items()}}
+    return ''.join(f'C:Q1test=\nP:{name}\nV:{version}\nA:aarch64_cortex-a53\nF:usr\n\n'
+                   for name, version in values.items() if version)
 
 
 def fixture(root):
@@ -35,6 +51,8 @@ list 'listen_http' '[::]:80'
 list listen_https '0.0.0.0:443'
 option no_ubusauth '1'
 option ubus_cors '1'
+option max_requests 3
+option max_requests_per_source 2
 option cgi_prefix '/cgi-bin'
 config cert defaults
 option days 397
@@ -55,6 +73,8 @@ option days 397
     for svc in ('19dropbear', '19firewall', '50uhttpd', '94miniupnpd'):
         put('etc/init.d/' + svc[2:], '#!/bin/sh\n')
         (root / 'etc/rc.d' / ('S' + svc)).symlink_to('../init.d/' + svc[2:])
+    put(release, "DISTRIB_ID='OpenWrt'\nDISTRIB_RELEASE='25.12.7'\n")
+    put(packages, database())
     put(firewall, 'test firewall')
     put(zones, 'test zones')
 
@@ -76,6 +96,7 @@ class Policy(unittest.TestCase):
         result = subprocess.run([sys.executable, '-I', '-', self.root], text=True, input=self.program,
                                 capture_output=True)
         self.assertEqual(result.returncode == 0, expected, result.stderr)
+        return result.stderr
 
     def test_local_only(self):
         self.validate()
@@ -85,6 +106,9 @@ class Policy(unittest.TestCase):
         self.assertIn("option no_ubusauth '0'", data)
         self.assertIn("option ubus_cors '0'", data)
         self.assertIn('cgi_prefix', data)
+        # LuCI shares 127.0.0.1 through the tunnel. Only the global limit applies.
+        self.assertIn('option max_requests 3', data)
+        self.assertEqual([line.split()[-1] for line in data.splitlines() if 'per_source' in line], ["'0'"])
         self.assertFalse(list((self.root / 'etc/rc.d').glob('*miniupnpd')))
 
     def test_rejections(self):
@@ -110,6 +134,45 @@ class Policy(unittest.TestCase):
                 path.touch()
                 self.validate(False)
                 path.unlink()
+
+    def test_release(self):
+        self.assertIn(json.loads((repo/'integration/references.json').read_text())['openwrt'],
+                      (self.root / release).read_text())
+        for content in ("DISTRIB_RELEASE='25.12.6'\n", "DISTRIB_RELEASE='25.12.70'\n", '',
+                        "DISTRIB_RELEASE='25.12.7'\nDISTRIB_RELEASE='25.12.6'\n"):
+            with self.subTest(content=content):
+                (self.root / release).write_text(content)
+                self.assertIn('25.12.7', self.validate(False))
+
+    def test_fixed_packages(self):
+        path = self.root / packages
+        # uhttpd 2026.08.24 from 25.12.6 allows unauthenticated code execution.
+        for name, version in (('uhttpd', '2026.08.24~373145f7-r1'), ('uhttpd_mod_ubus', '2026.08.24~373145f7-r1'),
+                              ('uhttpd', '2026.11.05~00000000-r3'), ('uhttpd', '2026.11.04~ffffffff-r9'),
+                              ('dropbear', '2025.89-r3'), ('dropbear', '2026.95-r1'),
+                              ('hostapd_common', '2025.08.26~ca266cc2-r10'),
+                              ('wpad_basic_mbedtls', '2025.08.26~ca266cc2-r10'), ('dnsmasq', '2.93-r1'),
+                              ('dnsmasq', '2.9-r9'), ('procd', '2026.03.13~58eb263d-r1'),
+                              ('odhcpd_ipv6only', '2026.06.29~5d7be43f-r1'),
+                              ('uhttpd', 'unknown'), ('uhttpd', '')):
+            with self.subTest(name=name, version=version):
+                path.write_text(database(**{name: version}))
+                error = self.validate(False)
+                if version:
+                    self.assertRegex(error, 'trop ancien|illisible')
+                else:
+                    self.assertIn('Paquet absent', error)
+        path.write_text(database() + database())
+        self.validate(False)
+        path.write_text(database(uhttpd='2027.01.02~0a1b2c3d-r1', dnsmasq='2.100-r1', dropbear='2027.1-r1'))
+        self.validate()
+
+    def test_single_host_key(self):
+        # dropbear may create ECDSA and RSA keys at first start. Its init script
+        # only passes the listed files, so the pinned fingerprint is unchanged.
+        config = script.read_text().split('cat > "$R/etc/config/dropbear"')[1].split('\nEOF\n')[0]
+        self.assertEqual([line.split()[-1] for line in config.splitlines() if 'keyfile' in line],
+                         ["'/etc/dropbear/dropbear_ed25519_host_key'"])
 
     def test_inbox_privileges(self):
         path = self.root/'usr/share/rpcd/acl.d/ultra-inbox.json'
@@ -194,6 +257,7 @@ class DockerTest(unittest.TestCase):
             self.assertIn(b"root:*:", read('etc/shadow'))
             self.assertIn(b"RemotePortForward 'off'", read('etc/config/dropbear'))
             self.assertIn(b"listen_http '127.0.0.1:80'", read(web))
+            self.assertIn(b"max_requests_per_source '0'", read(web))
 
 
 if __name__ == '__main__':

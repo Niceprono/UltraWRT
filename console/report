@@ -6,7 +6,7 @@ case "$SSH_ORIGINAL_COMMAND" in
 esac
 [ ! -t 0 ] || exit 1
 [ "$(awk '$2=="/"{v=$3} END{print v}' /proc/mounts)" = tmpfs ] || exit 2
-grep -q "^DISTRIB_RELEASE='25.12.6'" /etc/openwrt_release || exit 2
+grep -q "^DISTRIB_RELEASE='25.12.7'" /etc/openwrt_release || exit 2
 [ "$(uname -r)" = 4.19.190 ] || exit 2
 if [ "$SSH_ORIGINAL_COMMAND" = interface ]; then exec cat /ram/interface.html; fi
 echo 'ULTRAWRT_RAM_1'

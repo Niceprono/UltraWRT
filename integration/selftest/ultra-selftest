@@ -71,6 +71,31 @@ system_checks() {
 	esac
 	if [ -f /tmp/bootguard.ok ]; then report bootguard ok; else report bootguard warn unconfirmed; fi
 }
+# Installed versions only. The release and package names are literals, versions
+# must match a strict pattern before they are printed.
+package_checks() {
+	local release packages key name version
+	release=$(sed -n "s/^DISTRIB_RELEASE='\([0-9][0-9.]*\)'$/\1/p" /etc/openwrt_release)
+	if [ -n "$release" ] && [ "${#release}" -le 12 ]; then report openwrt ok "$release"; else report openwrt unknown; fi
+	packages=$(awk '
+		/^P:/ { name=substr($0,3) }
+		/^V:/ && length($0)<=42 && /^V:[0-9]+([.][0-9]+)*(~[0-9a-f]+)?-r[0-9]+$/ { print name, substr($0,3) }
+		!NF { name="" }' /lib/apk/db/installed) || packages=
+	for key in uhttpd uhttpd_ubus dropbear hostapd wpad dnsmasq procd odhcpd; do
+		case "$key" in
+			uhttpd_ubus) name=uhttpd-mod-ubus;; hostapd) name=hostapd-common;;
+			wpad) name=wpad-basic-mbedtls;; odhcpd) name=odhcpd-ipv6only;; *) name=$key;;
+		esac
+		version=$(printf '%s\n' "$packages" | awk -v name="$name" '$1==name { print $2; exit }')
+		if [ -z "$version" ]; then report "$key" unknown; continue; fi
+		case "$key" in
+			# GHSA-788h-w5m4-j5xv is fixed in 2026.11.05~93b05e0b.
+			uhttpd*) if printf '%s\n' "$version" | awk -F'[.~-]' '{ exit !($1*10000+$2*100+$3>=20261105) }'
+				then report "$key" ok "$version"; else report "$key" fail "$version"; fi;;
+			*) report "$key" ok "$version";;
+		esac
+	done
+}
 # Same MIPC lock as telstra-at, opened read-only. A missing or busy lock
 # leaves SIM and registration unknown. No CMGL, PIN submission or new lock.
 query_modem() (
@@ -240,6 +265,7 @@ acl_check() {
 target || { report target fail; finish; }
 report target ok
 system_checks
+package_checks
 if [ -r /usr/libexec/telstra/wan.sh ]; then
 	# shellcheck disable=SC1091
 	. /usr/libexec/telstra/wan.sh

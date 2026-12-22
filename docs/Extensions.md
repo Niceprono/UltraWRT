@@ -1,6 +1,6 @@
 # Extensions facultatives
 
-La commande SSH `ultra-extensions list` interroge les paquets installés avec APK. Elle ne contacte aucun fournisseur. « installed » indique la présence du paquet de référence, sans garantie de démarrage ou de configuration. Les paquets disponibles dépendent des dépôts signés configurés dans OpenWrt 25.12.6. Aucune extension n’est téléchargée au démarrage.
+La commande SSH `ultra-extensions list` interroge les paquets installés avec APK. Elle ne contacte aucun fournisseur. « installed » indique la présence du paquet de référence, sans garantie de démarrage ou de configuration. Les paquets disponibles dépendent des dépôts signés configurés dans OpenWrt 25.12.7. Aucune extension n’est téléchargée au démarrage.
 
 Sur **A seulement**, depuis la console d’administration, `ultra-extensions plan add ddns` demande une simulation APK et affiche les dépendances. Le plan peut contacter les dépôts. Si l’index est périmé, vérifier leur origine et leur signature avant de demander manuellement `apk update`. Vérifier l’espace libre et sauvegarder la configuration. Abandonner si un plan remplace le noyau, demande des kmods génériques incompatibles, retire un élément du socle ou ouvre un service non souhaité. Ne jamais forcer les dépendances ni accepter un paquet non signé.
 

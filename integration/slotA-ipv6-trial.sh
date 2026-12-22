@@ -7,7 +7,7 @@
 # - StrictHostKeyChecking=yes avec clés hôtes épinglées (SLOTB_HOST_PUB pour B, SLOTA_HOST_PUB pour A)
 # - TRIES=1 par défaut (retour attendu sur B après échec, sans garantie)
 # - DRYRUN=1 respecté dans CHAQUE commande d’écriture (kernel, prepare, trial, commit, back, kernel-restore)
-# - Cibles à vérifier : BusyBox (stock 19.07.7) et OpenWrt 25.12.6 (lecture de contrôle non mise en cache)
+# - Cibles à vérifier : BusyBox (stock 19.07.7) et OpenWrt 25.12.7 (lecture de contrôle non mise en cache)
 # - N’écrit jamais boot_b (p39), rootfs_sig_b (p40), rootfs_b (p41), proinfo, nvdata ou nvram
 #
 # Variables d’environnement :

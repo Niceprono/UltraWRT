@@ -1,5 +1,17 @@
 # Sécurité et confidentialité
 
+## GHSA-788h-w5m4-j5xv · uhttpd
+
+La méthode `list` du point d’accès `/ubus` d’uhttpd, utilisé par LuCI, répond sans authentification. Une requête construite pour cela corrompt la mémoire et permet d’exécuter des commandes en tant que root. Voir l’[avis OpenWrt](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv), classé critique. La correction est livrée dans **uhttpd 2026.11.05~93b05e0b**, à partir d’**OpenWrt 25.12.7**.
+
+- **Reconstruire toute image A construite avant ce changement.** Ces images utilisent OpenWrt 25.12.6. Reprendre le [guide de déploiement](docs/Deploiement-612.md) au §2.1 avec un correctif régénéré, puis repasser par l’essai unique avant confirmation.
+- Ne pas mettre à jour les paquets directement sur le modem. L’image réunit des paquets officiels, des composants adaptés et des paquets de substitution pour le noyau. Seule une image reconstruite passe les contrôles prévus.
+- Sur les images durcies, uhttpd n’écoute que sur `127.0.0.1:80`. Un appareil du réseau ne peut donc pas l’atteindre directement. Un programme local ou un poste qui tient un tunnel SSH ouvert le peut. Cette limite réduit l’exposition sans corriger la faille. En attendant la nouvelle image, fermer le tunnel après usage.
+- Le durcissement refuse toute image dont la version n’est pas 25.12.7 ou dont uhttpd, dropbear, hostapd, wpad, dnsmasq, procd ou odhcpd est antérieur à la version attendue. Sur A, [ultra-selftest](docs/Selftest.md) affiche ces versions et échoue si uhttpd est antérieur au 2026.11.05.
+- Ces contrôles lisent les versions déclarées par la base des paquets. Ils ne testent pas la faille. B conserve le système du vendeur et n’est pas couvert.
+
+**English.** OpenWrt 25.12.6 ships an uhttpd that allows unauthenticated remote code execution as root through `/ubus`. Rebuild every slot A image made before this change. Do not upgrade packages in place on the modem. Hardened images only listen on loopback, which reduces exposure but does not fix the flaw. Image hardening now requires OpenWrt 25.12.7 and fixed package versions.
+
 ## CVE-2026-139281 · Netfilter IPv6
 
 Lors du réassemblage de fragments IPv6, le suivi de connexion du noyau peut interpréter un port différent de celui du paquet livré. Cette incohérence peut contourner certaines règles de filtrage. Voir la [fiche CVE](https://www.cve.org/CVERecord?id=CVE-2026-139281) et le [code corrigé dans Linux 6.12.119](https://github.com/gregkh/linux/blob/v6.12.119/net/ipv6/netfilter/nf_conntrack_reasm.c#L400-L407).

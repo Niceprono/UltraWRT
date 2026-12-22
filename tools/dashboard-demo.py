@@ -107,7 +107,7 @@ main{max-width:1240px;margin:0 auto}button,select,input{font:inherit}
         {rat:'4G',pci:197,arfcn:2850,band:'B7',rsrp:-97,rsrq:-9},{rat:'5G',pci:213,arfcn:155610,band:'n28',rsrp:-104,rsrq:-16}],
       nr:{band:'n78',pci:213,arfcn:640320,rsrp:-87,rsrq:-12,sinr:15+Math.cos(n),rssi:-74},
       lte:{band:'B3',pci:66,earfcn:1500,rsrp:-94,rsrq:-9,sinr:10+Math.sin(n),rssi:-80,carriers:2,bandwidths:[15,20]},
-      system:{cpu_total:n*100,cpu_idle:n*74,slot:'A',release:'25.12.6',kernel:'6.12.122',uptime:n*10+5000,
+      system:{cpu_total:n*100,cpu_idle:n*74,slot:'A',release:'25.12.7',kernel:'6.12.122',uptime:n*10+5000,
         memory_total:512e6,memory_available:338e6,storage_total:100e6,storage_free:86e6,clients:5,
         interfaces:[{name:'br-lan',up:true},{name:'ccmni1',up:true}]},
       temps:{soc_max:43,md_rf:39},wan:{up:true,device:'ccmni1',rx_bytes:rx,tx_bytes:tx,uptime:10*n+50}};

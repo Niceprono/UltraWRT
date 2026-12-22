@@ -4,6 +4,8 @@
 
 UltraWRT propose une interface locale en français et en anglais pour l’**Arcadyan AW1000 Ultra** (MediaTek MT6890, Telstra Meteor2). On peut explorer les paquets, essayer la console hors ligne et consulter l’état du réseau mobile dans LuCI.
 
+**Sécurité · [Avis uhttpd GHSA-788h-w5m4-j5xv](SECURITY.md)** — Les images construites jusqu’ici, y compris avec Desktop bêta 4, utilisent OpenWrt 25.12.6 et doivent être reconstruites en **25.12.7**.
+
 **Sécurité · [CVE-2026-139281](SECURITY.md)** — Desktop bêta 4 compile **Linux 6.12.122** localement par défaut. Un [kit signé vérifié](docs/Build.md) de même version peut aussi être utilisé. Les binaires bêta 3 déjà publiés utilisent encore 6.12.118 par défaut. Évitez cette ancienne option.
 
 **[Desktop 0.1.0 Bêta 4](https://github.com/Niceprono/UltraWRT/releases/tag/desktop-v0.1.0-beta.4)** · [Assistant A/B](docs/Alpha-3.md). Installez un lot privé préparé ou récupérez une mise à jour signée et chiffrée depuis un dépôt GitHub privé. Le téléchargement laisse l’installation désarmée. L’installation par Desktop reste expérimentale.
@@ -156,7 +158,7 @@ git clone -c core.autocrlf=false https://github.com/dpusta/telstra-5g-modem-2 ..
 git -C ../telstra-5g-modem-2 checkout 03986f7b23443897ffd5282b7848933e825eb063
 ```
 
-Les commandes suivantes vérifient douze sources et préparent un correctif dans un répertoire temporaire. La dernière commande contrôle son application sans modifier la copie amont.
+Les commandes suivantes vérifient treize sources et préparent un correctif dans un répertoire temporaire. La dernière commande contrôle son application sans modifier la copie amont.
 
 ```sh
 projet="$PWD"

@@ -1,12 +1,17 @@
 {
   "source": "https://github.com/dpusta/telstra-5g-modem-2",
   "revision": "03986f7b23443897ffd5282b7848933e825eb063",
-  "openwrt": "25.12.6",
+  "openwrt": "25.12.7",
   "architecture": "aarch64_cortex-a53",
   "noyau": "6.12.122",
   "systeme_candidat": "612-22",
   "systeme_observe_par_auteur": "612-21",
+  "archives": {
+    "openwrt-25.12.7-armsr-armv8-generic-targz-rootfs.tar.gz": "a9214c87714e1f7ba3aee316b4bf3d6a04ceb11cb3af27f88d2497cad12b26be",
+    "openwrt-sdk-25.12.7-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst": "de190954b4beff475f1b1a4dcd076ad55612a66ab3db4e01abada876ef8348bb"
+  },
   "sha256": {
+    "setup/fetch-tools.sh": "f05e57f4454623a8ab343334cf37515bf0c4b793c8bd3df4d774ebd9b91bb34a",
     "full/at/telstra-bands.c": "d8272135a7b81d680e348cac890fe37bff335d95c4bd322875b1fb4e8d04b607",
     "sdk-build.sh": "dac63937621bf5596c46bcaa21d87f360d44bef69ace33bed24cbd6a0f226f52",
     "openwrt612/build-in-container.sh": "3afdd9a2f43eb0f36edaa3054902ae2cf1cb552a5bb0ebc2b02b116308523e23",
