@@ -83,6 +83,8 @@ class Hardware:
                 return digest(data)
         elif cmd.startswith('head -c'):
             return digest(self.blocks['p28'][:int(cmd.split()[2])])
+        elif cmd=="grep '^DISTRIB_RELEASE' /rom/etc/openwrt_release":
+            return "DISTRIB_RELEASE='25.12.6'" if self.error=='old-root' else "DISTRIB_RELEASE='25.12.7'"
         elif cmd=='uname -r':
             return next(self.releases) if hasattr(self, 'releases') else '6.12.122'
         elif 'for app in blockdev' in cmd or 'bootguard.ok' in cmd:
@@ -143,7 +145,7 @@ class Transaction(unittest.TestCase):
             data[123] = i
             (folder/flow.ROOT).write_bytes(data)
             api.save(folder/'images.json',{flow.BOOT:flow.sha(folder/flow.BOOT),flow.ROOT:flow.sha(folder/flow.ROOT),
-                     'host':flow.sha(folder/flow.HOST),'backup':flow.sha(folder/'backup.json'),'kernel':'6.12.122'})
+                     'host':flow.sha(folder/flow.HOST),'backup':flow.sha(folder/'backup.json'),'kernel':'6.12.122','openwrt':'25.12.7'})
         self.expected = flow.identity(self.old)
 
     def bound(self,d,folder,a):
@@ -282,6 +284,51 @@ class Transaction(unittest.TestCase):
         self.assertRaises(TimeoutError,self.execute)
         self.assertRaises(FileExistsError,self.execute)
         self.assertEqual(self.device.writes,['p26','p28',api.TRIAL])
+
+    def test_reject_old_target_even_with_current_kernel(self):
+        path = self.old/'images.json'
+        base = json.loads(path.read_bytes())
+        self.assertEqual(base['kernel'], '6.12.122')
+        del base['openwrt']
+        for patch_fields in ({}, {'openwrt':None}, {'openwrt':'25.12.6'}, {'openwrt':'25.12.70'}):
+            with self.subTest(fields=patch_fields):
+                path.write_bytes(flow.canonical({**base, **patch_fields}))
+                self.expected = flow.identity(self.old)
+                self.assertRaises(api.Stop, self.execute)
+                for write in (False, True):
+                    self.assertRaisesRegex(api.Stop, 'OpenWrt', api.deploy, self.device, self.old,
+                                           write, self.log, self.cancel, self.expected)
+                self.assertRaises(flow.Refused, flow.offer, self.new, self.old)
+        self.assertFalse(self.device.connections)
+        self.assertFalse(self.device.writes)
+
+    def test_legacy_source_and_signed_openwrt_target(self):
+        path = self.old/'images.json'
+        old = json.loads(path.read_bytes())
+        del old['openwrt']
+        path.write_bytes(flow.canonical(old))
+        self.expected = flow.identity(self.old)
+        self.prepare()
+        release = flow.authenticate(self.old, self.inbox, self.signer.public_key())
+        self.assertEqual(release['openwrt'], '25.12.7')
+        result = self.execute(True)
+        self.assertEqual(api.images(result)['openwrt'], '25.12.7')
+
+    def test_refuse_valid_signature_without_release(self):
+        self.prepare()
+        legacy = flow.offer(self.old, self.inbox)
+        del legacy['openwrt']
+        raw = flow.canonical(legacy)
+        (self.inbox/'update.json').write_bytes(raw)
+        (self.inbox/'update.sig').write_bytes(self.signer.sign(flow.DOMAIN+raw))
+        self.assertRaises(flow.Refused, self.execute, True)
+        self.assertFalse(self.device.connections)
+        self.assertFalse(self.device.writes)
+
+    def test_live_release_mismatch_never_makes_trial_permanent(self):
+        self.device.error = 'old-root'
+        self.assertRaisesRegex(api.Stop, 'OpenWrt', self.execute)
+        self.assertEqual(self.device.writes, ['p26','p28',api.TRIAL])
 
     def test_migrate_old_kernel_but_never_install_it(self):
         path = self.old/'images.json'

@@ -19,6 +19,10 @@ DOMAIN = b'UltraWRT desktop / meteor2 / private update v1\0'
 BOOT, ROOT, HOST = 'boot-A.img', 'racine-A.img', 'hote-a.known_hosts'
 ADMIN = 'admin_ed25519'
 DEFAULT_KERNEL = '6.12.122'
+# Exact rootfs release accepted by integration/durcir-rootfs.sh. An installed
+# source can predate this field. Never infer a target release from its kernel.
+OPENWRT = '25.12.7'
+REBUILD = f'Reconstruire les images avec OpenWrt {OPENWRT}|Rebuild images with OpenWrt {OPENWRT}'
 KERNELS = (DEFAULT_KERNEL,)
 MIN_KERNEL = (6, 12, 119)  # CVE-2026-139281, stable 6.12 branch
 MiB = 1024 * 1024
@@ -126,6 +130,7 @@ def offer(current, candidate):
     new = json.loads(regular(candidate/'images.json', 16384).read_bytes())
     require(identity(current) == old_id and parse_kernel(new['kernel']) >= parse_kernel(old['kernel'], installed=True),
             'Version refusée|Version rejected')
+    require(new.get('openwrt') == OPENWRT, REBUILD)
     seq = old.get('sequence', 0)
     require(type(seq) is int and 0 <= seq < 2**53, 'Compteur incorrect|Invalid sequence')
     require(sha(current/(ADMIN+'.pub')) == sha(candidate/(ADMIN+'.pub')),
@@ -140,7 +145,7 @@ def offer(current, candidate):
     require(prefix(current/ROOT) != prefix(candidate/ROOT),
             'Système déjà installé|System already installed')
     return dict(target='telstra,meteor2', slot='A', previous=old_id, sequence=seq+1,
-                kernel=new['kernel'], admin=sha(current/(ADMIN+'.pub')), host=new['host'],
+                kernel=new['kernel'], openwrt=new['openwrt'], admin=sha(current/(ADMIN+'.pub')), host=new['host'],
                 boot=new[BOOT], root=new[ROOT])
 
 
@@ -258,7 +263,7 @@ def transaction(api, current, ip, idx, pw, pin, expected, log, cancel,
                     for x in current.resolve().parts), 'Dossier local privé requis|Private local folder required')
     check_private_permissions(current)
     release = authenticate(current, inbox, key) if update else None
-    old = api.images(current, expected)
+    old = api.images(current, expected, installed=update)
     admin_check(current, key_pass)
     old_copy = api.verify(current, log, cancel, old['backup'])
     require(pin == old_copy['pin'] and not cancel.is_set(), 'Identité de B incorrecte ou arrêt|Wrong B identity or cancelled')
@@ -317,7 +322,8 @@ def transaction(api, current, ip, idx, pw, pin, expected, log, cancel,
             previous = (saved['files']['p26'], saved['files']['p28'], saved['files']['p27'])
             api.save(folder/'images.json', {BOOT:release['boot'], ROOT:release['root'],
                      'host':release['host'], 'backup':sha(folder/'backup.json'),
-                     'kernel':release['kernel'], 'sequence':release['sequence'], 'previous':expected})
+                     'kernel':release['kernel'], 'openwrt':release['openwrt'],
+                     'sequence':release['sequence'], 'previous':expected})
             expected = identity(folder)
         manifest = api.images(folder, expected)
         if not update:

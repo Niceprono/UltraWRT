@@ -49,7 +49,7 @@ class Test(unittest.TestCase):
         with patch('engine.bound'),patch('engine.preflight'),patch('engine.switch') as change, \
                 patch('engine.images',return_value={'kernel':'6.12.122','boot-A.img':'digest'}):
             self.assertRaises(Stop,finish,d,self.p,False)
-            d.run.return_value='6.12.122'
+            d.run.side_effect=lambda cmd: '6.12.122' if cmd=='uname -r' else "DISTRIB_RELEASE='25.12.7'"
             self.assertRaises(Stop,finish,d,self.p,False)
             change.assert_not_called()
             d.sha.return_value='digest'
@@ -121,7 +121,7 @@ class Test(unittest.TestCase):
                 out.truncate(size*Mi)
             new[name]=digest(f)
         host=self.p/'hote-a.known_hosts';host.write_text('fixture')
-        save(self.p/'images.json',dict(new,kernel='6.12.122',backup=digest(self.p/'backup.json'),host=digest(host)))
+        save(self.p/'images.json',dict(new,kernel='6.12.122',openwrt='25.12.7',backup=digest(self.p/'backup.json'),host=digest(host)))
         class Router:
             def __init__(self):
                 self.data=dict(b['files']);self.state=ORIG;self.writes=[];self.reboot=False

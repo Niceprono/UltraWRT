@@ -55,7 +55,7 @@ class FullSize(unittest.TestCase):
                 f.write(header+bytes([i]))
                 f.truncate(256*flow.MiB)
             meta = {name:flow.sha(folder/name) for name in (flow.BOOT,flow.ROOT)}
-            meta.update(host=flow.sha(folder/flow.HOST), kernel=flow.KERNELS[-1], sequence=4)
+            meta.update(host=flow.sha(folder/flow.HOST), kernel=flow.KERNELS[-1], openwrt='25.12.7', sequence=4)
             (folder/'images.json').write_bytes(flow.canonical(meta))
         argv = ['sign_update',str(old),str(build),str(assets),str(signing),'--github','lab/test','--aes',str(aes)]
         with patch.object(sys,'argv',argv), patch('getpass.getpass',return_value=phrase):

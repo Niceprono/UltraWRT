@@ -18,7 +18,7 @@ import threading
 import time
 import uuid
 
-from desktop.alpha3 import DEFAULT_KERNEL, MIN_KERNEL, Refused, parse_kernel, check_private_permissions
+from desktop.alpha3 import DEFAULT_KERNEL, MIN_KERNEL, OPENWRT, REBUILD, Refused, parse_kernel, check_private_permissions
 
 import paramiko
 from cryptography.hazmat.primitives import serialization as ser
@@ -374,8 +374,10 @@ def verify(folder, log, cancel, expected=None):
     return b
 
 
-def images(folder, expected=None):
+def images(folder, expected=None, *, installed=False):
     m = _get('meta')(folder / 'images.json', expected)
+    if not installed:
+        check(isinstance(m, dict) and m.get('openwrt') == OPENWRT, REBUILD)
     unit = _get('Mi')
     for f, size, sig in [('boot-A.img', 32, b'ANDROID!'), ('racine-A.img', 256, b'hsqs')]:
         p = _get('regular')(folder / f)
@@ -477,6 +479,8 @@ def build(folder, sdk, log, cancel, kit=None, key_pass=None):
     # Both paths verified the exact same pin before packaging. Never reopen
     # the external kit to infer a version after its signature was checked.
     m['kernel'] = DEFAULT_KERNEL
+    # Both kernel paths run the same mandatory rootfs package checks.
+    m['openwrt'] = OPENWRT
     if parsed_kit is not None:
         m['kit_revision'] = parsed_kit[2]
     _get('save')(folder / 'images.json', m)
@@ -646,6 +650,9 @@ def finish(d, folder, back, *, expected=None):
         check(valid_kernel(version) and
               re.fullmatch(re.escape(version) + r'([-+][a-zA-Z0-9._+-]+)?', d.run('uname -r')),
               'Version démarrée différente|Running kernel mismatch')
+        # Read the immutable root rather than a possible overlay override.
+        check(d.run("grep '^DISTRIB_RELEASE' /rom/etc/openwrt_release") == f"DISTRIB_RELEASE='{OPENWRT}'",
+              'Version OpenWrt démarrée différente|Running OpenWrt release mismatch')
         check(d.sha('p26') == m['boot-A.img'], 'Image de démarrage différente|Boot image mismatch')
     if expected is not None:
         check(not back and state == USED and _get('digest')(folder / 'images.json') == expected,

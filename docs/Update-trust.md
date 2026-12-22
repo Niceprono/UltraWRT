@@ -8,8 +8,14 @@
 |---|---|---|
 | [Kit noyau](Build.md) | Signature OpenSSH du fichier `SHA256SUMS`, identité `ultrawrt`, espace `ultrawrt-kernel-v1`. La clé de publication Ed25519 est choisie indépendamment dans `allowed_signers`. Le kit lie la carte, A, le noyau et les sources. | Un kit signé ancien reste signé. Exiger aussi la révision UltraWRT attendue avec `--stage` et `--revision`. Un artefact CI sans signature n’est pas directement utilisable comme kit de confiance. |
 | Modules Wi-Fi | Le [vérificateur](../tools/release/bundle.py) contrôle les signatures CMS avec le certificat inclus dans le kit authentifié. Linux impose les signatures de modules. | La clé de compilation est éphémère. Changer les modules impose de conserver un ensemble cohérent avec le noyau et le certificat. |
-| [Lot privé Desktop](Alpha-3.md) | Le [contrôle Ed25519](../desktop/alpha3.py) vérifie un manifeste canonique qui lie Meteor2, A, le manifeste précédent, la séquence suivante, la version Linux, les empreintes des images et celles des clés publiques d’administration et d’hôte. La clé hôte de A doit changer. | Le format impose 32 Mio pour le démarrage et 256 Mio pour la racine. Les tailles sont contrôlées par le code. La séquence repose sur l’historique local et la correspondance avec le système installé. Aucun compteur matériel anti-retour n’est garanti. |
+| [Lot privé Desktop](Alpha-3.md) | Le [contrôle Ed25519](../desktop/alpha3.py) vérifie un manifeste canonique qui lie Meteor2, A, le manifeste précédent, la séquence suivante, les versions Linux et OpenWrt, les empreintes des images et celles des clés publiques d’administration et d’hôte. La clé hôte de A doit changer. | Le format impose 32 Mio pour le démarrage et 256 Mio pour la racine. Les tailles sont contrôlées par le code. La séquence repose sur l’historique local et la correspondance avec le système installé. Aucun compteur matériel anti-retour n’est garanti. |
 | Accès SSH | La clé d’administration autorise l’accès et la clé hôte authentifie le routeur. Conserver la référence de B séparément de celle de A. | Ces clés ne servent jamais à signer un kit ni à autoriser une publication. Une image privée contient la clé hôte de A. Un B compromis peut y avoir accès lors du transfert. |
+
+## Contrôle de la cible Desktop
+
+Une compilation locale réussie inscrit la version d’OpenWrt imposée par le durcissement dans `images.json`, avec les empreintes des images. Le dossier local doit rester de confiance. Desktop vérifie ces métadonnées avant simulation et écriture, sans extraire à nouveau le SquashFS. La simulation lie son accord au contenu exact du manifeste. Pour un lot reçu, la signature interne couvre également la version d’OpenWrt. Un ancien dossier est accepté comme source de migration uniquement lorsqu’il correspond au système installé.
+
+Avant de rendre A permanent, Desktop relit aussi `DISTRIB_RELEASE` dans `/rom/etc/openwrt_release` sur A. En cas d’écart, conserver le dossier initial et consulter [la procédure de secours](Recovery.md). Le retour sur B reste indépendant de cette vérification.
 
 ## Rotation planifiée
 

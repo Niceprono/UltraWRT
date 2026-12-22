@@ -214,7 +214,7 @@ class Assistant:
             def inspect(log):
                 if update:
                     flow.authenticate(current, inbox, key)
-                m = engine.images(current, expected)
+                m = engine.images(current, expected, installed=update)
                 flow.prefix(current/flow.ROOT)
                 flow.admin_check(current, key_pass)
                 engine.verify(current, log, w.cancel, m['backup'])

@@ -1,6 +1,8 @@
 # UltraWRT Desktop · Alpha 3
 
-**Sources actuelles.** La compilation locale et le kit vérifié ciblent Linux 6.12.122. Un ancien lot 6.12.118 peut servir à identifier la version déjà installée lors d’une migration. Les anciennes applications distribuées gardent leur comportement initial. Voir [l’avis de sécurité](../SECURITY.md).
+**Sources actuelles.** La compilation locale et le kit vérifié ciblent Linux 6.12.122 et OpenWrt 25.12.7. Un ancien lot 6.12.118 peut servir à identifier la version déjà installée lors d’une migration. Les anciennes applications distribuées gardent leur comportement initial. Voir [l’avis de sécurité](../SECURITY.md).
+
+**Dossiers de la bêta 6.** Desktop exige le champ `openwrt` égal à `25.12.7` dans le manifeste de la cible. Si le champ manque, reconstruire les images avec cette version de Desktop, même pour une image 25.12.7 créée avant ce contrôle. Conserver le dossier de l’installation actuelle pour la migration et le secours. Ne jamais modifier son manifeste. Pour une mise à jour privée, reconstruire puis signer le nouveau lot avec les outils à jour. Les anciens lots signés ne contiennent pas ce champ.
 
 **AW1000 Ultra Meteor2 uniquement.** Le nouvel assistant est accessible dans **06 · Assistant A/B**. Le mode **Vérifier hors ligne** examine les fichiers sans connexion au modem. L’installation et l’armement sont de vraies commandes d’écriture. Leur comportement a été testé avec un modem simulé. Le [test matériel du dashboard 4e984ffc](Essais.md#dashboard-4e984ffc) a suivi une procédure manuelle distincte.
 
